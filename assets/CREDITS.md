@@ -5,5 +5,5 @@
 - `models/`: `tools/blender`의 스크립트로 직접 만든 모델
 - `icons/`: `models/`를 Godot에서 그린 그림(`dev/render_icons.tscn`)과 이를 합성한 앱 아이콘(`app`)
 - `audio/music.wav`: `tools/make_music.py`로 만든 음악
-- `bills/`: `tools/make_bills.py`로 만든 지폐 그림(인형 아이콘과 Jua 글꼴 사용)
+- `bills/`, `credits/`: `tools/make_money.py`로 만든 지폐와 크레딧 그림. 인물은 `tools/blender/make_money.py`로 직접 만든 인형이고 글꼴은 Jua다. 실제 화폐의 그림은 쓰지 않았다.
 - `effects/`: 코드로 그린 하트
