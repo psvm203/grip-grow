@@ -280,6 +280,11 @@ def credit():
             item.color[3] = 0.45
 
 
+def star():
+    """판매대에서 튀어나오는 스타."""
+    star_at((0, 0, 0))
+
+
 def counter():
     box((0, 0, 0.45), (2.6, 1.0, 0.9), "#ffc7a8", 0.14, seg=4)
     box((0, 0, 0.93), (2.8, 1.2, 0.12), WHITE, 0.05)
@@ -316,7 +321,7 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, credit,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, credit, star,
     claw_hub, claw_hub_sad, claw_finger, claw_trolley, magnet, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
 ]

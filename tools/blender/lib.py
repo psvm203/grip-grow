@@ -215,6 +215,14 @@ def face(center, radii, spread=0.15, height=0.0, eye=0.045, mouth="w", blush=Tru
         tube([(-width, y, z), (width, y, z)], eye * 0.16, ink, gloss=True, sides=5)
 
 
+def star_at(pos, size=1.0, smile=True, color="#ffd04f"):
+    """웃는 별(스타)."""
+    x, y, z = pos
+    prism(star_outline(0.55 * size, 0.33 * size), 0.26 * size, color, pos=pos, bevel=0.085 * size, all_edges=True, gloss=True)
+    if smile:
+        face((x, y, z), (0.6 * size, 0.135 * size, 0.6 * size), spread=0.12 * size, height=0.0, eye=0.042 * size, mouth="smile", mouth_drop=0.1 * size)
+
+
 def finish(name, folder, normalize=None):
     """지금까지 만든 도형을 하나로 합쳐 glb로 저장한다."""
     obj = join(name)

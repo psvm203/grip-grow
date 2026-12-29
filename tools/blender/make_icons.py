@@ -79,13 +79,6 @@ def up_coin():
     coin_at((-0.3, -0.25, 0.25), 0.27, (70, 0, -14), "#e8b48c", "#f8d9bf")
 
 
-def star_at(pos, size=1.0, smile=True):
-    x, y, z = pos
-    prism(star_outline(0.55 * size, 0.33 * size), 0.26 * size, GOLD, pos=pos, bevel=0.085 * size, all_edges=True, gloss=True)
-    if smile:
-        face((x, y, z), (0.6 * size, 0.135 * size, 0.6 * size), spread=0.12 * size, height=0.0, eye=0.042 * size, mouth="smile", mouth_drop=0.1 * size)
-
-
 def ui_star():
     star_at((0, 0, 0.5))
 

@@ -69,8 +69,8 @@ func _ready() -> void:
 	_drawer.position = REGISTER
 	add_child(_drawer)
 	for i in 3:
-		var coin := Toys.make("icons/ui_star", 0.1)
-		coin.position = Vector3((i - 1) * 0.11, 0.02, 0.07)
+		var coin := Toys.make("machines/star", 0.1)
+		coin.position = Vector3((i - 1) * 0.11, 0.065, 0.07)
 		coin.rotation = Vector3(-1.1, 0.3 * i, 0)
 		_drawer.add_child(coin)
 	_display = Toys.label("", 0.09, Color("ffe48a"))
@@ -143,7 +143,7 @@ func _ring(doll: int, price: float, hurry: float, to_player: bool) -> void:
 		count = ceili(count / 3.0)
 	for i in mini(count, MAX_STARS - _stars):
 		_stars += 1
-		var star := Toys.make("icons/ui_star", 0.15)
+		var star := Toys.make("machines/star", 0.15)
 		star.set_instance_shader_parameter("glow", 0.25)
 		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(star)
