@@ -553,6 +553,96 @@ func _test_machines() -> void:
 	same(main.mode, main.Mode.WALK, "다시 시작한 뒤 걸을 수 있다")
 
 
+# ------------------------------------------------------------------ 설비 연출
+func _held_bills() -> int:
+	return main._hands._bills.filter(func(bill: Bill) -> bool: return bill.visible).size()
+
+
+func _test_shows() -> void:
+	await open_game()
+	main.start_game()
+	await wait(1.2)
+	# ATM: 지폐가 밀려 나왔다가 손으로 날아온다.
+	await stand_at("atm")
+	await wait(0.6)
+	check(not main.atm_show._bills.is_empty() and main.atm_show._out > 0.0, "인출하는 동안 지폐가 나온다")
+	same(Game.bill, 0, "다 나오기 전에는 돈을 받지 않는다")
+	await stand_at("claw")
+	await wait(0.6)
+	same(main.atm_show._bills.size(), 0, "중간에 떠나면 지폐가 다시 들어간다")
+	await stand_at("atm")
+	check(await until(func() -> bool: return Game.bill == 1000, 2.0), "인출")
+	check(await until(func() -> bool: return _held_bills() == 1, 1.0), "손에 지폐를 든다")
+	# 교환기: 동전이 접시에 쌓였다가 지갑으로 들어온다.
+	await stand_at("exchange")
+	await until(func() -> bool: return Game.coins == 4, 8.0)
+	await wait(0.3)
+	var show: ExchangeShow = main.exchange_show
+	same(show._coins.size(), 4, "바꾼 만큼 동전이 떨어진다")
+	same(show.pending, 4, "쌓인 동전은 아직 지갑에 없다")
+	check(show.bill != null and _held_bills() == 0, "지폐는 교환기에 들어가 있다")
+	for coin in show._coins:
+		check(coin.position.y > 0.95 and absf(coin.position.x) < 0.4 and coin.position.z > 0.35 and coin.position.z < 0.95, "동전은 접시 안에 있다 %s" % coin.position)
+	await stand_at("claw")
+	check(await until(func() -> bool: return show.pending == 0 and show._coins.is_empty(), 3.0), "떠나면 쌓인 동전이 들어온다")
+	check(show.bill == null and _held_bills() == 1, "남은 지폐는 손으로 돌아온다")
+	same(Game.coins * Data.WON_PER_CREDIT + Game.bill, 1000, "나갔다 와도 금액은 같다")
+	await stand_at("exchange")
+	check(await until(func() -> bool: return Game.bill == 0, 8.0), "남은 지폐를 마저 바꾼다")
+	check(await until(func() -> bool: return show.pending == 0, 3.0), "동전이 모두 지갑에 들어온다")
+	same(Game.coins, 10, "10크레딧")
+	await wait(0.1)
+	same(main.hud._coins.text, "10크레딧", "지갑 표시")
+	check(show.bill == null and _held_bills() == 0, "지폐를 다 썼다")
+	# 판매대: 계산이 끝나야 금액이 오르고, 점원이 인형을 가져간다.
+	Game.take_to_bag(0)
+	await stand_at("counter")
+	var counter: CounterShow = main.counter_show
+	check(Game.bag.is_empty() and Game.money > 0.0 and counter.pending == Game.money, "판매대에 올린 인형은 계산을 기다린다")
+	check(await until(func() -> bool: return counter.pending == 0.0, 2.0), "계산")
+	check(await until(func() -> bool: return counter._toys == 0 and counter._stars == 0, 3.0), "인형과 별이 남지 않는다")
+	await wait(1.0)
+	same(main.hud._money.text, Data.star(Game.money), "스타 표시")
+
+	# 업그레이드를 끝낸 상태에서도 밀리거나 남지 않는다.
+	give_everything()
+	Game.levels.card = 0
+	Game.levels.conveyor = 0
+	Game.levels.auto_claw = 0
+	Game.levels.shop = 0
+	Game.bill = 0
+	Game.coins = 0
+	await stand_at("atm")
+	check(await until(func() -> bool: return Game.bill == 50000, 2.0), "5만원 인출")
+	await stand_at("exchange")
+	var most := [0]
+	await until(func() -> bool:
+		most[0] = maxi(most[0], show._coins.size())
+		return Game.bill == 0, 12.0)
+	same(Game.coins, 500, "500크레딧")
+	check(most[0] > 20 and most[0] <= ExchangeShow.MAX_COINS, "접시에 쌓이는 동전 수 %d" % most[0])
+	check(await until(func() -> bool: return show.pending == 0 and show._coins.is_empty(), 4.0), "많은 동전도 모두 들어온다")
+	for i in 50:
+		Game.take_to_bag(i % Data.DOLLS.size())
+	var before := Game.money
+	var worth := 0.0
+	for doll in Game.bag:
+		worth += Game.doll_price(doll)
+	await stand_at("counter")
+	check(await until(func() -> bool: return Game.bag.is_empty(), 12.0), "인형 50개 판매")
+	check(Game.money >= before + worth - 1.0, "연출을 건너뛰어도 금액은 모두 받는다")
+	check(await until(func() -> bool: return counter._toys == 0 and counter._stars == 0 and counter.pending == 0.0, 5.0), "50개를 팔아도 남지 않는다")
+	check(await until(func() -> bool: return not is_instance_valid(main._sale_label), 3.0), "판매 금액 글자가 사라진다")
+	# 연출이 진행되는 중에 가게를 옮겨도 문제가 없다.
+	Game.take_to_bag(3)
+	await stand_at("counter")
+	Game.money = 1e13
+	Game.levels.shop = 0
+	Game.buy("shop")
+	await wait(3.0)
+	check(main.counter_show != counter and main.counter_show.pending == 0.0 and main.hud.stars_on_the_way == 0.0, "이전하면 새 판매대로 시작한다")
+
+
 # ------------------------------------------------------------------ 자동화
 func _test_auto() -> void:
 	give_everything()

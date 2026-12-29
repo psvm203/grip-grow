@@ -53,6 +53,32 @@ func _ready() -> void:
 		main.turn_view(deg_to_rad(spot[2]), -0.08)
 		await _wait(0.6)
 		await _shot(spot[0])
+	# 설비 연출은 여러 장을 이어서 찍는다.
+	for show: Array in [["show_atm", "atm", 12, 0.12], ["show_exchange", "exchange", 16, 0.7 if progress == 0.0 else 0.16], ["show_counter", "counter", 16, 0.11]]:
+		if not _wants(show[0]):
+			continue
+		Game.bag.assign([])
+		Game.bill = 0
+		Game.levels.card = 0
+		if show[1] == "exchange":
+			Game.coins = 0
+			Game.withdraw()
+		elif show[1] == "counter":
+			Game.bag.assign([4, 1, 0, 2, 3, 6, 1, 0].slice(0, Game.bag_size()))
+		Game.bag_changed.emit()
+		Game.wallet_changed.emit()
+		main.player.global_position = main.stations[show[1]].pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations[show[1]].global_rotation.y, -0.06)
+		# 저장하는 동안 연출이 끊기지 않게 다 찍은 뒤에 한꺼번에 저장한다.
+		var frames: Array[Image] = []
+		for i: int in show[2]:
+			await _wait(show[3])
+			await RenderingServer.frame_post_draw
+			frames.append(get_viewport().get_texture().get_image())
+		for i in frames.size():
+			frames[i].resize(960, 540)
+			frames[i].save_jpg("%s/s%d_%s_%02d.jpg" % [out, shop, show[0], i], 0.9)
 	main.turn_view(0.0, -0.1)
 	for kind in Data.KINDS:
 		if not Game.has_machine(kind) or not _wants(kind):

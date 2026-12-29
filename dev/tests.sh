@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 GODOT="${GODOT_BIN%.exe}_console.exe"
 [ -f "$GODOT" ] || GODOT="$GODOT_BIN"
-groups="${*:-rules save loop machines auto}"
+groups="${*:-rules save loop machines auto shows}"
 logs=$(mktemp -d)
 for group in $groups; do
   (timeout "${LIMIT:-100}" "$GODOT" --headless --fixed-fps 60 --path . res://dev/tests.tscn -- "$group" >"$logs/$group" 2>&1 || echo "FAIL $group: 종료 코드 $?" >>"$logs/$group") &
