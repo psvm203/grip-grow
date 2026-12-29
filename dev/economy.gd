@@ -9,7 +9,9 @@ const FOCUS := 0.85
 ## 인형 수(줄 수) 단계에 따른 [배율, 포화]. 인형이 적으면 업그레이드를 해도 한 번에 뽑을 수 있는 수가 막힌다.
 const DENSITY := {"claw": [[1.0, 0.16], [1.08, 0.08], [1.2, 0.0], [1.3, 0.0]], "push": [[1.0, 0.48], [1.2, 0.2], [1.4, 0.08], [1.7, 0.0]], "gun": [[1.0, 0.0], [1.33, 0.0], [1.45, 0.0], [1.6, 0.0]]}
 ## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
-const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [10.2, 6.8, 22.5], "gun": [26.7, 25.3, 8.4]}
+const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [10.2, 6.8, 22.5], "gun": [26.7, 25.3, 8.4], "yut": [33.7, 31.7, 21.2], "hoop": [39.8, 37.8, 16.0]}
+## 윷놀이는 인형을 적게 주는 대신 귀한 인형을 준다. 수입은 값어치로, 인형 수는 1회에 받는 개수로 따로 센다.
+const YUT_DOLLS := 0.4
 const ATM_TO_EXCHANGE := 8.5
 
 var skill := 1.0
@@ -55,6 +57,13 @@ func machine_rate(kind: String, auto: bool) -> Array[float]:
 			var corks := Data.CORK_COUNT[l("gun_count")]
 			wins = 0.34 * corks / 3.0 * pow(1.11, l("gun_power")) * pow(1.1, l("gun_size")) * pow(1.08, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
 			time = 0.8 + (corks - 1) * maxf(0.8 if auto else 1.3, 2.7 * Game.boost("gun_reload") + 0.03) + (0.6 if auto else 4.8)
+		"yut":
+			wins = 0.174 * pow(1.27, l("yut_clear")) * pow(2.6, l("yut_shield"))
+			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if auto else 1.6)
+		"hoop":
+			var balls := Data.BALL_COUNT[l("hoop_count")]
+			wins = 0.47 * balls / 3.0 * pow(1.115, l("hoop_size")) * pow(1.03, l("hoop_slow")) * pow(1.14, l("hoop_magnet")) * pow(1.21, l("hoop_fire"))
+			time = balls * (1.44 + 1.3 * Game.boost("hoop_reload")) + (0.6 if auto else 2.3)
 	if DENSITY.has(kind):
 		var density: Array = DENSITY[kind][l(Machine.COUNT_UPGRADE[kind])]
 		wins = wins * density[0] / (1.0 + wins * density[1])
@@ -77,7 +86,9 @@ func manual_dolls(kind: String) -> float:
 		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + credits / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
 		seconds += trip / plays
 	if l("conveyor") == 0:
-		seconds += (far[2] * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
+		# 가게가 넓어지면 판매대도 멀어진다.
+		var counter: float = far[2] + (11.0 if l("shop") >= Shop.WIDE_LEVEL and Data.MACHINES[kind].shop < Shop.WIDE_LEVEL else 0.0)
+		seconds += (counter * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
 	return 60.0 * rate[1] / seconds * FOCUS
 
 
@@ -109,8 +120,10 @@ func totals() -> Dictionary:
 	var dolls := 0.0
 	var income := 0.0
 	for kind in Data.KINDS:
-		dolls += by_kind[kind]
 		income += by_kind[kind] * Data.MACHINES[kind].mult * Game.mean_price()
+	by_kind.yut *= minf(1.0, YUT_DOLLS / machine_rate("yut", false)[1])
+	for kind in Data.KINDS:
+		dolls += by_kind[kind]
 	return {"dolls": dolls, "income": income * (1.0 + 3.0 * Game.MISSION_REWARD * 0.6), "by_kind": by_kind, "best": best}
 
 

@@ -302,7 +302,7 @@ func _test_rules() -> void:
 	same(shown.call("move"), ["speed", "bag"], "가방을 다 사기 전에는 컨베이어를 숨긴다")
 	same(shown.call("push"), [], "밀어내기 업그레이드를 숨긴다")
 	check(shown.call("claw").has("auto_claw") and not shown.call("claw").has("claw_wait"), "자동 기계를 사기 전에는 대기시간을 숨긴다")
-	Game.levels.shop = 3
+	Game.levels.shop = 5
 	for kind in Data.KINDS:
 		check(not shown.call(kind).has(kind + "_add"), "혼자 플레이하면 %s 추가 설치를 숨긴다" % kind)
 	Game.players = 2
@@ -317,6 +317,9 @@ func _test_rules() -> void:
 	same(shown.call("move"), ["speed", "bag", "conveyor"], "조건을 채우면 컨베이어가 나타난다")
 	same(shown.call("push"), ["push_speed", "push_force", "push_head", "push_slick", "push_lines", "auto_push"], "문방구에서 밀어내기 업그레이드가 나타난다")
 	same(Data.CATEGORIES.map(func(cat: Dictionary) -> String: return cat.id).has("auto"), false, "자동 탭은 없다")
+	Game.levels.shop = 4
+	same(shown.call("yut"), ["yut_speed", "yut_clear", "yut_shield", "auto_yut"], "놀이공원에서 윷놀이 업그레이드가 나타난다")
+	same(shown.call("hoop"), [], "우주 전에는 농구 업그레이드를 숨긴다")
 
 	Game.reset()
 	var reached := [0]
@@ -433,6 +436,8 @@ func _test_save() -> void:
 	var pin_doll := pin.doll
 	var toy_z := toy.z
 	var claw_dolls := _claw_dolls()
+	Game.machine_states.yut = {"at": 13, "playing": true, "prizes": [32, 33, 34, 34, 35, 35, 36, 36, 37, 38], "cleared": [4, 9], "shield": 1}
+	Game.machine_states.hoop = {"rider": 42, "goals": 2, "crowd": [40, 41, 42, 43, 40, 41, 40, 40, 41], "ammo": 1, "hot": 0, "phase": 0.5}
 	Game.exchange_left = 0
 	Game.exchange_ready = 47
 	Game.save_game()
@@ -447,7 +452,25 @@ func _test_save() -> void:
 	await wait(3.0)
 	same(Game.level("shop"), 4, "가게 이전")
 	_check_states(toy_z, pin_doll, claw_dolls, "가게 이전")
+	var yut: YutMachine = main.machines.yut
+	same([yut.at, yut.playing, yut.cleared, yut.shield], [13, true, [4, 9] as Array[int], 1], "하던 윷놀이가 이어진다")
+	same(yut.prizes, [32, 33, 34, 34, 35, 35, 36, 36, 37, 38] as Array[int], "윷놀이 상품이 그대로다")
+	Game.save_game()
+	Game.buy("shop")
+	await wait(3.0)
+	yut = main.machines.yut
+	same([yut.at, Data.DOLLS[yut.prizes[9]].grade, yut.prizes.slice(0, 9)], [13, 6, [32, 33, 34, 34, 35, 35, 36, 36, 37] as Array[int]], "더 높은 등급이 열리면 마지막 상품만 바뀐다")
+	var hoop: HoopMachine = main.machines.hoop
+	same([hoop.rider, hoop.goals, hoop.ammo, hoop.busy()], [42, 2, 1, true], "하던 농구가 이어진다")
+	same(hoop.crowd, [40, 41, 42, 43, 40, 41, 40, 40, 41] as Array[int], "관중석의 인형이 그대로다")
+	check(walkable_counter(), "넓어진 가게에서 판매대와 벨트의 끝이 맞닿는다")
 	same(main.mode, main.Mode.WALK, "이전 뒤에 걸을 수 있다")
+
+
+## 판매대가 벽 안에 있고, 벨트가 판매대 옆에서 끝나는지 본다.
+func walkable_counter() -> bool:
+	var counter: Vector3 = main.stations.counter.position
+	return Shop.bounds(Game.level("shop")).has_point(Vector2(counter.x, counter.z)) and flat(main._in_shop(main.BELT_PATH[-1]) - counter).length() < 1.8
 
 
 func _claw_dolls() -> Array:
@@ -583,7 +606,7 @@ func _play(machine: Machine, bot: MachineBot) -> void:
 
 # ------------------------------------------------------------------ 기계와 편의 기능
 func _test_machines() -> void:
-	Game.levels.shop = 3
+	Game.levels.shop = 5
 	Game.coins = 1000
 	await open_game()
 	main.start_game()
@@ -737,10 +760,10 @@ func _test_machines() -> void:
 	for key: String in main.BACK_SLOTS.keys() + main.FRONT_SLOTS.keys():
 		var installed: bool = main.machines.has(key)
 		same(main.world.get_node_or_null("slot_" + key) != null, installed, "%s 자리" % key)
-	same(main.machines.size(), 4, "기계 4대만 보인다")
+	same(main.machines.size(), 6, "기계 6대만 보인다")
 
 	# 기계마다 1대씩 더 놓을 수 있다. 여럿이 플레이할 때만 된다.
-	Game.money = 40.0
+	Game.money = 60.0
 	check(not Game.buy("claw_add"), "혼자서는 추가 설치할 수 없다")
 	Game.players = 2
 	for kind in Data.KINDS:
@@ -769,6 +792,248 @@ func _test_machines() -> void:
 	same(main.machines.keys(), ["claw"], "다시 시작하면 인형 뽑기 1대만 있다")
 	same(main.machines.claw.bodies.size(), 10, "새 인형 10개")
 	same(main.mode, main.Mode.WALK, "다시 시작한 뒤 걸을 수 있다")
+
+
+# ------------------------------------------------------------------ 윷놀이와 농구
+func _test_games() -> void:
+	Game.levels.shop = 5
+	Game.coins = 100
+	await open_game()
+	main.start_game()
+	await wait(1.5)
+	await _check_yut()
+	await _check_hoop()
+
+
+func _check_yut() -> void:
+	# 규칙: 55칸, 5칸마다 꽝, 윷가락 4개의 확률, 상품 번호
+	same(range(1, 56).filter(YutMachine.is_bang), [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], "5칸의 마지막은 꽝")
+	same([0, 4, 6, 9, 11, 14, 46, 49, 51, 54].map(YutMachine.number_at), [0, 0, 1, 1, 2, 2, 9, 9, 10, 10], "칸마다 상품 번호")
+	var chances := {}
+	for faces in 16:
+		chances[YutMachine.steps_of(faces)] = chances.get(YutMachine.steps_of(faces), 0) + 1
+	same(chances, {5: 1, 1: 4, 2: 6, 3: 4, 4: 1}, "도 4, 개 6, 걸 4, 윷 1, 모 1 (16가지 가운데)")
+	var reach := {0: 1.0}
+	for square in range(0, 51):
+		if not reach.has(square) or YutMachine.is_bang(square):
+			continue
+		for faces in 16:
+			var next := square + YutMachine.steps_of(faces)
+			reach[next] = reach.get(next, 0.0) + reach[square] / 16.0
+	var shown: Array[float] = []
+	for number in range(1, 11):
+		# 이 번호의 칸에 한 번이라도 설 확률
+		var arrive := 0.0
+		for square in range(number * 5 - 4, number * 5):
+			for faces in 16:
+				var next := square + YutMachine.steps_of(faces)
+				if next > number * 5 and reach.has(square):
+					arrive += reach[square] / 16.0
+		shown.append(arrive)
+	check(absf(shown[0] - 0.542) < 0.01 and shown[9] < 0.01 and range(9).all(func(i: int) -> bool: return shown[i + 1] < shown[i] * 0.65), "뒷 번호일수록 닿기 어렵다 %s" % [shown.map(func(value: float) -> String: return "%.1f%%" % (value * 100.0))])
+
+	var yut: YutMachine = main.machines.yut
+	var grades: Array = yut.prizes.map(func(doll: int) -> int: return Data.DOLLS[doll].grade)
+	var sorted := grades.duplicate()
+	sorted.sort()
+	same([grades, grades[-1]], [sorted, 6], "뒷 번호일수록 등급이 높고 마지막은 가장 높은 등급")
+	check(range(9).all(func(i: int) -> bool: return YutMachine.SIZES[i + 1] > YutMachine.SIZES[i]), "뒷 번호일수록 인형이 크다")
+	await stand_at("yut")
+	await click()
+	same(main.current, yut, "윷놀이 확대")
+	await wait(0.6)
+	var coins := Game.coins
+	await press("down")
+	check(yut.state == YutMachine.State.READY and not yut.playing, "시작하기 전에는 멈출 것이 없다")
+	await click()
+	same([yut.state, Game.coins], [YutMachine.State.THROW, coins - 1], "클릭하면 1크레딧을 내고 윷을 던진다")
+	var steps := YutMachine.steps_of(yut._faces)
+	yut.cleared = [1]
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 6.0)
+	same([yut.at, yut.playing], [steps, true], "나온 만큼 나아간다")
+	await press("down")
+	same([yut.state, yut.at], [YutMachine.State.READY, steps], "1번 앞에서는 멈출 수 없다")
+	await press("action")
+	same([yut.state, Game.coins], [YutMachine.State.THROW, coins - 1], "이어서 던질 때는 돈을 내지 않는다")
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 6.0)
+
+	# STOP 단추를 눌러 상품을 받는다.
+	yut.at = 7
+	await wait(0.05)
+	var doll := yut.prizes[0]
+	var wins := yut.wins
+	var spot: Vector2 = main.camera.unproject_position(yut.to_global(YutMachine.BUTTON + Vector3(0, 0.05, 0)))
+	var low := spot.y / main.get_viewport().get_visible_rect().size.y
+	check(low < 0.85, "STOP 단추가 조작 안내에 가려지지 않는다(%.2f)" % low)
+	await click(get_window().get_final_transform() * spot)
+	same(yut.state, YutMachine.State.PRIZE, "STOP 단추를 누르면 멈춘다")
+	await until(func() -> bool: return not yut.playing, 4.0)
+	await wait(0.2)
+	same([yut.wins, yut.at, Game.bag], [wins + 1, 0, [doll] as Array[int]], "번호에 맞는 인형을 받고 처음으로 돌아간다")
+	check(await until(func() -> bool: return yut.prizes.min() >= 0, 3.0), "빈 상품을 다시 채운다")
+	Game.trays.erase("yut")
+
+	# 꽝: 실패하고 처음부터
+	var play := func(at: int, left: int) -> void:
+		yut.playing = true
+		yut.at = at
+		yut._left = left
+		yut._enter(YutMachine.State.MOVE)
+	yut.cleared = []
+	yut.shield = 0
+	play.call(9, 1)
+	await wait(0.4)
+	same([yut.state, yut._horse.mesh], [YutMachine.State.LOST, Toys.mesh("machines/yut_horse_sad")], "꽝 칸에 서면 말이 운다")
+	await until(func() -> bool: return not yut.playing, 4.0)
+	same([yut.at, yut.wins], [0, wins + 1], "꽝이면 인형 없이 끝난다")
+	# 꽝을 지나쳐 가는 것은 괜찮다.
+	yut.cleared = []
+	play.call(9, 2)
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 3.0)
+	same([yut.at, yut.playing], [11, true], "꽝을 넘어가면 안전하다")
+	# 방패는 한 번만 막아 준다.
+	yut.shield = 1
+	play.call(14, 1)
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 3.0)
+	same([yut.at, yut.shield, yut.playing], [16, 0, true], "방패가 깨지고 다음 칸으로 튕긴다")
+	# 지워진 꽝에서는 멈출 수도 있다.
+	yut.cleared = [4]
+	play.call(19, 1)
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 3.0)
+	same([yut.at, yut.can_stop()], [20, true], "지워진 꽝은 안전하다")
+	# 마지막 번호에 닿으면 바로 받는다. 마지막 꽝에서 방패를 쓰면 바로 앞 칸으로 돌아온다.
+	for start: Array in [[50, 0, 2], [54, 1, 1]]:
+		wins = yut.wins
+		doll = yut.prizes[9]
+		yut.cleared = [10]
+		yut.shield = start[1]
+		play.call(start[0], start[2])
+		await until(func() -> bool: return not yut.playing, 6.0)
+		same([yut.wins, Game.tray("yut").back()], [wins + 1, doll], "%d칸에서 10번 상품" % start[0])
+		await until(func() -> bool: return yut.prizes.min() >= 0, 3.0)
+	# 단추를 누르고 있으면 이어서 던진다.
+	yut.cleared.assign(range(1, 11))
+	var throws := yut._throws
+	Input.action_press("action")
+	yut.input_fire = true
+	await wait(5.5)
+	Input.action_release("action")
+	check(yut._throws - throws >= 2, "누르고 있으면 계속 던진다(%d번)" % (yut._throws - throws))
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 4.0)
+	# 나갔다 와도 그대로다.
+	yut.at = 12
+	yut.playing = true
+	coins = Game.coins
+	await press("back")
+	await stand_at("yut")
+	await click()
+	await click()
+	same([yut.at, Game.coins, yut.state], [12, coins, YutMachine.State.THROW], "나갔다 와도 하던 판을 이어서 한다")
+	await until(func() -> bool: return yut.state == YutMachine.State.READY, 5.0)
+	# 업그레이드
+	yut._reset_game()
+	Game.money = 1e12
+	Game.buy("yut_clear")
+	Game.buy("yut_shield")
+	same([yut.cleared.size(), yut.shield], [1, 1], "꽝 지우기와 방패는 사자마자 다음 판에 쓰인다")
+	await press("back")
+	Game.trays.erase("yut")
+
+
+func _check_hoop() -> void:
+	var hoop: HoopMachine = main.machines.hoop
+	Game.coins = 10
+	await stand_at("hoop")
+	await click()
+	same(main.current, hoop, "농구 확대")
+	await wait(0.6)
+	main._mouse_aim = false
+	hoop.aim = 0.0
+	var aim := hoop.aim
+	steer(Vector2(1, 0))
+	await wait(0.3)
+	steer(Vector2.ZERO)
+	check(hoop.aim > aim + 0.1, "D로 오른쪽을 겨눈다")
+	# 누르고 있으면 힘이 모이고, 창이 열리면 던지지 않고 거둔다.
+	var hold := func(down: bool) -> void:
+		var event := InputEventAction.new()
+		event.action = "action"
+		event.pressed = down
+		Input.parse_input_event(event)
+	hold.call(true)
+	await wait(0.3)
+	check(hoop.charge > 0.2 and hoop.ammo == 3 and Game.coins == 9, "누르고 있으면 힘이 모인다(%.2f)" % hoop.charge)
+	main.hud.open_album()
+	await wait(0.1)
+	same([hoop.charge, hoop.ammo], [-1.0, 3], "창이 열리면 공을 던지지 않는다")
+	main.hud.close_windows()
+	hold.call(false)
+	await wait(0.1)
+	# 골대가 올 자리에 알맞은 힘으로 던지면 들어간다.
+	var throw_at := func(offset: float, power: float) -> void:
+		await until(hoop.can_throw, 4.0)
+		hold.call(true)
+		await until(func() -> bool:
+			hoop.aim = hoop.hoop_x(HoopMachine.flight_time()) + offset
+			return hoop.charge >= power, 2.0)
+		hold.call(false)
+		await wait(0.05)
+		await until(func() -> bool: return not hoop._in_air(), 4.0)
+	hoop.goals = 0
+	hoop.rider = 40
+	var wins := hoop.wins
+	await throw_at.call(0.0, HoopMachine.sweet())
+	same([hoop.goals, hoop.ammo, Game.coins], [1, 2, 9], "골이 들어간다")
+	await throw_at.call(0.0, 0.1)
+	same([hoop.goals, hoop.ammo], [1, 1], "힘이 모자라면 들어가지 않는다")
+	await throw_at.call(0.45, HoopMachine.sweet())
+	same([hoop.goals, hoop.ammo], [1, 0], "빗나가면 들어가지 않는다")
+	check(await until(func() -> bool: return not hoop.busy(), 3.0), "공 3개를 던지면 한 판이 끝난다")
+	same([hoop.goals, hoop.rider], [1, 40], "넣은 골은 다음 판에도 남는다")
+	await throw_at.call(0.0, HoopMachine.sweet())
+	await throw_at.call(0.0, HoopMachine.sweet())
+	same(Game.coins, 8, "다음 판에 1크레딧")
+	check(await until(func() -> bool: return hoop.wins == wins + 1, 4.0), "골을 다 넣으면 인형이 떨어진다")
+	same(Game.tray("hoop"), [40], "골대에 앉아 있던 인형이 나온다")
+	check(await until(func() -> bool: return hoop.rider >= 0 and hoop.crowd.min() >= 0, 4.0), "다음 인형이 올라타고 관중석을 다시 채운다")
+	same(hoop.goals, 0, "새 인형은 처음부터")
+	# 높은 등급일수록 골을 더 넣어야 하고 골대가 빠르다.
+	var rates: Array[float] = []
+	var needs: Array[int] = []
+	for doll: int in [40, 42, 43, 44, 45, 46, 47]:
+		hoop.rider = doll
+		rates.append(hoop.hoop_rate())
+		needs.append(hoop.goals_needed())
+	check(range(6).all(func(i: int) -> bool: return rates[i + 1] > rates[i] and needs[i + 1] >= needs[i]), "귀한 인형일수록 어렵다 %s" % [needs])
+	# 불꽃 슛: 이어서 넣으면 1골, 2골, 3골로 친다.
+	Game.levels.hoop_fire = 2
+	Game.levels.hoop_count = 5
+	hoop.rider = 47
+	hoop.goals = -20
+	hoop.hot = 0
+	hoop.ammo = 5
+	hoop._in_attempt = true
+	var counted: Array[int] = []
+	for i in 3:
+		await throw_at.call(0.0, HoopMachine.sweet())
+		counted.append(hoop.goals)
+	same(counted, [-19, -17, -14] as Array[int], "이어서 넣을수록 골을 많이 친다")
+	await throw_at.call(0.45, HoopMachine.sweet())
+	same([hoop.goals, hoop.hot], [-14, 0], "놓치면 불꽃이 꺼진다")
+	# 던지고 바로 자리를 떠도 날아가던 공은 끝까지 간다.
+	hoop.goals = hoop.goals_needed() - 1
+	wins = hoop.wins
+	await until(hoop.can_throw, 4.0)
+	hold.call(true)
+	await until(func() -> bool:
+		hoop.aim = hoop.hoop_x(HoopMachine.flight_time())
+		return hoop.charge >= HoopMachine.sweet(), 2.0)
+	hold.call(false)
+	await wait(0.05)
+	await press("back")
+	check(main.current == null and not hoop.settled(), "공이 나는 동안 나가기")
+	check(await until(func() -> bool: return hoop.wins == wins + 1, 5.0), "나간 뒤에도 골로 친다")
+	check(hoop.settled(), "움직임이 끝난다")
 
 
 ## 인형의 한쪽을 밀면 그쪽으로 돌면서 좌우로 흔들리고, 뒤로는 조금만 간다.

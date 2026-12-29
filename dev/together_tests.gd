@@ -157,6 +157,21 @@ func use_machine(key: String) -> bool:
 	return main.current != null and main.current.key == key
 
 
+## 골대가 올 자리에 알맞은 힘으로 공을 던진다.
+func shoot_hoop() -> void:
+	var hoop: HoopMachine = main.current
+	main._mouse_aim = false
+	main.set_physics_process(false)
+	hoop.input_fire = true
+	hoop.input_hold = true
+	await until(func() -> bool:
+		hoop.aim = hoop.hoop_x(HoopMachine.flight_time())
+		return hoop.charge >= HoopMachine.sweet(), 3.0)
+	hoop.input_hold = false
+	await wait(0.1)
+	main.set_physics_process(true)
+
+
 func push_lever(way: Vector2, seconds: float) -> void:
 	steer(way)
 	await wait(seconds)
@@ -593,6 +608,57 @@ func _check_moving() -> void:
 	same(pins_in("clip"), await ask(2, "pins_in", ["clip"]), "매달린 인형")
 	same(await see(1, "main.machines['auto_clip'].mirror"), true, "자동 기계는 방 주인이 움직인다")
 	await ask(2, "quit_machine")
+	await _check_new_games()
+
+
+## 윷놀이와 농구를 손님이 하는 동안 나머지 화면에도 같은 모습이 보인다.
+func _check_new_games() -> void:
+	Game.levels["shop"] = 5
+	Game.levels["hoop_fire"] = 2
+	Game.levels["yut_clear"] = 2
+	Game.levels["yut_shield"] = 1
+	Game.upgraded.emit("shop")
+	await wait(3.2)
+	var yut: YutMachine = main.machines.yut
+	var board := "[main.machines['yut'].at, main.machines['yut'].prizes, main.machines['yut'].cleared, main.machines['yut'].shield, main.machines['yut'].playing]"
+	same(await see(1, board), [yut.at, yut.prizes, yut.cleared, yut.shield, yut.playing], "윷판이 같다")
+	await ask(1, "set_game", ["coins", 9])
+	same(await ask(1, "use_machine", ["yut"]), true, "윷놀이를 쓴다")
+	await ask(1, "press", ["action"])
+	await wait(0.3)
+	check(yut.state == YutMachine.State.THROW and yut.mirror, "던지는 윷이 보인다")
+	check(await until(func() -> bool: return yut.state == YutMachine.State.READY and yut.at > 0, 5.0), "말이 나아간다")
+	await wait(0.2)
+	same(yut._faces, await see(1, "main.machines['yut']._faces"), "윷가락이 같은 모양으로 떨어진다")
+	same(await see(2, board), await see(1, board), "다른 손님의 윷판도 같다")
+	var at := yut.at
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("yut") and not yut.mirror, 5.0), "하던 판을 두고 자리를 뜰 수 있다")
+	same([yut.at, yut.playing], [at, true], "하던 판이 그대로 남는다")
+	await ask(2, "set_game", ["coins", 0])
+	same(await ask(2, "use_machine", ["yut"]), true, "다른 손님이 이어서 한다")
+	await ask(2, "press", ["action"])
+	await wait(0.4)
+	check(yut.state != YutMachine.State.READY or yut.at != at, "이어서 던질 때는 크레딧이 없어도 된다")
+	await ask(2, "quit_machine")
+
+	var hoop: HoopMachine = main.machines.hoop
+	await until(func() -> bool: return hoop.rider >= 0, 3.0)
+	var court := "[main.machines['hoop'].rider, main.machines['hoop'].crowd, main.machines['hoop'].goals, main.machines['hoop'].ammo]"
+	same(await see(1, court), [hoop.rider, hoop.crowd, hoop.goals, hoop.ammo], "골대와 관중석의 인형이 같다")
+	same(await ask(1, "use_machine", ["hoop"]), true, "농구를 쓴다")
+	var throwing := tell(1, "shoot_hoop")
+	check(await until(func() -> bool: return hoop._balls.size() == 1, 4.0), "날아가는 공이 보인다")
+	await answer(throwing)
+	await wait(1.4)
+	same(await see(2, court), await see(1, court), "던진 뒤에도 같다")
+	same(hoop.goals, 1, "손님이 넣은 골이 보인다")
+	var here := hoop.hoop_x()
+	var there: float = await see(1, "main.machines['hoop'].hoop_x()")
+	check(absf(here - there) < 0.06, "골대가 함께 움직인다(%.2f, %.2f)" % [here, there])
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("hoop"), 5.0), "공이 남아도 자리를 뜨면 내놓는다")
+	same([hoop.goals, hoop.ammo], [1, 2], "골과 남은 공이 기계에 남는다")
 
 
 func _check_leaving() -> void:

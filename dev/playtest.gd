@@ -4,7 +4,7 @@ extends Node
 ## skip: 앞에서부터 이만큼의 구매를 이미 끝낸 상태로 시작한다(economy.gd의 싼 것부터 사는 순서).
 
 ## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
-const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0}
+const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "hoop": 1.8}
 
 var minutes := 20.0
 var skip := 0
@@ -35,7 +35,12 @@ func _ready() -> void:
 	main.capture_mouse = false
 	add_child(main)
 	main.start_game()
-	Game.upgraded.connect(func(id: String) -> void: print("PLAY %5.1f분 %s %d (인형 %d)" % [time / 60.0, id, Game.level(id), Game.total_dolls]))
+	Game.upgraded.connect(func(id: String) -> void:
+		print("PLAY %5.1f분 %s %d (인형 %d)" % [time / 60.0, id, Game.level(id), Game.total_dolls])
+		if id == "shop":
+			# 가게를 옮기면 설비의 자리가 달라지므로 갈 곳을 다시 정한다.
+			_goal = ""
+			_stops.clear())
 
 
 func _cheapest() -> String:
@@ -142,5 +147,5 @@ func _done() -> bool:
 	if main.mode == main.Mode.MACHINE:
 		bot = MachineBot.new(main.current)
 		bot.think_time = THINK[main.current.kind]
-		bot.aim_time = 1.1
+		bot.aim_time = {"yut": 0.7, "hoop": 0.8}.get(main.current.kind, 1.1)
 	return true

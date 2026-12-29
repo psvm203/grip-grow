@@ -38,7 +38,7 @@ func _ready() -> void:
 			Game.collected[i] = [130, 45, 12, 3, 0][i % 5] if Data.DOLLS[i].grade <= Data.top_grade(shop) else 0
 		Game.total_dolls = 640 * shop
 		for i in Game.DRAWER_CELLS:
-			Game.drawer[i] = {"doll": (i * 5) % 32, "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
+			Game.drawer[i] = {"doll": (i * 5) % Data.DOLLS.size(), "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
 	# main의 _ready가 저장을 읽지 않도록 저장 경로를 바꿔 두었다.
 	main = load("res://scenes/main.tscn").instantiate()
 	main.capture_mouse = false
@@ -54,7 +54,7 @@ func _ready() -> void:
 	await _shot("start")
 	# 이름, 서 있는 곳, 바라보는 각도(도). 0도는 기계가 있는 안쪽, 180도는 입구 쪽이다.
 	for spot: Array in [["atm", Vector3(-14.75, 0, 3.4), 90], ["exchange", Vector3(-14.4, 0, -4.9), 0], ["back_row", Vector3(0, 0, 1.5), 0], ["front_row", Vector3(0, 0, -1.5), 180],
-			["counter", Vector3(13.3, 0, 4.1), 180], ["left", Vector3(8, 0, 0.5), 90], ["right", Vector3(-6, 0, 1.0), -90], ["door", Vector3(-9, 0, 0), 150], ["machine", Vector3(-1.5, 0, -3.95), 0]]:
+			["counter", main.COUNTER_AT + Vector3(Shop.extra(shop), 0, -1.5), 180], ["new_row", Vector3(21.0, 0, 1.5), 0], ["left", Vector3(8, 0, 0.5), 90], ["right", Vector3(-6, 0, 1.0), -90], ["door", Vector3(-9, 0, 0), 150], ["machine", Vector3(-1.5, 0, -3.95), 0]]:
 		if not _wants(spot[0]):
 			continue
 		main.player.global_position = spot[1]
@@ -135,6 +135,10 @@ func _ready() -> void:
 				while push.busy():
 					await get_tree().physics_frame
 			await _shot("push_turn")
+		if kind == "yut" and _wants("yut_scenes"):
+			await _yut_scenes(main.current)
+		if kind == "hoop" and _wants("hoop_scenes"):
+			await _hoop_scenes(main.current)
 		if kind == "claw":
 			var claw: ClawMachine = main.current
 			claw.state = ClawMachine.State.CARRY
@@ -160,7 +164,7 @@ func _ready() -> void:
 			await _wait(0.5)
 			await _shot(item[0])
 			item[1].close()
-	for tab: String in ["money", "doll", "claw", "push", "gun", "shop"]:
+	for tab: String in ["money", "doll", "claw", "push", "gun", "yut", "hoop", "shop"]:
 		if _wants(tab + "_up"):
 			main.hud.upgrades.category = tab
 			main.hud.upgrades.open()
@@ -187,6 +191,63 @@ func _ready() -> void:
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## 윷 던지기, 멈출 수 있을 때, 방패가 깨질 때, 꽝, 상품 받기
+func _yut_scenes(yut: YutMachine) -> void:
+	yut._reset_game()
+	yut.input_fire = true
+	await _wait(0.45)
+	await _shot("yut_throw", "yut_scenes")
+	yut._enter(YutMachine.State.READY)
+	yut.at = 23
+	yut.playing = true
+	yut.shield = 1
+	yut._roll_cleared()
+	await _wait(0.4)
+	await _shot("yut_ready", "yut_scenes")
+	yut.at = 24
+	yut.cleared.erase(5)
+	yut._left = 1
+	yut._enter(YutMachine.State.MOVE)
+	await _wait(0.26 / yut.pace())
+	await _shot("yut_shield", "yut_scenes")
+	yut.shield = 0
+	yut.at = 24
+	yut._left = 1
+	yut._enter(YutMachine.State.MOVE)
+	await _wait(0.6 / yut.pace())
+	await _shot("yut_bang", "yut_scenes")
+	yut.at = 38
+	yut.playing = true
+	yut._enter(YutMachine.State.READY)
+	yut.input_stop = true
+	await _wait(0.5 / yut.pace())
+	await _shot("yut_prize", "yut_scenes")
+
+
+## 힘 모으기, 불꽃 공, 골, 떨어지는 인형
+func _hoop_scenes(hoop: HoopMachine) -> void:
+	hoop._reload = 0.0
+	hoop.ammo = 3
+	hoop._in_attempt = true
+	hoop.hot = Game.level("hoop_fire")
+	hoop.aim = 0.25
+	hoop.input_fire = true
+	hoop.input_hold = true
+	for i in 30:
+		hoop.input_hold = true
+		await get_tree().physics_frame
+	await _shot("hoop_charge", "hoop_scenes")
+	hoop.aim = hoop.hoop_x(HoopMachine.flight_time())
+	hoop.input_hold = false
+	await _wait(0.75)
+	await _shot("hoop_fly", "hoop_scenes")
+	hoop.goals = hoop.goals_needed()
+	await _wait(0.42)
+	await _shot("hoop_fall", "hoop_scenes")
+	await _wait(0.5)
+	await _shot("hoop_next", "hoop_scenes")
 
 
 ## 연결하지 않고 함께하는 사람이 있는 것처럼 꾸며 찍는다.
