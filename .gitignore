@@ -1,0 +1,10 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# 내보낸 실행 파일
+/build/
+
+# Python, Blender 임시 파일
+__pycache__/
+*.blend1
