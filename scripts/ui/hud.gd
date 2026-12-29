@@ -14,7 +14,6 @@ var drawer: DrawerPanel
 var _root: Control
 var _play: Control
 var _money: Label
-var _money_card: PanelContainer
 var _shown_money := 0.0
 var _bill: Label
 var _coins: Label
@@ -30,6 +29,11 @@ var _menu: HBoxContainer
 var _dot: Panel
 var _hint: Label
 var _hint_card: PanelContainer
+var _compass: Compass
+var _work_card: PanelContainer
+var _work: Label
+var _work_bar: ProgressBar
+var _crosshair: Panel
 var _machine_card: PanelContainer
 var _machine_title: Label
 var _machine_status: Label
@@ -58,6 +62,7 @@ func _ready() -> void:
 	_build_goal()
 	_build_menu()
 	_build_hint()
+	_build_crosshair()
 	_build_machine()
 	drawer = DrawerPanel.new()
 	_root.add_child(drawer)
@@ -71,13 +76,12 @@ func _ready() -> void:
 	_build_toasts()
 	_build_title()
 	_build_fade()
-	Game.money_changed.connect(_on_money)
 	Game.wallet_changed.connect(refresh_wallet)
 	Game.bag_changed.connect(refresh_wallet)
 	Game.upgraded.connect(func(_id: String) -> void: refresh_wallet())
 	Game.doll_won.connect(func(_doll: int, _kind: String) -> void: refresh_goal())
 	Game.missions_changed.connect(refresh_missions)
-	Game.toast.connect(toast)
+	Game.mission_done.connect(_on_mission_done)
 	Game.album_reached.connect(_on_album)
 	Game.goal_reached.connect(_on_goal)
 	refresh_all()
@@ -85,18 +89,18 @@ func _ready() -> void:
 
 func refresh_all() -> void:
 	_shown_money = Game.money
-	_money.text = Data.money(Game.money)
+	_money.text = Data.star(Game.money)
 	refresh_wallet()
 	refresh_goal()
 	refresh_missions()
 
 
 func _process(delta: float) -> void:
-	if absf(_shown_money - Game.money) > 0.5:
+	if _shown_money != Game.money:
 		_shown_money = lerpf(_shown_money, Game.money, 1.0 - exp(-delta * 14.0))
-		if absf(_shown_money - Game.money) < maxf(1.0, Game.money * 0.0005):
+		if absf(_shown_money - Game.money) < maxf(0.05, Game.money * 0.0005):
 			_shown_money = Game.money
-		_money.text = Data.money(_shown_money)
+		_money.text = Data.star(_shown_money)
 	_dot_wait -= delta
 	if _dot_wait <= 0.0:
 		_dot_wait = 0.3
@@ -108,23 +112,23 @@ func _build_wallet() -> void:
 	var column := Ui.column(10)
 	column.position = Vector2(24, 22)
 	_play.add_child(column)
-	_money_card = Ui.panel(Ui.PAPER, 28, 12, 12)
-	_money_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_money_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_money_card.custom_minimum_size = Vector2(290, 0)
-	column.add_child(_money_card)
+	var card := Ui.panel(Ui.PAPER, 28, 12, 12)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.custom_minimum_size = Vector2(290, 0)
+	column.add_child(card)
 	var row := Ui.row(12)
-	_money_card.add_child(row)
-	row.add_child(Ui.icon("up_coin", 58))
-	_money = Ui.label("0원", 42)
+	card.add_child(row)
+	row.add_child(Ui.icon("ui_star", 58))
+	_money = Ui.label("", 42)
 	row.add_child(_money)
 	var chips := Ui.row(8)
 	column.add_child(chips)
 	_bill_chip = Ui.panel(Color("f0fbf4"), 20, 8, 6)
-	_coin_chip = Ui.panel(Color("fff8e4"), 20, 8, 6)
+	_coin_chip = Ui.panel(Color("f1f3fd"), 20, 8, 6)
 	_bag_chip = Ui.panel(Color("fff0f5"), 20, 8, 6)
 	_bill = _chip(chips, _bill_chip, "ui_bill")
-	_coins = _chip(chips, _coin_chip, "up_coin")
+	_coins = _chip(chips, _coin_chip, "ui_credit")
 	_bag = _chip(chips, _bag_chip, "up_bag")
 
 
@@ -163,25 +167,16 @@ func _build_goal() -> void:
 	_missions = Ui.column(8)
 	column.add_child(_missions)
 	for i in Game.MISSION_SLOTS:
-		_mission_cards.append(_make_mission(i))
+		_mission_cards.append(_make_mission())
 
 
-func _make_mission(index: int) -> Dictionary:
-	var card := Button.new()
-	card.focus_mode = Control.FOCUS_NONE
+func _make_mission() -> Dictionary:
+	var card := Ui.panel(Color(1, 0.98, 0.965, 0.97), 20, 14, 6)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.custom_minimum_size = Vector2(360, 74)
-	card.pressed.connect(claim.bind(index))
 	_missions.add_child(card)
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 9)
-	card.add_child(margin)
 	var rows := Ui.column(4)
-	margin.add_child(rows)
+	card.add_child(rows)
 	var line := Ui.row(8)
 	rows.add_child(line)
 	var text := Ui.label("", 19)
@@ -204,7 +199,7 @@ func _build_menu() -> void:
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(_menu)
-	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["미션 받기", "ui_mission", "3", Ui.MINT, claim_all], ["설정", "ui_settings", "4", Ui.SKY, open_settings]]:
+	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings]]:
 		var button := Ui.button("%s" % item[0], item[3], 20)
 		button.icon = Ui.texture(item[1])
 		button.expand_icon = true
@@ -226,15 +221,65 @@ func _build_menu() -> void:
 
 
 func _build_hint() -> void:
+	var rows := Ui.column(10)
+	rows.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	rows.offset_bottom = -34
+	rows.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	rows.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_play.add_child(rows)
+	_work_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 14, 8)
+	_work_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_work_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rows.add_child(_work_card)
+	var work := Ui.column(8)
+	_work_card.add_child(work)
+	_work = Ui.label("", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_work.custom_minimum_size.x = 300
+	work.add_child(_work)
+	_work_bar = Ui.bar(Ui.GOLD, 16)
+	work.add_child(_work_bar)
 	_hint_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 26, 14, 10)
 	_hint_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_card.offset_bottom = -34
-	_hint_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_play.add_child(_hint_card)
+	_hint_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rows.add_child(_hint_card)
+	var line := Ui.row(12)
+	_hint_card.add_child(line)
+	_compass = Compass.new()
+	line.add_child(_compass)
 	_hint = Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_hint_card.add_child(_hint)
+	line.add_child(_hint)
+
+
+func _build_crosshair() -> void:
+	_crosshair = Panel.new()
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_crosshair.size = Vector2(12, 12)
+	_crosshair.position -= Vector2(6, 6)
+	_crosshair.pivot_offset = Vector2(6, 6)
+	_play.add_child(_crosshair)
+	set_aimed(false)
+
+
+func set_crosshair(shown: bool) -> void:
+	_crosshair.visible = shown
+
+
+## 클릭할 수 있는 것을 바라보면 가운데 점이 커진다.
+func set_aimed(aimed: bool) -> void:
+	if _crosshair.has_meta("aimed") and _crosshair.get_meta("aimed") == aimed:
+		return
+	_crosshair.set_meta("aimed", aimed)
+	_crosshair.add_theme_stylebox_override("panel", Ui.box(Ui.PINK if aimed else Color(1, 1, 1, 0.9), 6, 0, 2, Color(0.36, 0.29, 0.41, 0.55)))
+	_crosshair.scale = Vector2.ONE * (1.7 if aimed else 1.0)
+
+
+## 가까이 있는 설비가 하는 일을 보여 준다. 글이 비어 있으면 숨긴다.
+func set_work(text: String, progress: float) -> void:
+	_work_card.visible = not text.is_empty()
+	_work.text = text
+	_work_bar.visible = progress >= 0.0
+	_work_bar.value = progress
 
 
 func _build_machine() -> void:
@@ -261,9 +306,10 @@ func _build_machine() -> void:
 	leave.pressed.connect(func() -> void: leave_pressed.emit())
 	row.add_child(leave)
 	_pop = Ui.outlined(Ui.label("", 56, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), Color("5c4a68"), 16)
-	_pop.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_pop.offset_top = 120
+	_pop.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_pop.offset_bottom = -136
 	_pop.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pop.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_pop.modulate.a = 0.0
 	_play.add_child(_pop)
 
@@ -299,6 +345,7 @@ func _build_title() -> void:
 
 func show_title(has_save: bool) -> void:
 	_play.visible = false
+	_toasts.visible = false
 	_title.visible = true
 	var rows := _title.get_child(0)
 	for child in rows.get_children():
@@ -309,12 +356,13 @@ func show_title(has_save: bool) -> void:
 	start.pressed.connect(func() -> void: start_pressed.emit())
 	rows.add_child(start)
 	if has_save:
-		var info := Ui.outlined(Ui.label("%s · 인형 %s개 · %s" % [Data.SHOPS[Game.level("shop")], Data.comma(Game.total_dolls), Data.money(Game.money)], 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
+		var info := Ui.outlined(Ui.label("%s · 인형 %s개 · %s" % [Data.SHOPS[Game.level("shop")], Data.comma(Game.total_dolls), Data.star(Game.money)], 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
 		rows.add_child(info)
 
 
 func hide_title() -> void:
 	_title.visible = false
+	_toasts.visible = true
 	_play.visible = true
 
 
@@ -367,7 +415,7 @@ func _on_goal() -> void:
 	var minutes := int(Game.play_seconds / 60.0) % 60
 	var kinds := Game.collected.filter(func(count: int) -> bool: return count > 0).size()
 	body.add_child(Ui.label("인형 %s개를 모두 뽑았어요!" % Data.comma(Data.GOAL), 40, Color("ff7fa5"), HORIZONTAL_ALIGNMENT_CENTER))
-	for line in ["걸린 시간  %d시간 %d분" % [hours, minutes], "번 돈  %s" % Data.money(Game.total_earned), "모은 인형  %d / %d종" % [kinds, Data.DOLLS.size()], "마친 미션  %d개" % Game.missions_done]:
+	for line in ["걸린 시간  %d시간 %d분" % [hours, minutes], "번 스타  %s" % Data.star(Game.total_earned), "모은 인형  %d / %d종" % [kinds, Data.DOLLS.size()], "마친 미션  %d개" % Game.missions_done]:
 		body.add_child(Ui.label(line, 28, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	body.add_child(Ui.label("가게는 계속 운영할 수 있어요.", 22, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	close_windows()
@@ -377,17 +425,12 @@ func _on_goal() -> void:
 
 
 # ------------------------------------------------------------------ 갱신
-func _on_money() -> void:
-	if Game.money > _shown_money + 1.0:
-		_money_card.modulate = Color(1.0, 1.0, 1.0)
-
-
 func refresh_wallet() -> void:
 	var card := Game.level("card") > 0
 	_bill_chip.visible = not card
-	_bill.text = "%s원" % Data.comma(Game.bill)
+	_bill.text = Data.won(Game.bill)
 	_bill_chip.modulate.a = 1.0 if Game.bill > 0 else 0.6
-	_coins.text = "신용카드" if card else "%s원" % Data.comma(Game.coins)
+	_coins.text = "신용카드" if card else Data.credit(Game.coins)
 	_coin_chip.modulate.a = 1.0 if card or Game.coins >= Data.PLAY_COST else 0.6
 	_bag.text = "%d / %d" % [Game.bag.size(), Game.bag_size()]
 	_bag.add_theme_color_override("font_color", Color("ff6f8f") if Game.bag.size() >= Game.bag_size() else Ui.INK)
@@ -404,37 +447,24 @@ func refresh_missions() -> void:
 		if i >= Game.missions.size():
 			continue
 		var mission := Game.missions[i]
-		var done: bool = mission.now >= mission.goal
-		var card: Button = parts.card
-		(parts.text as Label).text = ("완료! " if done else "") + Game.mission_text(mission)
-		(parts.reward as Label).text = "+" + Data.money(mission.reward)
+		(parts.text as Label).text = Game.mission_text(mission)
+		(parts.reward as Label).text = "+" + Data.star(mission.reward)
 		(parts.bar as ProgressBar).value = mission.now / mission.goal
-		card.mouse_filter = Control.MOUSE_FILTER_STOP if done else Control.MOUSE_FILTER_IGNORE
-		for state in ["normal", "hover", "pressed"]:
-			card.add_theme_stylebox_override(state, Ui.box(Color("eafaf0") if done else Color(1, 0.98, 0.965, 0.97), 20, 0, 4 if done else 0, Ui.MINT, 6))
 
 
-func claim(index: int) -> void:
-	if Game.claim_mission(index):
-		Sfx.play("mission")
-		Ui.pop(_mission_cards[index].card, 1.06)
+func _on_mission_done(index: int, reward: float) -> void:
+	Sfx.play("mission")
+	toast("미션 완료! +%s" % Data.star(reward), Color("ffb84d"), "ui_mission")
+	Ui.pop(_mission_cards[index].card, 1.06)
 
 
-func claim_all() -> void:
-	var any := false
-	for i in Game.missions.size():
-		if Game.missions[i].now >= Game.missions[i].goal:
-			claim(i)
-			any = true
-	if not any:
-		toast("아직 완료한 미션이 없어요", Ui.SOFT)
-
-
-func set_hint(text: String) -> void:
+## angle은 목적지 방향(라디안, 0이 정면). NAN이면 화살표를 숨긴다.
+func set_hint(text: String, angle := NAN) -> void:
 	_hint_card.visible = not text.is_empty()
-	if _hint.text != text:
-		_hint.text = text
-		_hint_card.reset_size()
+	_hint.text = text
+	_compass.visible = not is_nan(angle)
+	if _compass.visible:
+		_compass.angle = angle
 
 
 func show_machine(machine: Machine) -> void:

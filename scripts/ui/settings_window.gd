@@ -6,6 +6,7 @@ signal restart_requested
 
 var _music: HSlider
 var _sound: HSlider
+var _look: HSlider
 var _guide: Button
 var _screen: Button
 var _erase: Button
@@ -13,9 +14,10 @@ var _confirming := false
 
 
 func _ready() -> void:
-	setup("설정", "ui_settings", Vector2(640, 560))
+	setup("설정", "ui_settings", Vector2(640, 630))
 	_music = _slider("배경음악", "music")
 	_sound = _slider("효과음", "sound")
+	_look = _slider("마우스 감도", "look", 0.2, 3.0)
 	_guide = _toggle("길 안내 화살표", "guide")
 	_screen = _toggle("전체 화면", "fullscreen")
 	var gap := Control.new()
@@ -46,9 +48,10 @@ func _line(text: String) -> HBoxContainer:
 	return line
 
 
-func _slider(text: String, key: String) -> HSlider:
+func _slider(text: String, key: String, low := 0.0, high := 1.0) -> HSlider:
 	var slider := HSlider.new()
-	slider.max_value = 1.0
+	slider.min_value = low
+	slider.max_value = high
 	slider.step = 0.05
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -81,6 +84,7 @@ static func apply_fullscreen() -> void:
 func refresh() -> void:
 	_music.set_value_no_signal(Game.settings.music)
 	_sound.set_value_no_signal(Game.settings.sound)
+	_look.set_value_no_signal(Game.settings.look)
 	for item: Array in [[_guide, "guide"], [_screen, "fullscreen"]]:
 		(item[0] as Button).text = "켜짐" if Game.settings[item[1]] else "꺼짐"
 		Ui.paint_button(item[0], Ui.MINT if Game.settings[item[1]] else Color("cfc4d6"))
