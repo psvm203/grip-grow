@@ -3,6 +3,9 @@ extends Node3D
 ## 가게 단계별 바닥, 벽, 장식, 하늘과 빛.
 
 const BOUNDS := Rect2(-16.5, -7.2, 33.6, 14.6)
+## 윷놀이와 농구가 들어오는 가게는 오른쪽으로 이만큼 더 넓다.
+const WIDER := 12.4
+const WIDE_LEVEL := 4
 
 const FOUNTAIN := Vector3(-8.5, 0, 0.2)
 
@@ -35,6 +38,15 @@ const THEMES: Array[Dictionary] = [
 
 var level := 0
 var _spinners: Array[Dictionary] = []
+
+
+## 가게가 오른쪽으로 넓어진 만큼의 거리(m).
+static func extra(shop_level: int) -> float:
+	return WIDER if shop_level >= WIDE_LEVEL else 0.0
+
+
+static func bounds(shop_level: int) -> Rect2:
+	return BOUNDS.grow_side(SIDE_RIGHT, extra(shop_level))
 
 
 static func create(shop_level: int) -> Shop:
@@ -81,12 +93,13 @@ func _build_ground(theme: Dictionary) -> void:
 	ground.material_override = pattern(theme.floor, false)
 	add_child(ground)
 	var height: float = theme.wall_height
-	var center := BOUNDS.get_center()
+	var room := bounds(level)
+	var center := room.get_center()
 	var material := pattern(theme.wall, true)
-	_wall(Vector3(BOUNDS.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, BOUNDS.position.y - 0.45), material)
-	_wall(Vector3(BOUNDS.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, BOUNDS.end.y + 0.45), material, false)
-	for side: float in [BOUNDS.position.x - 0.45, BOUNDS.end.x + 0.45]:
-		_wall(Vector3(0.3, height, BOUNDS.size.y + 1.2), Vector3(side, height / 2, center.y), material)
+	_wall(Vector3(room.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, room.position.y - 0.45), material)
+	_wall(Vector3(room.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, room.end.y + 0.45), material, false)
+	for side: float in [room.position.x - 0.45, room.end.x + 0.45]:
+		_wall(Vector3(0.3, height, room.size.y + 1.2), Vector3(side, height / 2, center.y), material)
 	if theme.has("ceiling"):
 		_ceiling(height, Color(theme.ceiling))
 
@@ -131,7 +144,8 @@ func _build_bounds() -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
-	for item: Array in [[Vector3.RIGHT, BOUNDS.position.x], [Vector3.LEFT, -BOUNDS.end.x], [Vector3.BACK, BOUNDS.position.y], [Vector3.FORWARD, -BOUNDS.end.y]]:
+	var room := bounds(level)
+	for item: Array in [[Vector3.RIGHT, room.position.x], [Vector3.LEFT, -room.end.x], [Vector3.BACK, room.position.y], [Vector3.FORWARD, -room.end.y]]:
 		var shape := CollisionShape3D.new()
 		var plane := WorldBoundaryShape3D.new()
 		plane.plane = Plane(item[0], item[1])
@@ -145,7 +159,7 @@ func _prop(model: String, at: Vector3, turn := 0.0, size := 1.0) -> MeshInstance
 	node.position = at
 	node.rotation.y = deg_to_rad(turn)
 	add_child(node)
-	if BOUNDS.has_point(Vector2(at.x, at.z)):
+	if bounds(level).has_point(Vector2(at.x, at.z)):
 		_block(node)
 	return node
 
@@ -333,22 +347,27 @@ func _park() -> void:
 	var ride := _prop("carousel", Vector3(5.0, 0, -12.5), 0.0, 1.5)
 	_spin(ride, Vector3.UP, 0.35)
 	_prop("balloon_cart", Vector3(-15.9, 0, -2.4), 60.0)
-	_prop("balloon_cart", Vector3(16.4, 0, -2.0), -60.0)
+	_prop("balloon_cart", Vector3(28.8, 0, -2.0), -60.0)
+	var second := _prop("carousel", Vector3(24.0, 0, -13.0), 0.0, 1.3)
+	_spin(second, Vector3.UP, -0.3)
 	for x: float in [-19.5, 17.5]:
 		_kenney("racing/decoration-tents", Vector3(x, 0, -12.5), 0.0, 1.0)
 		_kenney("racing/decoration-tents", Vector3(x * 0.6, 0, 13.0), 180.0, 1.0)
-	for i in 6:
+	_kenney("racing/decoration-tents", Vector3(25.0, 0, 13.0), 180.0, 1.0)
+	for i in 8:
 		_kenney("city/grass-trees-tall" if i % 2 else "city/grass-trees", Vector3(-22.0 + i * 9.0, 0, -18.0), i * 90.0, 5.0)
 		_kenney("city/grass-trees" if i % 2 else "city/grass-trees-tall", Vector3(-22.0 + i * 9.0, 0, 17.5), i * 90.0, 5.0)
 	for i in 4:
 		_kenney("city/grass-trees-tall" if i % 2 else "city/grass-trees", Vector3(-23.0, 0, -9.0 + i * 6.5), i * 90.0, 5.0)
-		_kenney("city/grass-trees" if i % 2 else "city/grass-trees-tall", Vector3(23.5, 0, -9.0 + i * 6.5), i * 90.0, 5.0)
-	for i in 4:
+		_kenney("city/grass-trees" if i % 2 else "city/grass-trees-tall", Vector3(36.0, 0, -9.0 + i * 6.5), i * 90.0, 5.0)
+	for i in 5:
 		_cloud(Vector3(-20.0 + i * 13.0, 11.0 + (i % 2) * 2.0, -26.0), 4.0)
 		_cloud(Vector3(-20.0 + i * 13.0, 13.0 - (i % 2) * 2.0, 27.0), 4.0)
-	for x: float in [-7.4, 4.8]:
+	for x: float in [-7.4, 10.4, 16.4]:
 		_prop("planter", Vector3(x, 0, 6.8))
-	for i in 12:
+	_prop("bench", Vector3(13.4, 0, 6.8), 180.0)
+	_prop("balloon_cart", Vector3(19.6, 0, 6.5), 200.0)
+	for i in 16:
 		_kenney("platformer/flag", Vector3(-16.0 + i * 3.0, 0.9, -7.65), 0.0, 0.9)
 		_kenney("platformer/flag", Vector3(-16.0 + i * 3.0, 0.9, 7.85), 0.0, 0.9)
 
@@ -362,8 +381,8 @@ func _space() -> void:
 	_spin(_prop("planet_moon", Vector3(18.0, 5.0, -20.0), 0.0, 1.2), Vector3.UP, 0.1)
 	_spin(_prop("planet_ring", Vector3(-10.0, 9.0, 32.0), 0.0, 3.0), Vector3.UP, 0.05)
 	_spin(_prop("planet_moon", Vector3(14.0, 7.0, 26.0), 0.0, 2.0), Vector3.UP, 0.08)
-	for item: Array in [[Vector3(-15.9, 0, -2.2), 0.9], [Vector3(16.3, 0, -2.4), 1.0], [Vector3(-7.4, 0, 6.8), 0.7], [Vector3(4.8, 0, 6.8), 0.7], [Vector3(10.0, 0, -10.0), 1.8], [Vector3(-7.0, 0, -11.0), 2.0],
-		[Vector3(-2.0, 0, 12.0), 2.2], [Vector3(12.0, 0, 14.0), 1.6], [Vector3(-13.0, 0, 11.5), 1.4], [Vector3(-22.0, 0, 2.0), 1.8], [Vector3(23.0, 0, 1.0), 2.0]]:
+	for item: Array in [[Vector3(-15.9, 0, -2.2), 0.9], [Vector3(28.7, 0, -2.4), 1.0], [Vector3(-7.4, 0, 6.8), 0.7], [Vector3(10.6, 0, 6.8), 0.7], [Vector3(18.4, 0, 6.6), 0.9], [Vector3(10.0, 0, -10.0), 1.8], [Vector3(-7.0, 0, -11.0), 2.0],
+		[Vector3(-2.0, 0, 12.0), 2.2], [Vector3(12.0, 0, 14.0), 1.6], [Vector3(-13.0, 0, 11.5), 1.4], [Vector3(-22.0, 0, 2.0), 1.8], [Vector3(35.4, 0, 1.0), 2.0], [Vector3(24.0, 0, -11.0), 1.7], [Vector3(26.0, 0, 13.0), 2.0]]:
 		_prop("moon_rock", item[0], (item[0] as Vector3).x * 40.0, item[1])
-	for x: float in [-12.0, 0.0, 12.0]:
+	for x: float in [-12.0, 0.0, 12.0, 24.0]:
 		_lamp(Vector3(x, 3.6, 1.5), Color("d9c8ff"), 1.3, 11.0)

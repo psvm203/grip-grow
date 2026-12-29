@@ -375,7 +375,7 @@ func _build_machine() -> void:
 	texts.add_child(top)
 	_machine_title = Ui.label("", 28)
 	top.add_child(_machine_title)
-	# 사격에서 남은 코르크는 글 대신 그림으로 보여 준다.
+	# 사격과 농구에서 남은 코르크와 공은 글 대신 그림으로 보여 준다.
 	var corks := Ui.row(2)
 	top.add_child(corks)
 	for i in Data.CORK_COUNT[-1]:
@@ -574,6 +574,7 @@ func show_machine(machine: Machine) -> void:
 		_machine_title.text = info.name
 		_machine_title.add_theme_color_override("font_color", info.color)
 		for cork in _corks:
+			cork.texture = Ui.texture("ui_ball" if machine.kind == "hoop" else "ui_cork")
 			cork.visible = false
 		update_machine(machine)
 		_machine_hint.text = info.hint
@@ -582,12 +583,12 @@ func show_machine(machine: Machine) -> void:
 
 
 func update_machine(machine: Machine) -> void:
-	var gun := machine as GunMachine
-	if gun == null:
+	var shots := machine.shots()
+	if shots.is_empty():
 		return
 	for i in _corks.size():
-		_corks[i].visible = i < gun.cork_total()
-		_corks[i].modulate.a = 1.0 if i < gun.corks_left() else 0.2
+		_corks[i].visible = i < shots[1]
+		_corks[i].modulate.a = 1.0 if i < shots[0] else 0.2
 
 
 func pop_message(text: String, color: Color) -> void:

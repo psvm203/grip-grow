@@ -317,9 +317,12 @@ func _draw(delta: float) -> void:
 	_draw_gun(_point)
 
 
-## 이번 판에 남은 코르크.
-func corks_left() -> int:
-	return ammo if _in_attempt else cork_total()
+func shots() -> Array[int]:
+	return [ammo if _in_attempt else cork_total(), cork_total()]
+
+
+func uses_mouse() -> bool:
+	return true
 
 
 ## 화면의 마우스 위치를 선반 앞면의 조준점으로 바꾼다.

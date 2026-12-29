@@ -15,10 +15,14 @@ func _ready() -> void:
 	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p 늘어나요." % [Data.ALBUM_BONUS[0], Data.ALBUM_BONUS[1], Data.ALBUM_BONUS[2]], 21, Ui.SOFT))
 	_grid = GridContainer.new()
 	_grid.columns = 8
-	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 10)
-	body.add_child(_grid)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(_grid)
+	body.add_child(scroll)
 
 
 func refresh() -> void:
@@ -36,7 +40,7 @@ func _make_card(doll: int) -> Control:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Ui.box(Color.WHITE if count > 0 else Color("f4eef6"), 18, 8, 3, color.lerp(Color.WHITE, 0.35 if count > 0 else 0.75)))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size.y = 158
 	var rows := Ui.column(1)
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(rows)

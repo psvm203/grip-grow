@@ -1,6 +1,6 @@
 class_name Machine
 extends Node3D
-## 네 기계의 공통 부분: 몸통, 입력, 동전, 인형 배출구.
+## 모든 기계의 공통 부분: 몸통, 입력, 동전, 인형 배출구.
 ## 사람과 로봇(MachineBot)은 모두 input_* 값만 바꿔 기계를 조작한다.
 ## 함께할 때는 한 사람의 게임에서만 기계가 실제로 움직이고(조작하는 사람, 아무도 없으면 방 주인),
 ## 나머지 게임에서는 write_net으로 보낸 모습을 read_net으로 받아 따라 보여 준다(mirror).
@@ -10,7 +10,8 @@ signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
 
-## 기계마다 안에 들어가는 인형 수를 늘리는 업그레이드. 빨래집게에는 없다.
+const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
+## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
 const COUNT_UPGRADE := {"claw": "claw_count", "push": "push_lines", "gun": "gun_lines"}
 const TRAY_AT := Vector3(-0.66, 0.24, 1.13)
 const TRAY_SHOWN := 5
@@ -39,6 +40,10 @@ var input_move := Vector2.ZERO
 var input_aim := Vector2.ZERO
 var input_aiming := false
 var input_fire := false
+## 발사 단추를 누르고 있는 동안 참이다. 농구에서 힘을 모을 때 쓴다.
+var input_hold := false
+## 윷놀이에서 멈추는 단추.
+var input_stop := false
 
 var attempts := 0
 var wins := 0
@@ -64,7 +69,9 @@ static func create(kind_name: String, is_auto: bool) -> Machine:
 		"claw": machine = ClawMachine.new()
 		"push": machine = PushMachine.new()
 		"clip": machine = ClipMachine.new()
-		_: machine = GunMachine.new()
+		"gun": machine = GunMachine.new()
+		"yut": machine = YutMachine.new()
+		_: machine = HoopMachine.new()
 	machine.kind = kind_name
 	machine.auto = is_auto
 	machine.key = ("auto_" if is_auto else "") + kind_name
@@ -75,7 +82,7 @@ static func create(kind_name: String, is_auto: bool) -> Machine:
 
 
 func _ready() -> void:
-	var cabinet := Toys.make("machines/%s_cabinet" % {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun"}[kind])
+	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind])
 	cabinet.set_instance_shader_parameter("hue", hue)
 	add_child(cabinet)
 	_build_glass()
@@ -171,6 +178,7 @@ func _physics_process(delta: float) -> void:
 		clear_input()
 	_step(delta)
 	input_fire = false
+	input_stop = false
 
 
 func _animate_robot(_delta: float) -> void:
@@ -185,6 +193,8 @@ func _animate_robot(_delta: float) -> void:
 func clear_input() -> void:
 	input_move = Vector2.ZERO
 	input_fire = false
+	input_hold = false
+	input_stop = false
 	input_aiming = false
 
 
@@ -392,6 +402,17 @@ func _save_state() -> Dictionary: return {}
 func _load_state(_state: Dictionary) -> void: pass
 func refill(_instant := false) -> void: pass
 func busy() -> bool: return false
+## 마우스로 조준하는 기계인지.
+func uses_mouse() -> bool: return false
+## 화면의 마우스 위치에서 뻗은 선으로 조준한다.
+func aim_from_ray(_origin: Vector3, _direction: Vector3) -> void: pass
+## 이번 판에 [남은, 전체] 코르크나 공의 수. 세지 않는 기계는 비어 있다.
+func shots() -> Array[int]: return []
+
+
+## 확대해서 보는 동안 화면을 클릭했다. 어디를 눌렀는지 알 수 있게 카메라에서 뻗은 선을 함께 받는다.
+func click(_origin: Vector3, _direction: Vector3) -> void:
+	input_fire = true
 
 
 ## 확대했을 때의 카메라 위치(기계 기준).

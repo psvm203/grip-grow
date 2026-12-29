@@ -6,11 +6,15 @@ const CLAW_ERROR := 0.072
 const PUSH_ERROR := Vector2(0.075, 0.06)
 const CLIP_ERROR := 0.075
 const GUN_ERROR := Vector2(0.06, 0.07)
+## 윷놀이에서 더 가는 것과 멈추는 것의 값어치를 잘못 어림하는 정도.
+const YUT_ERROR := 0.35
+## 농구에서 [겨누는 곳(m), 모으는 힘(0~1)]을 빗맞히는 정도.
+const HOOP_ERROR := Vector2(0.12, 0.09)
 
 var machine: Machine
 ## 시도 사이에 다음 목표를 고르는 시간(초). 자동 기계는 대기시간이 따로 있어 짧다.
 var think_time := 0.15
-## 사격에서 한 발마다 조준하는 시간(초).
+## 사격과 농구에서 한 발마다 조준하거나, 윷놀이에서 다시 던질지 고르는 시간(초).
 var aim_time := 0.6
 
 var _target := Vector2.INF
@@ -18,6 +22,8 @@ var _think := 0.0
 var _hold := 0.0
 var _clip_error := INF
 var _seen_attempts := -1
+## 윷놀이에서 이번 판의 어림이 틀린 정도.
+var _bias := 1.0
 
 
 func _init(owner: Machine) -> void:
@@ -27,7 +33,7 @@ func _init(owner: Machine) -> void:
 func drive(delta: float) -> void:
 	machine.input_move = Vector2.ZERO
 	machine.input_aiming = false
-	if machine.busy() and not machine is GunMachine:
+	if machine.busy() and not (machine is GunMachine or machine is YutMachine or machine is HoopMachine):
 		_target = Vector2.INF
 		_think = think_time
 		_clip_error = INF
@@ -43,6 +49,10 @@ func drive(delta: float) -> void:
 		_drive_clip(machine)
 	elif machine is GunMachine:
 		_drive_gun(machine, delta)
+	elif machine is YutMachine:
+		_drive_yut(machine)
+	elif machine is HoopMachine:
+		_drive_hoop(machine, delta)
 
 
 ## 관성을 고려해 목표에 멈추도록 레버를 민다.
@@ -159,3 +169,85 @@ func _drive_gun(gun: GunMachine, delta: float) -> void:
 	if gun.aim.distance_to(_target) < 0.03 and gun._reload <= 0.0 and _hold > aim_time:
 		gun.input_fire = true
 		_target = Vector2.INF
+
+
+func _drive_yut(yut: YutMachine) -> void:
+	if yut.state != YutMachine.State.READY:
+		_hold = -1.0
+		return
+	if not yut.playing and yut.attempts != _seen_attempts:
+		# 한 판을 마치면 잠깐 쉰다.
+		_seen_attempts = yut.attempts
+		_think = think_time
+		return
+	if not yut.playing:
+		_bias = exp(randfn(0.0, YUT_ERROR))
+		yut.input_fire = true
+		return
+	if _hold < 0.0:
+		# 어느 쪽이 나은지 뻔하면 금세 고른다.
+		var prize := yut_prize(yut, yut.at) if yut.can_stop() else 0.0
+		var hope := yut_hope(yut, yut.at, yut.shield) * _bias
+		_target = Vector2(prize, hope)
+		_hold = 0.0
+		_think = aim_time * (1.0 if prize > hope * 0.5 and prize < hope * 2.0 else 0.3)
+	elif _target.x > _target.y:
+		yut.input_stop = true
+	else:
+		yut.input_fire = true
+
+
+## 지금 멈추면 받는 인형의 값어치.
+static func yut_prize(yut: YutMachine, at: int) -> float:
+	var number := YutMachine.number_at(at)
+	if number == 0 or yut.prizes[number - 1] < 0:
+		return 0.0
+	return Data.GRADE_VALUE[Data.DOLLS[yut.prizes[number - 1]].grade]
+
+
+## 여기서 윷을 던지고 그 뒤로도 가장 좋은 때에 멈출 때 기대할 수 있는 값어치.
+static func yut_hope(yut: YutMachine, at: int, shield: int) -> float:
+	var worth := {}
+	for square in range(YutMachine.SQUARES, at - 1, -1):
+		for guard in shield + 1:
+			var hope := 0.0
+			if square < YutMachine.SQUARES - YutMachine.GROUP + 1:
+				for faces in 1 << YutMachine.STICKS:
+					var next := square + YutMachine.steps_of(faces)
+					var left := guard
+					if yut.is_deadly(next):
+						if left == 0:
+							continue
+						left -= 1
+						next += 1 if next < YutMachine.SQUARES else -1
+					hope += worth[Vector2i(next, left)] / float(1 << YutMachine.STICKS)
+			if square == at and guard == shield:
+				return hope
+			worth[Vector2i(square, guard)] = maxf(hope, yut_prize(yut, square))
+	return 0.0
+
+
+func _drive_hoop(hoop: HoopMachine, delta: float) -> void:
+	hoop.input_aiming = _target != Vector2.INF
+	if hoop.charge >= 0.0:
+		hoop.input_aim = Vector2(_target.x, 0.0)
+		hoop.input_hold = hoop.charge < _target.y
+		if not hoop.input_hold:
+			_target = Vector2.INF
+			_hold = 0.0
+		return
+	hoop.input_hold = false
+	if not hoop.busy() and hoop.attempts != _seen_attempts:
+		# 한 판을 마치면 잠깐 쉰다.
+		_seen_attempts = hoop.attempts
+		_think = think_time
+		return
+	if hoop.can_throw():
+		_hold += delta
+	if _hold < aim_time or hoop.rider < 0:
+		return
+	# 힘을 모으고 공이 날아가는 동안 골대가 움직일 자리를 겨눈다.
+	var power := clampf(HoopMachine.sweet() + 0.03 + randfn(0.0, HOOP_ERROR.y), 0.1, 0.95)
+	_target = Vector2(hoop.hoop_x(power * HoopMachine.CHARGE_TIME + HoopMachine.flight_time()) + randfn(0.0, HOOP_ERROR.x), power)
+	hoop.input_fire = true
+	hoop.input_hold = true

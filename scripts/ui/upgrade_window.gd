@@ -4,7 +4,7 @@ extends GameWindow
 
 const TAB_ICONS := {
 	"move": "up_speed_3", "money": "up_coin", "doll": "up_price", "claw": "up_claw_legs",
-	"push": "up_push_force", "clip": "up_clip_loose", "gun": "up_gun_power", "shop": "up_shop",
+	"push": "up_push_force", "clip": "up_clip_loose", "gun": "up_gun_power", "yut": "up_yut_speed", "hoop": "up_hoop_size", "shop": "up_shop",
 }
 
 var category := "move"
@@ -30,16 +30,16 @@ func _ready() -> void:
 	var split := Ui.row(18)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(split)
-	var tabs := Ui.column(7)
+	var tabs := Ui.column(6)
 	tabs.custom_minimum_size.x = 210
 	split.add_child(tabs)
 	for item in Data.CATEGORIES:
 		var tab := Ui.button(item.name, Ui.GRAY, 23)
 		tab.icon = Ui.texture(TAB_ICONS[item.id])
 		tab.expand_icon = true
-		tab.add_theme_constant_override("icon_max_width", 42)
+		tab.add_theme_constant_override("icon_max_width", 38)
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.custom_minimum_size.y = 62
+		tab.custom_minimum_size.y = 57
 		tab.pressed.connect(show_category.bind(item.id))
 		tabs.add_child(tab)
 		_tabs[item.id] = tab

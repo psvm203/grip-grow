@@ -20,12 +20,14 @@ const GRADE_WEIGHT: Array[float] = [100.0, 30.0, 12.0, 5.0, 2.0, 0.8, 0.3]
 const GRADE_MASS: Array[float] = [1.0, 1.15, 1.35, 1.6, 1.9, 2.25, 2.7]
 const GRADE_HOLD: Array[float] = [1.0, 0.88, 0.76, 0.64, 0.53, 0.43, 0.34]
 
-const KINDS: Array[String] = ["claw", "push", "clip", "gun"]
+const KINDS: Array[String] = ["claw", "push", "clip", "gun", "yut", "hoop"]
 const MACHINES := {
 	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기"},
 	"push": {"name": "밀어내기", "shop": 1, "mult": 1.1, "color": Color("5cc6a0"), "hint": "A/D 좌우, W/S 높이, 클릭·스페이스바로 밀기"},
 	"clip": {"name": "빨래집게", "shop": 2, "mult": 0.8, "color": Color("5fa9ef"), "hint": "화살표 아래에 왔을 때 클릭·스페이스바"},
 	"gun": {"name": "사격", "shop": 3, "mult": 1.1, "color": Color("9c82ea"), "hint": "마우스나 WASD로 조준하고, 클릭·스페이스바로 발사"},
+	"yut": {"name": "윷놀이", "shop": 4, "mult": 1.5, "color": Color("f0a94a"), "hint": "클릭·스페이스바로 윷 던지기, STOP 단추나 S로 멈추고 상품 받기"},
+	"hoop": {"name": "농구", "shop": 5, "mult": 0.8, "color": Color("f5835a"), "hint": "마우스나 A/D로 겨누고, 클릭·스페이스바를 눌렀다 놓아 던지기"},
 }
 
 const DOLLS: Array[Dictionary] = [
@@ -61,6 +63,22 @@ const DOLLS: Array[Dictionary] = [
 	{"id": "robot", "name": "로봇", "kind": "gun", "grade": 4},
 	{"id": "dragon", "name": "꼬마 용", "kind": "gun", "grade": 5},
 	{"id": "alien", "name": "외계인", "kind": "gun", "grade": 6},
+	{"id": "pig", "name": "아기 돼지", "kind": "yut", "grade": 0},
+	{"id": "sapsal", "name": "삽살개", "kind": "yut", "grade": 0},
+	{"id": "sheep", "name": "양", "kind": "yut", "grade": 1},
+	{"id": "calf", "name": "송아지", "kind": "yut", "grade": 2},
+	{"id": "pony", "name": "조랑말", "kind": "yut", "grade": 3},
+	{"id": "tiger", "name": "갓 쓴 호랑이", "kind": "yut", "grade": 4},
+	{"id": "phoenix", "name": "봉황", "kind": "yut", "grade": 5},
+	{"id": "haetae", "name": "별 해태", "kind": "yut", "grade": 6},
+	{"id": "tennis", "name": "테니스공", "kind": "hoop", "grade": 0},
+	{"id": "baseball", "name": "야구공", "kind": "hoop", "grade": 0},
+	{"id": "soccer", "name": "축구공", "kind": "hoop", "grade": 1},
+	{"id": "rugby", "name": "럭비공", "kind": "hoop", "grade": 2},
+	{"id": "bowling", "name": "볼링핀", "kind": "hoop", "grade": 3},
+	{"id": "trophy", "name": "황금 트로피", "kind": "hoop", "grade": 4},
+	{"id": "wing_shoe", "name": "날개 운동화", "kind": "hoop", "grade": 5},
+	{"id": "saturn", "name": "토성", "kind": "hoop", "grade": 6},
 ]
 
 const SHOPS: Array[String] = ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]
@@ -73,6 +91,8 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "push", "name": "밀어내기"},
 	{"id": "clip", "name": "빨래집게"},
 	{"id": "gun", "name": "사격"},
+	{"id": "yut", "name": "윷놀이"},
+	{"id": "hoop", "name": "농구"},
 	{"id": "shop", "name": "가게 이전"},
 ]
 
@@ -137,6 +157,21 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "gun_add", "cat": "gun", "name": "사격 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "사격 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "gun", "players": true},
 	{"id": "auto_gun", "cat": "gun", "name": "자동 사격", "max": 1, "cost": 6.0e7, "grow": 1.0, "desc": "로봇이 사격을 대신 해 준다.", "kind": "gun"},
 	{"id": "gun_wait", "cat": "gun", "name": "자동 대기시간", "max": 10, "cost": 5.0e6, "grow": 1.9, "desc": "자동 사격이 쉬는 시간이 20%씩 줄어든다.", "kind": "gun", "need": ["auto_gun"]},
+	{"id": "yut_speed", "cat": "yut", "name": "윷놀이 속도", "max": 5, "cost": 1.2e5, "grow": 4.0, "desc": "윷이 빨리 떨어지고 말이 빠르게 달린다.", "kind": "yut"},
+	{"id": "yut_clear", "cat": "yut", "name": "꽝 지우기", "max": 5, "cost": 1.5e5, "grow": 4.0, "desc": "판마다 꽝 칸 몇 개가 꽃 칸으로 바뀌어 안전해진다.", "kind": "yut"},
+	{"id": "yut_shield", "cat": "yut", "name": "방패", "max": 2, "cost": 3.0e6, "grow": 8.0, "desc": "꽝 칸을 밟으면 방패가 대신 깨지고 말이 살아남는다.", "kind": "yut"},
+	{"id": "yut_add", "cat": "yut", "name": "윷놀이 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "윷놀이 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "yut", "players": true},
+	{"id": "auto_yut", "cat": "yut", "name": "자동 윷놀이", "max": 1, "cost": 3.0e8, "grow": 1.0, "desc": "로봇이 윷놀이를 대신 해 준다.", "kind": "yut"},
+	{"id": "yut_wait", "cat": "yut", "name": "자동 대기시간", "max": 10, "cost": 1.2e7, "grow": 1.85, "desc": "자동 윷놀이가 쉬는 시간이 20%씩 줄어든다.", "kind": "yut", "need": ["auto_yut"]},
+	{"id": "hoop_size", "cat": "hoop", "name": "골대 크기", "max": 5, "cost": 6.0e5, "grow": 3.0, "desc": "골대가 넓어져 공이 잘 들어간다.", "kind": "hoop"},
+	{"id": "hoop_slow", "cat": "hoop", "name": "느긋한 골대", "max": 5, "cost": 4.8e5, "grow": 3.0, "desc": "골대가 좌우로 천천히 움직인다.", "kind": "hoop"},
+	{"id": "hoop_count", "cat": "hoop", "name": "공 개수", "max": 5, "cost": 7.2e5, "grow": 3.0, "desc": "1회에 던지는 공이 늘어난다.", "kind": "hoop"},
+	{"id": "hoop_reload", "cat": "hoop", "name": "공 나오는 속도", "max": 5, "cost": 4.4e5, "grow": 3.0, "desc": "다음 공이 빠르게 나온다.", "kind": "hoop"},
+	{"id": "hoop_magnet", "cat": "hoop", "name": "자석 골대", "max": 5, "cost": 8.0e5, "grow": 3.0, "desc": "떨어지는 공을 골대가 끌어당긴다.", "kind": "hoop"},
+	{"id": "hoop_fire", "cat": "hoop", "name": "불꽃 슛", "max": 4, "cost": 3.0e6, "grow": 4.0, "desc": "연달아 넣으면 공이 불타올라 한 번에 여러 골로 친다.", "kind": "hoop"},
+	{"id": "hoop_add", "cat": "hoop", "name": "농구 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "농구 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "hoop", "players": true},
+	{"id": "auto_hoop", "cat": "hoop", "name": "자동 농구", "max": 1, "cost": 8.0e8, "grow": 1.0, "desc": "로봇이 농구를 대신 해 준다.", "kind": "hoop"},
+	{"id": "hoop_wait", "cat": "hoop", "name": "자동 대기시간", "max": 10, "cost": 3.0e7, "grow": 1.75, "desc": "자동 농구가 쉬는 시간이 20%씩 줄어든다.", "kind": "hoop", "need": ["auto_hoop"]},
 	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 600.0, "grow": 10.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
 		"titled": true, "names": ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]},
 ]
@@ -155,6 +190,9 @@ const BET: Array[int] = [1, 2, 4, 8, 16]
 const DOLL_COUNT: Array[int] = [10, 20, 50, 100]
 const PRICE_MULT: Array[float] = [1.0, 1.2, 1.4, 1.7, 2.0, 2.4, 3.0, 3.6, 4.4, 5.6, 7.0]
 const CORK_COUNT: Array[int] = [3, 4, 5, 6, 8, 10]
+const BALL_COUNT: Array[int] = [3, 4, 5, 6, 8, 10]
+## 윷놀이에서 판마다 지워지는 꽝 칸의 수.
+const CLEAR_COUNT: Array[int] = [0, 1, 2, 3, 4, 5]
 const CLIP_MULTI: Array[int] = [1, 2, 3, 5, 8]
 const AUTO_WAIT := 30.0
 const AUTO_WAIT_CUT := 0.8
@@ -165,6 +203,8 @@ const BOOST := {
 	"push_speed": 1.3, "push_force": 1.31, "push_slick": 1.24,
 	"clip_arrow": 1.25, "clip_loose": 1.4,
 	"gun_power": 1.11, "gun_size": 1.2, "gun_reload": 0.74, "gun_steady": 0.7,
+	"yut_speed": 1.3,
+	"hoop_size": 1.1, "hoop_slow": 0.86, "hoop_reload": 0.74,
 }
 
 ## 도감: 같은 인형을 이만큼 모으면 수입이 %p씩 증가한다.
@@ -244,6 +284,11 @@ static func effect(id: String, level: int) -> String:
 		"push_lines", "gun_lines": return "%d줄" % (1 + level)
 		"clip_multi": return "%d개" % CLIP_MULTI[level]
 		"gun_count": return "%d발" % CORK_COUNT[level]
+		"yut_clear": return "%d칸" % CLEAR_COUNT[level] if level > 0 else "없음"
+		"hoop_count": return "%d개" % BALL_COUNT[level]
+		"yut_shield": return "%d개" % level if level > 0 else "없음"
+		"hoop_magnet": return "%d단계" % level
+		"hoop_fire": return "최대 %d골" % (1 + level)
 	return ""
 
 

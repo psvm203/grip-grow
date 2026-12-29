@@ -382,6 +382,7 @@ func take_from_tray(key: String) -> int:
 const MISSION_SLOTS := 3
 ## 미션에 필요한 인형 값 대비 보상의 비율.
 const MISSION_REWARD := 0.25
+const YUT_MISSION := 0.2
 
 
 func fill_missions() -> void:
@@ -409,6 +410,9 @@ func _new_mission() -> Dictionary:
 		"win", "sell":
 			amount = roundf(randf_range(5.0, 9.0) * scale)
 			dolls = amount
+			if type == "win_yut":
+				# 윷놀이는 인형을 적게 주는 대신 귀한 인형을 준다.
+				amount = maxf(1.0, roundf(amount * YUT_MISSION))
 		"earn":
 			dolls = roundf(randf_range(5.0, 9.0) * scale)
 			amount = Data.nice(dolls * mean_price())

@@ -8,16 +8,20 @@ const BACK_Z := -6.0
 const BACK_SLOTS := {
 	"clip": -7.7, "auto_clip": -4.6, "claw": -1.5, "auto_claw": 1.6,
 	"push": 4.7, "auto_push": 7.8, "gun": 10.9, "auto_gun": 14.0,
+	"yut": 17.1, "auto_yut": 20.2, "hoop": 23.3, "auto_hoop": 26.4,
 }
 const FRONT_Z := 6.2
-const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55}
+const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55, "yut_2": 5.05, "hoop_2": 7.55}
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
 const HUES := {
-	"auto_claw": -0.16, "auto_push": 0.09, "auto_clip": 0.09, "auto_gun": 0.13,
-	"claw_2": 0.16, "push_2": -0.2, "clip_2": 0.34, "gun_2": 0.4,
+	"auto_claw": -0.16, "auto_push": 0.09, "auto_clip": 0.09, "auto_gun": 0.13, "auto_yut": -0.1, "auto_hoop": 0.12,
+	"claw_2": 0.16, "push_2": -0.2, "clip_2": 0.34, "gun_2": 0.4, "yut_2": 0.3, "hoop_2": 0.5,
 }
 const BELT_PATH: PackedVector3Array = [Vector3(-9.4, 0, -2.95), Vector3(16.0, 0, -2.95), Vector3(16.0, 0, 5.8), Vector3(14.9, 0, 5.8)]
 const FRONT_BELT_PATH: PackedVector3Array = [Vector3(-6.3, 0, 3.15), Vector3(10.9, 0, 3.15), Vector3(10.9, 0, 5.8), Vector3(11.7, 0, 5.8)]
+const COUNTER_AT := Vector3(13.3, 0, 5.6)
+## 이보다 오른쪽에 있는 판매대와 벨트의 끝은 가게가 넓어지면 함께 밀려난다.
+const RIGHT_SIDE := 10.0
 const WITHDRAW_TIME := 1.0
 const EYE := 1.5
 const LOOK_SPEED := 0.0022
@@ -251,7 +255,7 @@ func build_world() -> void:
 	_apply_light(Shop.THEMES[level])
 	_add_station("atm", "machines/atm", "ATM", Vector3(1.4, 2.0, 1.0), Vector3(0, 0, 1.95), 2.36, Vector3(-16.1, 0, 3.4), PI / 2)
 	_add_station("exchange", "machines/exchanger", "크레딧 교환기", Vector3(1.3, 2.0, 0.95), Vector3(0, 0, 2.0), 2.56, Vector3(-14.4, 0, -6.4))
-	_add_station("counter", "machines/counter", "판매대", Vector3(2.8, 1.2, 1.2), Vector3(0, 0, 1.6), 2.75, Vector3(13.3, 0, 5.6), PI)
+	_add_station("counter", "machines/counter", "판매대", Vector3(2.8, 1.2, 1.2), Vector3(0, 0, 1.6), 2.75, _in_shop(COUNTER_AT), PI)
 	_add_shows()
 	var drawer := _add_station("drawer", "", "서랍장", Vector3(3.1, 2.4, 0.8), Vector3(0, 0, 1.5), 2.95, Vector3(-11.3, 0, -6.6))
 	cabinet = DrawerCabinet.new()
@@ -414,10 +418,15 @@ func _place_conveyor() -> void:
 		front_conveyor = _add_belt(FRONT_BELT_PATH, "belt_front")
 
 
+## 가게가 넓어지면 오른쪽 끝에 있는 설비를 그만큼 옮긴다.
+static func _in_shop(at: Vector3) -> Vector3:
+	return at + Vector3(Shop.extra(Game.level("shop")) if at.x > RIGHT_SIDE else 0.0, 0, 0)
+
+
 func _add_belt(path: PackedVector3Array, key: String) -> Conveyor:
 	var belt := Conveyor.new()
 	world.add_child(belt)
-	belt.setup(path, key)
+	belt.setup(Array(path).map(_in_shop), key)
 	belt.arrived.connect(_sell)
 	return belt
 
@@ -528,8 +537,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		Mode.MACHINE:
 			if event.is_action_pressed("interact") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 				leave()
-			elif click or press:
+			elif click:
+				current.click(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position))
+			elif press:
 				current.input_fire = true
+			elif event.is_action_pressed("down"):
+				current.input_stop = true
 		Mode.DRAWER:
 			if event.is_action_pressed("interact"):
 				leave()
@@ -652,16 +665,19 @@ func _near_station() -> Station:
 func _physics_process(_delta: float) -> void:
 	if mode != Mode.MACHINE or current == null:
 		return
-	var blocked := hud.open_window() != null
-	var move := Vector2.ZERO if blocked else Input.get_vector("left", "right", "up", "down")
+	if hud.open_window():
+		current.clear_input()
+		return
+	var move := Input.get_vector("left", "right", "up", "down")
 	current.input_move = move
-	if current is GunMachine:
+	current.input_hold = Input.is_action_pressed("action") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if current.uses_mouse():
 		if move != Vector2.ZERO:
 			_mouse_aim = false
 		current.input_aiming = false
-		if _mouse_aim and not blocked and _view_blend >= 1.0:
+		if _mouse_aim and _view_blend >= 1.0:
 			var mouse := get_viewport().get_mouse_position()
-			(current as GunMachine).aim_from_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+			current.aim_from_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
 
 
 func _process(delta: float) -> void:
