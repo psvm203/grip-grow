@@ -1,0 +1,187 @@
+class_name Ui
+extends RefCounted
+## 파스텔 UI의 색, 글꼴 크기, 공용 부품.
+
+const INK := Color("5c4a68")
+const SOFT := Color("9a8aa6")
+const PAPER := Color("fffaf6")
+const PINK := Color("ff9fbd")
+const MINT := Color("8ed9b5")
+const SKY := Color("9ccbf7")
+const GOLD := Color("ffcf66")
+const GRAY := Color("ddd4e2")
+const LILAC := Color("c9b7f5")
+
+static var _theme: Theme
+
+
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	_theme = Theme.new()
+	_theme.default_font = load("res://assets/fonts/Jua-Regular.ttf")
+	_theme.default_font_size = 24
+	_theme.set_color("font_color", "Label", INK)
+	_theme.set_stylebox("panel", "PanelContainer", box(PAPER, 24, 16))
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		_theme.set_stylebox(state, "Button", button_box(PINK, state))
+	_theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		_theme.set_color(state, "Button", Color.WHITE)
+	_theme.set_color("font_disabled_color", "Button", Color("fbf7fd"))
+	_theme.set_stylebox("background", "ProgressBar", box(Color("eee4f0"), 10, 0))
+	_theme.set_stylebox("fill", "ProgressBar", box(PINK, 10, 0))
+	_theme.set_stylebox("slider", "HSlider", box(Color("eee4f0"), 8, 5))
+	_theme.set_stylebox("grabber_area", "HSlider", box(PINK, 8, 5))
+	_theme.set_stylebox("grabber_area_highlight", "HSlider", box(PINK, 8, 5))
+	var knob := _circle(Color("ff86ac"), 26)
+	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		_theme.set_icon(state, "HSlider", knob)
+	_theme.set_stylebox("scroll", "VScrollBar", box(Color("f3eaf4"), 6, 4))
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		_theme.set_stylebox(state, "VScrollBar", box(Color("d9c8e2"), 6, 4))
+	return _theme
+
+
+static func _circle(color: Color, pixels: int) -> ImageTexture:
+	var image := Image.create_empty(pixels, pixels, false, Image.FORMAT_RGBA8)
+	var center := Vector2.ONE * (pixels - 1) / 2.0
+	for y in pixels:
+		for x in pixels:
+			var alpha := clampf(pixels / 2.0 - Vector2(x, y).distance_to(center), 0.0, 1.0)
+			image.set_pixel(x, y, Color(color, alpha))
+	return ImageTexture.create_from_image(image)
+
+
+static func box(color: Color, radius := 20, margin := 14, border := 0, border_color := Color.WHITE, shadow := 0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(margin)
+	style.set_border_width_all(border)
+	style.border_color = border_color
+	style.corner_detail = 10
+	if shadow > 0:
+		style.shadow_size = shadow
+		style.shadow_color = Color(0.36, 0.26, 0.42, 0.16)
+		style.shadow_offset = Vector2(0, shadow * 0.4)
+	return style
+
+
+## 아래쪽이 도톰한 버튼 모양.
+static func button_box(color: Color, state: String) -> StyleBoxFlat:
+	var style := box(color, 18, 10)
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.border_width_bottom = 6
+	style.border_color = color.darkened(0.16)
+	match state:
+		"hover":
+			style.bg_color = color.lightened(0.18)
+		"pressed":
+			style.border_width_bottom = 2
+			style.content_margin_top = 14
+			style.content_margin_bottom = 6
+		"disabled":
+			style.bg_color = GRAY
+			style.border_color = GRAY.darkened(0.08)
+	return style
+
+
+static func button(text: String, color := PINK, size := 24) -> Button:
+	var node := Button.new()
+	node.text = text
+	node.focus_mode = Control.FOCUS_NONE
+	node.add_theme_font_size_override("font_size", size)
+	paint_button(node, color)
+	node.pressed.connect(func() -> void: Sfx.play("click"))
+	return node
+
+
+static func paint_button(node: Button, color: Color) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		node.add_theme_stylebox_override(state, button_box(color, state))
+
+
+static func label(text: String, size := 24, color := INK, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var node := Label.new()
+	node.text = text
+	node.horizontal_alignment = align
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node.add_theme_font_size_override("font_size", size)
+	node.add_theme_color_override("font_color", color)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+## 한글 낱말이 줄 끝에서 갈라지지 않도록 글자 사이에 보이지 않는 연결 문자를 넣는다.
+static func keep_words(text: String) -> String:
+	var words := text.split(" ")
+	for i in words.size():
+		words[i] = "\u2060".join(words[i].split(""))
+	return " ".join(words)
+
+
+static func outlined(node: Label, color := Color("5c4a68"), width := 10) -> Label:
+	node.add_theme_color_override("font_outline_color", color)
+	node.add_theme_constant_override("outline_size", width)
+	return node
+
+
+static func icon(name: String, size: float) -> TextureRect:
+	var node := TextureRect.new()
+	node.texture = texture(name)
+	node.custom_minimum_size = Vector2(size, size)
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+static func texture(name: String) -> Texture2D:
+	return load("res://assets/icons/%s.png" % name)
+
+
+static func panel(color := PAPER, radius := 24, margin := 16, shadow := 10) -> PanelContainer:
+	var node := PanelContainer.new()
+	node.add_theme_stylebox_override("panel", box(color, radius, margin, 0, Color.WHITE, shadow))
+	return node
+
+
+static func row(gap := 10) -> HBoxContainer:
+	var node := HBoxContainer.new()
+	node.add_theme_constant_override("separation", gap)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+static func column(gap := 8) -> VBoxContainer:
+	var node := VBoxContainer.new()
+	node.add_theme_constant_override("separation", gap)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+
+static func bar(color: Color, height := 14.0) -> ProgressBar:
+	var node := ProgressBar.new()
+	node.show_percentage = false
+	node.max_value = 1.0
+	node.step = 0.0001
+	node.custom_minimum_size.y = height
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_theme_stylebox_override("background", box(Color("eee4f0"), int(height / 2), 0))
+	node.add_theme_stylebox_override("fill", box(color, int(height / 2), 0))
+	return node
+
+
+static func clear(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
+
+
+static func pop(node: Control, strength := 1.12) -> void:
+	node.pivot_offset = node.size / 2
+	var tween := node.create_tween()
+	tween.tween_property(node, "scale", Vector2.ONE * strength, 0.07)
+	tween.tween_property(node, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
