@@ -79,7 +79,7 @@ func _best_machine() -> String:
 func _physics_process(delta: float) -> void:
 	time += delta
 	if time >= _next_report or time >= minutes * 60.0:
-		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.star((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
+		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
 		_last_income = Game.total_earned
 		_next_report += 300.0
 	if time >= minutes * 60.0:

@@ -1,7 +1,7 @@
 extends Node
 ## 기계별 1회 시간, 성공률, 분당 수입을 로봇으로 측정한다. 화면 없이 빠르게 돌린다.
 ##   godot --headless --fixed-fps 60 --path . res://dev/balance.tscn -- kind=claw level=0 count=24 seconds=240
-## level은 전용 업그레이드의 진행 비율(0~1), dolls는 '기계 속 인형 수' 단계, one은 하나만 최대로 올릴 업그레이드.
+## level은 전용 업그레이드의 진행 비율(0~1), one은 하나만 최대로 올릴 업그레이드, dolls는 인형 수(줄 수) 단계만 따로 정할 때 쓴다.
 
 var kind := "claw"
 var progress := 0.0
@@ -17,7 +17,7 @@ var _started := 0
 
 
 func _ready() -> void:
-	var dolls := 0
+	var dolls := -1
 	for text in OS.get_cmdline_user_args():
 		var value := text.get_slice("=", 1)
 		match text.get_slice("=", 0):
@@ -35,7 +35,8 @@ func _ready() -> void:
 			Game.levels[item.id] = floori(item.max * progress + 0.001)
 	if one:
 		Game.levels[one] = Data.upgrade(one).max
-	Game.levels["count"] = dolls
+	if dolls >= 0 and Machine.COUNT_UPGRADE.has(kind):
+		Game.levels[Machine.COUNT_UPGRADE[kind]] = dolls
 	Game.levels["shop"] = Data.MACHINES[kind].shop
 	for i in copies:
 		var machine := Machine.create(kind, false)
@@ -70,6 +71,6 @@ func _physics_process(delta: float) -> void:
 	var rate := float(wins) / maxi(1, attempts)
 	var income: float = 60.0 * wins / total * Data.MACHINES[kind].mult
 	print("RESULT %s level=%.2f%s dolls=%d attempts=%d time=%.2fs per_try=%.3f wins/min=%.2f income=%.2f cpu=%.0fus" % [
-		kind, progress, " one=" + one if one else "", Game.level("count"), attempts, each, rate, 60.0 * wins / total, income,
+		kind, progress, " one=" + one if one else "", _machines[0].target_count(), attempts, each, rate, 60.0 * wins / total, income,
 		(Time.get_ticks_usec() - _started) / (_time * 60.0) / copies])
 	get_tree().quit()

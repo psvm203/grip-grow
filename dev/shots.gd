@@ -1,11 +1,12 @@
 extends Node
 ## 게임의 여러 장면을 찍어 그림으로 저장한다(화면 확인용). 실제 저장 파일은 건드리지 않는다.
-##   godot --path . res://dev/shots.tscn -- out=폴더 shop=0 only=walk,claw
+##   godot --path . res://dev/shots.tscn -- out=폴더 shop=0 only=walk,claw set=claw_aim:1
 
 var out := "user://shots"
 var shop := 0
 var only: PackedStringArray = []
 var progress := 0.0
+var fixed: PackedStringArray = []
 var main: Node
 
 
@@ -17,6 +18,7 @@ func _ready() -> void:
 			"shop": shop = int(value)
 			"only": only = value.split(",")
 			"level": progress = float(value)
+			"set": fixed = value.split(",")
 	DirAccess.make_dir_recursive_absolute(out)
 	Game.save_path = "user://shots_save.json"
 	Game.erase_save()
@@ -25,7 +27,9 @@ func _ready() -> void:
 	for item in Data.UPGRADES:
 		Game.levels[item.id] = floori(item.max * progress + 0.001)
 	Game.levels["shop"] = shop
-	Game.money = 12345.6 * pow(30.0, shop)
+	for item in fixed:
+		Game.levels[item.get_slice(":", 0)] = int(item.get_slice(":", 1))
+	Game.money = floorf(12345.0 * pow(30.0, shop))
 	Game.coins = 10
 	Game.bag.assign([8, 16, 0].slice(0, Game.bag_size()))
 	if progress > 0.0 or shop > 0:
@@ -40,6 +44,10 @@ func _ready() -> void:
 	add_child(main)
 	await _wait(1.2)
 	await _shot("title")
+	if _wants("title_save"):
+		main.hud.show_title(true)
+		await _wait(0.3)
+		await _shot("title_save")
 	main.start_game()
 	await _wait(1.5)
 	await _shot("start")
@@ -99,6 +107,16 @@ func _ready() -> void:
 				break
 		await _wait(0.5)
 		await _shot(kind + "_play")
+		if kind == "push" and _wants("push_turn"):
+			var push: PushMachine = main.current
+			for side: float in [-1.0, 1.0]:
+				var toy: ShelfMachine.Toy = push.standing(1).filter(func(other: ShelfMachine.Toy) -> bool: return push.is_front(other) and other.x * side > 0.2)[0]
+				push.rod = Vector2(toy.x + side * 0.09, push.toy_center(toy).y)
+				push.input_fire = true
+				await _wait(0.1)
+				while push.busy():
+					await get_tree().physics_frame
+			await _shot("push_turn")
 		if kind == "claw":
 			var claw: ClawMachine = main.current
 			claw.state = ClawMachine.State.CARRY
@@ -124,12 +142,21 @@ func _ready() -> void:
 			await _wait(0.5)
 			await _shot(item[0])
 			item[1].close()
-	if _wants("claw_up"):
-		main.hud.upgrades.category = "claw"
-		main.hud.upgrades.open()
-		await _wait(0.4)
-		await _shot("claw_up")
-		main.hud.upgrades.close()
+	for tab: String in ["money", "claw", "push", "gun"]:
+		if _wants(tab + "_up"):
+			main.hud.upgrades.category = tab
+			main.hud.upgrades.open()
+			await _wait(0.4)
+			await _shot(tab + "_up")
+			main.hud.upgrades.close()
+	if _wants("ending"):
+		Game.total_dolls = Data.GOAL
+		Game.play_seconds = 12345.0
+		main.hud.refresh_goal()
+		main.hud._on_goal()
+		for i in 14:
+			await _wait(0.95)
+			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
 
@@ -142,8 +169,8 @@ func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
-func _shot(shot: String) -> void:
-	if not _wants(shot):
+func _shot(shot: String, group := "") -> void:
+	if not _wants(group if group else shot):
 		return
 	await RenderingServer.frame_post_draw
 	var picture := get_viewport().get_texture().get_image()
