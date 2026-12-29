@@ -131,6 +131,7 @@ func give_everything() -> void:
 
 # ------------------------------------------------------------------ 규칙
 func _test_rules() -> void:
+	_check_exported_files()
 	same(Data.star(1234.0), "1,234스타", "천 단위 스타")
 	same(Data.star(5.5), "5.5스타", "소수가 있는 스타")
 	same(Data.star(5.0), "5스타", "소수가 없는 스타")
@@ -249,6 +250,29 @@ func _test_rules() -> void:
 	Game.win_doll(0)
 	Game.win_doll(0)
 	same(reached[0], 1, "목표 달성은 한 번만 알린다")
+
+
+## 게임 코드가 쓰는 파일이 실제로 있고, 내보낸 게임에도 들어가는지 본다. 빠지면 배포용 exe에서만 죽는다.
+func _check_exported_files() -> void:
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	var excluded: PackedStringArray = str(preset.get_value("preset.0", "exclude_filter")).split(",")
+	var model := RegEx.create_from_string("Toys\\.(?:make|mesh)\\(\"([^\"%]+)\"[,)]")
+	var file := RegEx.create_from_string("\"res://([^\"%]+\\.\\w+)\"")
+	var found := 0
+	for folder in ["", "core", "machines", "ui", "world"]:
+		for script in DirAccess.get_files_at("res://scripts/" + folder):
+			if not script.ends_with(".gd"):
+				continue
+			var code := FileAccess.get_file_as_string("res://scripts".path_join(folder).path_join(script))
+			var used: Array = model.search_all(code).map(func(hit: RegExMatch) -> String: return "assets/models/%s.glb" % hit.get_string(1))
+			used.append_array(file.search_all(code).map(func(hit: RegExMatch) -> String: return hit.get_string(1)))
+			for path: String in used:
+				found += 1
+				check(FileAccess.file_exists("res://" + path), "%s가 쓰는 %s 파일이 있다" % [script, path])
+				for pattern in excluded:
+					check(not path.match(pattern), "%s가 쓰는 %s 파일이 내보내기에서 빠지지 않는다" % [script, path])
+	check(found > 20, "검사한 파일 %d개" % found)
 
 
 # ------------------------------------------------------------------ 저장
