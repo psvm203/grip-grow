@@ -32,6 +32,7 @@ func _ready() -> void:
 	Game._income_factor = -1.0
 	process_physics_priority = -10
 	main = load("res://scenes/main.tscn").instantiate()
+	main.capture_mouse = false
 	add_child(main)
 	main.start_game()
 	Game.upgraded.connect(func(id: String) -> void: print("PLAY %5.1f분 %s %d (인형 %d)" % [time / 60.0, id, Game.level(id), Game.total_dolls]))
@@ -41,7 +42,7 @@ func _cheapest() -> String:
 	var pick := ""
 	var best := 0.0
 	for item in Data.UPGRADES:
-		if Game.is_max(item.id) or Game.lock_reason(item.id):
+		if Game.is_max(item.id) or Game.is_locked(item.id):
 			continue
 		var appeal := (8.0 if item.id == "shop" else 1.0) / Game.cost(item.id)
 		if appeal > best:
@@ -78,15 +79,13 @@ func _best_machine() -> String:
 func _physics_process(delta: float) -> void:
 	time += delta
 	if time >= _next_report or time >= minutes * 60.0:
-		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.money((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
+		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.star((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
 		_last_income = Game.total_earned
 		_next_report += 300.0
 	if time >= minutes * 60.0:
 		set_physics_process(false)
 		get_tree().quit()
 		return
-	for i in Game.missions.size():
-		Game.claim_mission(i)
 	if main.mode == main.Mode.MACHINE:
 		var machine: Machine = main.current
 		machine.input_fire = false
@@ -115,7 +114,8 @@ func _physics_process(delta: float) -> void:
 			_goal = ""
 			_stops.clear()
 	else:
-		_steer(flat.normalized())
+		main.turn_view(atan2(-flat.x, -flat.y), 0.0)
+		_steer(Vector2(0, -1))
 
 
 func _choose() -> void:
@@ -123,13 +123,6 @@ func _choose() -> void:
 	if _goal in Data.KINDS and Game.tray(_goal).is_empty():
 		_goal = _best_machine()
 	_stops = [main.stations[_goal].pad_position()]
-	if _goal == "counter":
-		_stops.push_front(Vector3(10.5, 0, 4.0))
-	var at: Vector3 = main.player.global_position
-	if at.x < -13.0 and at.z > 3.0:
-		_stops.push_front(Vector3(-12.6, 0, 3.0))
-	elif at.x > 11.5 and at.z > 1.0:
-		_stops.push_front(Vector3(10.5, 0, 4.0))
 
 
 func _done() -> bool:
@@ -143,6 +136,8 @@ func _done() -> bool:
 		return false
 	if Game.bag.size() >= Game.bag_size() or not Game.can_play():
 		return true
+	var way: Vector3 = main.stations[_goal].global_position - main.player.global_position
+	main.turn_view(atan2(-way.x, -way.z), 0.0)
 	main._interact()
 	if main.mode == main.Mode.MACHINE:
 		bot = MachineBot.new(main.current)

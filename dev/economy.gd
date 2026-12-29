@@ -8,8 +8,8 @@ const UPGRADE_SECONDS := 5.0
 const FOCUS := 0.85
 const DENSITY := {"claw": [1.0, 1.08, 1.2, 1.3], "push": [1.0, 1.2, 1.6, 2.0], "clip": [1.0, 1.05, 1.12, 1.2], "gun": [1.0, 1.05, 1.12, 1.2]}
 ## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
-const FAR := {"claw": [15.7, 12.9, 16.7], "push": [21.0, 19.1, 11.6], "clip": [11.2, 6.8, 22.4], "gun": [26.9, 25.3, 8.2]}
-const ATM_TO_EXCHANGE := 10.2
+const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [10.2, 6.8, 22.5], "gun": [26.7, 25.3, 8.4]}
+const ATM_TO_EXCHANGE := 8.5
 
 var skill := 1.0
 var policy := "best"
@@ -68,9 +68,9 @@ func manual_dolls(kind: String) -> float:
 	var seconds := rate[0]
 	var far: Array = FAR[kind]
 	if l("card") == 0:
-		var bill := Data.ATM_BILL[l("atm")]
-		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + bill / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
-		seconds += trip * Data.PLAY_COST / bill
+		var plays := Data.ATM_BILL[l("atm")] / Data.WON_PER_CREDIT / Data.PLAY_COST
+		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + plays / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
+		seconds += trip / plays
 	if l("conveyor") == 0:
 		seconds += (far[2] * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
 	return 60.0 * rate[1] / seconds * FOCUS
@@ -133,7 +133,7 @@ func _run() -> void:
 		var best := 0.0
 		for item in Data.UPGRADES:
 			var id: String = item.id
-			if Game.is_max(id) or Game.lock_reason(id):
+			if Game.is_max(id) or Game.is_locked(id):
 				continue
 			var cost := Game.cost(id)
 			if policy == "cheap":
@@ -177,7 +177,7 @@ func _run() -> void:
 			shop_times.append("%s %.0f분(인형 %d)" % [Data.SHOPS[l("shop")], minutes, dolls])
 		if verbose:
 			print("%6.1f분 %-12s %d  대기 %4.1f분  인형 %6d (%5.1f/분) 수입 %s/분  주로 %s" % [
-				minutes, pick, l(pick), spent, dolls, now.dolls, Data.money(now.income), now.best])
+				minutes, pick, l(pick), spent, dolls, now.dolls, Data.star(now.income), now.best])
 	var long := waits.filter(func(wait: float) -> bool: return wait > 10.0).size()
 	waits.sort()
 	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%p" % [

@@ -25,8 +25,9 @@ func _ready() -> void:
 	for item in Data.UPGRADES:
 		Game.levels[item.id] = floori(item.max * progress + 0.001)
 	Game.levels["shop"] = shop
-	Game.money = 1234567.0 * pow(30.0, shop)
-	Game.coins = 1000
+	Game.money = 12345.6 * pow(30.0, shop)
+	Game.coins = 10
+	Game.bag.assign([8, 16, 0].slice(0, Game.bag_size()))
 	if progress > 0.0 or shop > 0:
 		for i in Data.DOLLS.size():
 			Game.collected[i] = [130, 45, 12, 3, 0][i % 5] if Data.DOLLS[i].grade <= Data.top_grade(shop) else 0
@@ -35,22 +36,29 @@ func _ready() -> void:
 			Game.drawer[i] = {"doll": (i * 5) % 32, "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
 	# main의 _ready가 저장을 읽지 않도록 저장 경로를 바꿔 두었다.
 	main = load("res://scenes/main.tscn").instantiate()
+	main.capture_mouse = false
 	add_child(main)
 	await _wait(1.2)
 	await _shot("title")
 	main.start_game()
 	await _wait(1.5)
-	await _shot("walk")
-	main.player.global_position = Vector3(3, 0, 1.5)
-	await _wait(1.3)
-	await _shot("machines")
-	main.player.global_position = Vector3(12, 0, 1.5)
-	await _wait(1.3)
-	await _shot("counter")
+	await _shot("start")
+	# 이름, 서 있는 곳, 바라보는 각도(도). 0도는 기계가 있는 안쪽, 180도는 입구 쪽이다.
+	for spot: Array in [["atm", Vector3(-14.75, 0, 3.4), 90], ["exchange", Vector3(-14.4, 0, -4.9), 0], ["back_row", Vector3(0, 0, 1.5), 0], ["front_row", Vector3(0, 0, -1.5), 180],
+			["counter", Vector3(13.3, 0, 4.1), 180], ["left", Vector3(8, 0, 0.5), 90], ["right", Vector3(-6, 0, 1.0), -90], ["door", Vector3(-9, 0, 0), 150], ["machine", Vector3(-1.5, 0, -3.95), 0]]:
+		if not _wants(spot[0]):
+			continue
+		main.player.global_position = spot[1]
+		main.player.reset_physics_interpolation()
+		main.turn_view(deg_to_rad(spot[2]), -0.08)
+		await _wait(0.6)
+		await _shot(spot[0])
+	main.turn_view(0.0, -0.1)
 	for kind in Data.KINDS:
 		if not Game.has_machine(kind) or not _wants(kind):
 			continue
 		main.player.global_position = main.stations[kind].pad_position()
+		main.turn_view(0.0, 0.0)
 		await _wait(0.2)
 		main._interact()
 		main._mouse_aim = false
@@ -65,10 +73,20 @@ func _ready() -> void:
 				break
 		await _wait(0.5)
 		await _shot(kind + "_play")
+		if kind == "claw":
+			var claw: ClawMachine = main.current
+			claw.state = ClawMachine.State.CARRY
+			claw.height = ClawMachine.TOP
+			claw.pos = Vector2(0.5, 0.0)
+			claw._held.clear()
+			claw._upset = 9.0
+			await _wait(0.25)
+			await _shot("claw_sad")
 		main.set_physics_process(true)
 		main.leave()
 	if _wants("drawer"):
 		main.player.global_position = main.stations.drawer.pad_position()
+		main.turn_view(0.0, 0.0)
 		await _wait(0.2)
 		main._interact()
 		await _wait(1.4)
