@@ -57,7 +57,10 @@ void fragment() {
 		c = mix(color_a, mix(color_b, color_line, step(0.5, hash(cell + 4.0))), star(fract(uv) - 0.5 + offset, 0.09 + 0.12 * hash(cell + 2.0)));
 	} else if (pattern == 5) {
 		c = mix(color_a, color_b, smoothstep(0.35, 0.65, noise(uv * 0.7) * 0.7 + noise(uv * 5.0) * 0.3));
-		c = mix(c, color_line, step(0.965, hash(floor(uv * 6.0))) * 0.8);
+		vec2 cell = floor(uv * 5.0);
+		vec2 p = fract(uv * 5.0) - 0.5;
+		float petals = 0.30 + 0.10 * cos(atan(p.x, p.y) * 5.0);
+		c = mix(c, color_line, step(0.965, hash(cell)) * smoothstep(petals, petals - 0.06, length(p)));
 	} else if (pattern == 6) {
 		float n = noise(uv * 0.6) * 0.6 + noise(uv * 2.4) * 0.4;
 		c = mix(color_a, color_b, n);
