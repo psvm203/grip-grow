@@ -1,6 +1,7 @@
 """업그레이드와 메뉴 아이콘으로 그릴 모델을 만든다. 그림은 Godot의 dev/render_icons.tscn이 그린다.
 
-blender --background --factory-startup --python tools/blender/make_icons.py [-- 확인용.png]
+blender --background --factory-startup --python tools/blender/make_icons.py [-- 이름 ... 확인용.png]
+이름을 주면 그것만 만든다.
 """
 import os
 import sys
@@ -35,13 +36,53 @@ def straight_arrow(pos, angle, color, size=1.0):
     prism([(x * size, z * size) for x, z in outline], 0.14, color, pos=pos, rot=(0, angle, 0), bevel=0.035, all_edges=True, gloss=True)
 
 
-def up_speed():
-    part(P.shoe_2, (0.1, 0, 0.6), (0, 0, 65), 3.0)
+def _ride(maker, *spot):
+    part(maker, *spot)
     lines(((-0.35, 0.05, 0.4), (-0.42, 0.25, 0.3), (-0.3, -0.15, 0.3)))
 
 
-def up_bag():
+def up_speed_1():
+    _ride(P.shoe_1, (0.1, 0, 0.75), (20, 0, 65), 3.2)
+
+
+def up_speed_2():
+    _ride(P.shoe_2, (0.1, 0, 0.6), (0, 0, 65), 3.0)
+
+
+def up_speed_3():
+    _ride(P.shoe_3, (0.1, 0, 0.68), (0, 0, 65), 3.0)
+
+
+def up_speed_4():
+    _ride(P.kickboard, (0.15, 0, -0.35), (0, 0, 60), 1.35)
+
+
+def up_speed_5():
+    _ride(P.shoe_5, (0.1, 0, 0.72), (0, 0, 65), 2.8)
+    for x, y in ((0.02, 0.05), (0.16, -0.03)):
+        cyl((x, y, -0.28), 0.1, 0.24, "#ffcf66", rot=(180, 0, 0), top=0.02, bevel=0.01, gloss=True)
+
+
+def up_bag_1():
+    part(P.bag_1, (0, 0, 0), (0, 0, 180))
+
+
+def up_bag_2():
+    part(P.bag_2, (0, 0, 0), (0, 0, 180))
+
+
+def up_bag_3():
     part(P.bag_3, (0, 0, 0), (0, 0, 180))
+
+
+def up_bag_4():
+    part(P.bag_4, (0, 0, 0), (0, 0, 180))
+
+
+def up_bag_5():
+    part(P.bag_5, (0, 0, 0), (0, 0, 180))
+    for x, y, z, size in ((-0.2, -0.7, 0.1, 1.0), (0.13, -0.71, -0.13, 1.25), (0.2, -0.68, 0.16, 0.8)):
+        prism(star_outline(0.09 * size, 0.045 * size), 0.06, "#ffe28a", pos=(x, y, z), bevel=0.012, gloss=True)
 
 
 def up_conveyor():
@@ -78,10 +119,27 @@ def ui_cork():
     part(M.cork, (0, 0, 0.5), (62, 0, 28), 12)
 
 
-def up_claw_add():
-    part(M.claw_cabinet, (0, 0, 0), scale=0.4)
+def _add(cabinet, color="#6fcf9a"):
+    """기계 한 대 더."""
+    part(cabinet, (0, 0, 0), scale=0.4)
     for size in ((0.46, 0.2, 0.17), (0.17, 0.2, 0.46)):
-        box((0.42, -0.62, 0.3), size, "#6fcf9a", 0.06, gloss=True)
+        box((0.42, -0.62, 0.3), size, color, 0.06, gloss=True)
+
+
+def up_claw_add():
+    _add(M.claw_cabinet)
+
+
+def up_push_add():
+    _add(M.pusher_cabinet, "#ff9a76")
+
+
+def up_clip_add():
+    _add(M.clip_cabinet)
+
+
+def up_gun_add():
+    _add(M.gun_cabinet)
 
 
 def up_card():
@@ -133,11 +191,7 @@ def up_auto_claw():
 
 def short_rod():
     """아이콘용으로 짧고 굵게 만든 봉. 오른쪽을 향한다."""
-    ball((0.3, 0, 0), (0.14, 0.22, 0.22), "#ff9a76", seg=20)
-    cyl((0.19, 0, 0), 0.17, 0.09, WHITE, rot=(0, 90, 0), bevel=0.03)
-    cyl((-0.2, 0, 0), 0.075, 0.75, METAL, rot=(0, 90, 0), gloss=True, bevel=0.02)
-    for x in (-0.05, -0.27, -0.49):
-        ring((x, 0, 0), 0.08, 0.025, "#ff9a76", rot=(0, 90, 0), sides=6, seg=16)
+    cyl((-0.1, 0, 0), 0.12, 1.0, "#ff9a76", rot=(0, 90, 0), gloss=True, bevel=0.015, seg=28)
 
 
 def up_auto_push():
@@ -281,10 +335,8 @@ def up_push_force():
 
 def up_push_head():
     """가는 봉과 굵은 봉."""
-    for x, y, z, r in ((-0.36, -0.25, 0.22, 0.11), (0.14, 0, 0.52, 0.34)):
-        cyl((x, y - 0.1, z), r, 0.2, "#ff9a76", rot=(90, 0, 0), bevel=0.05, seg=36)
-        cyl((x, y + 0.05, z), r * 0.9, 0.12, WHITE, rot=(90, 0, 0), bevel=0.02, seg=36)
-        cyl((x, y + 0.45, z), r * 0.45, 0.8, METAL, rot=(90, 0, 0), gloss=True, seg=20)
+    for x, z, r in ((-0.36, 0.2, 0.09), (0.14, 0.46, 0.27)):
+        cyl((x, 0.3, z), r, 1.0, "#ff9a76", rot=(64, 0, -34), bevel=0.02, seg=40)
 
 
 def up_push_slick():
@@ -397,9 +449,11 @@ ICONS = [value for name, value in list(globals().items()) if name.startswith(("u
 if __name__ == "__main__":
     reset()
     results = []
+    names, sheet = chosen()
     for maker in ICONS:
+        if names and maker.__name__ not in names:
+            continue
         maker()
         results.append(finish(maker.__name__, "icons", normalize=1.0))
-    extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if extra:
-        contact_sheet(results, extra[0], columns=11, spacing=1.4, size=(1800, 860))
+    if sheet:
+        contact_sheet(results, sheet, columns=11, spacing=1.4, size=(1800, 860))

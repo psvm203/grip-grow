@@ -201,16 +201,22 @@ def bill(value, korean, base, light, middle, dark, person, name, scene):
 
 
 # ---------------------------------------------------------------- 크레딧
-COINS = {1: "yi_sunsin", 2: "sejong", 5: "crane"}
+# 크레딧: [인물, 옆면, 옆면의 홈, 아이콘에서 보이는 옆면]
+COINS = {
+    1: ("yi_sunsin", "#d9deec", "#b4bbd0", "#a3abc4"),
+    2: ("sejong", "#dfe2ee", "#2b2b36", "#1d1d26"),
+    5: ("crane", "#ffd96b", "#d79a27", "#c4861d"),
+}
 
 
 def coin(value):
     """CylinderMesh의 UV에 맞춘 그림. 위쪽 절반은 옆면, 아래 왼쪽은 앞면, 아래 오른쪽은 뒷면."""
-    sheet = Image.new("RGB", (1024, 1024), "#d9deec")
+    person, side, groove, _ = COINS[value]
+    sheet = Image.new("RGB", (1024, 1024), side)
     draw = ImageDraw.Draw(sheet)
     for x in range(0, 1024, 16):
-        draw.rectangle((x, 0, x + 6, 512), "#b4bbd0")
-    for x, picture in ((0, coin_face(COINS[value])), (512, Image.open(os.path.join(PICTURES, f"coin_back_{value}.png")).convert("RGBA"))):
+        draw.rectangle((x, 0, x + 6, 512), groove)
+    for x, picture in ((0, coin_face(person)), (512, Image.open(os.path.join(PICTURES, f"coin_back_{value}.png")).convert("RGBA"))):
         sheet.paste(picture, (x, 512), picture)
     folder = os.path.join(ASSETS, "credits")
     os.makedirs(folder, exist_ok=True)
@@ -222,15 +228,16 @@ def coin_face(person):
 
 
 def icon(name, parts):
-    """[(인물, 가운데 x, 가운데 y, 지름)]을 겹쳐 그린 아이콘."""
+    """[(크레딧, 가운데 x, 가운데 y, 지름)]을 겹쳐 그린 아이콘."""
     size = 768
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    for person, x, y, wide in parts:
+    for value, x, y, wide in parts:
+        person, _, _, rim = COINS[value]
         wide = int(wide * size)
         spot = (int(x * size - wide / 2), int(y * size - wide / 2))
         # 옆면이 살짝 보이도록 어두운 원을 아래에 깐다.
         edge = Image.new("RGBA", image.size, (0, 0, 0, 0))
-        ImageDraw.Draw(edge).ellipse((spot[0], spot[1] + size * 0.035, spot[0] + wide, spot[1] + wide + size * 0.035), "#a3abc4")
+        ImageDraw.Draw(edge).ellipse((spot[0], spot[1] + size * 0.035, spot[0] + wide, spot[1] + wide + size * 0.035), rim)
         image.alpha_composite(edge)
         image.alpha_composite(coin_face(person).resize((wide, wide), Image.LANCZOS), spot)
     image.resize((192, 192), Image.LANCZOS).save(os.path.join(ASSETS, "icons", name + ".png"), optimize=True)
@@ -240,8 +247,8 @@ if __name__ == "__main__":
     pictures = [bill(value, *look) for value, look in BILLS.items()]
     for credit in COINS:
         coin(credit)
-    icon("ui_credit", [("yi_sunsin", 0.5, 0.48, 0.94)])
-    icon("up_coin", [("crane", 0.68, 0.32, 0.56), ("sejong", 0.32, 0.4, 0.56), ("yi_sunsin", 0.54, 0.66, 0.6)])
+    icon("ui_credit", [(1, 0.5, 0.48, 0.94)])
+    icon("up_coin", [(1, 0.32, 0.4, 0.56), (2, 0.54, 0.66, 0.6), (5, 0.68, 0.32, 0.56)])
     if len(sys.argv) > 1:
         sheet = Image.new("RGB", (SIZE[0], SIZE[1] * 3), "white")
         for i, picture in enumerate(pictures):

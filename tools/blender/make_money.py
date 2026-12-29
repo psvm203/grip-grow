@@ -202,21 +202,29 @@ def stage(size, scale, center):
     scene.camera = camera_object
 
 
-def paint_by_color(silver):
-    """정점 색을 쓰는 재질. silver면 밝기만 남겨 은색 동전처럼 만든다."""
+# 크레딧의 금속: [어두운 곳의 색, 밝은 곳의 색, 바탕의 밝기(회색), 뒷면 글자 색]
+METALS = {
+    1: ("#666c88", "#eef1fb", "#d2d2d2", "#9096b2"),  # 은색
+    2: ("#17171f", "#eef1fa", "#0c0c0c", "#e3e6f1"),  # 검은 바탕에 은색을 새긴 고급스러운 색
+    5: ("#7d4a06", "#ffc93c", "#a8a8a8", "#8f560a"),  # 금색
+}
+
+
+def paint_by_color(metal=None):
+    """정점 색을 쓰는 재질. metal을 주면 밝기만 남겨 그 금속으로 만든 동전처럼 칠한다."""
     nodes, links = lib._material.node_tree.nodes, lib._material.node_tree.links
     shader = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
-    shader.inputs["Roughness"].default_value = 0.45 if silver else 0.8
-    shader.inputs["Specular IOR Level"].default_value = 0.35 if silver else 0.15
+    shader.inputs["Roughness"].default_value = 0.4 if metal else 0.8
+    shader.inputs["Specular IOR Level"].default_value = 0.35 if metal else 0.15
     color = nodes.new("ShaderNodeVertexColor")
     color.layer_name = "Col"
-    if not silver:
+    if metal is None:
         links.new(color.outputs[0], shader.inputs["Base Color"])
         return
     gray = nodes.new("ShaderNodeRGBToBW")
     ramp = nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = (*linear("#666c88"), 1)
-    ramp.color_ramp.elements[1].color = (*linear("#eef1fb"), 1)
+    ramp.color_ramp.elements[0].color = (*linear(metal[0]), 1)
+    ramp.color_ramp.elements[1].color = (*linear(metal[1]), 1)
     ramp.color_ramp.elements[1].position = 0.75
     links.new(color.outputs[0], gray.inputs[0])
     links.new(gray.outputs[0], ramp.inputs[0])
@@ -231,7 +239,7 @@ def snap(name):
 
 def portrait(maker):
     reset()
-    paint_by_color(False)
+    paint_by_color()
     stage(640, 1.5, 0.68)
     maker()
     doll = join(maker.__name__)
@@ -239,30 +247,29 @@ def portrait(maker):
     snap(maker.__name__)
 
 
-def coin_base():
-    """지름이 2인 동전. 앞은 -Y."""
-    silver = "#cdd2e2"
-    cyl((0, 0.05, 0), 1.0, 0.1, silver, rot=(90, 0, 0), bevel=0.02, seg=96)
+def coin_base(field):
+    """지름이 2인 동전. 앞은 -Y. field는 바탕의 밝기."""
+    cyl((0, 0.05, 0), 1.0, 0.1, field, rot=(90, 0, 0), bevel=0.02, seg=96)
     ring((0, 0.0, 0), 0.93, 0.062, "#f4f5fb", rot=(90, 0, 0), scale=(1, 1, 0.8), seg=96)
     for i in range(48):
         angle = i / 48 * math.tau
         ball((math.cos(angle) * 0.83, -0.01, math.sin(angle) * 0.83), (0.017, 0.02, 0.017), "#f4f5fb", seg=8)
 
 
-def coin_front(maker, size, down):
+def coin_front(value, maker, size, down):
     reset()
-    paint_by_color(True)
+    paint_by_color(METALS[value])
     stage(512, 2.0, 0)
     maker()
     # 인형을 납작하게 눌러 동전에 새긴 것처럼 만든다.
     for part in lib._parts:
         part.data.transform(lib._matrix((0, -0.16, down), scale=(size, size * 0.42, size)))
-    coin_base()
+    coin_base(METALS[value][2])
     join("coin")
     snap("coin_" + maker.__name__)
 
 
-def words(text, size, z, bevel=0.012):
+def words(text, size, z, color, bevel=0.012):
     curve = bpy.data.curves.new("words", "FONT")
     curve.body = text
     curve.font = bpy.data.fonts.load(FONT, check_existing=True)
@@ -277,27 +284,28 @@ def words(text, size, z, bevel=0.012):
     paint = bpy.data.materials.new("words")
     paint.use_nodes = True
     shader = next(node for node in paint.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-    shader.inputs["Base Color"].default_value = (*linear("#9096b2"), 1)
+    shader.inputs["Base Color"].default_value = (*linear(color), 1)
     curve.materials.append(paint)
 
 
 def coin_back(value):
     reset()
-    paint_by_color(True)
+    paint_by_color(METALS[value])
     stage(512, 2.0, 0)
-    coin_base()
+    coin_base(METALS[value][2])
     join("coin")
-    words(str(value), 1.2, 0.02)
-    words("인형은행", 0.22, 0.6, 0.0)
-    words("크레딧", 0.22, -0.6, 0.0)
+    ink = METALS[value][3]
+    words(str(value), 1.2, 0.02, ink)
+    words("인형은행", 0.22, 0.6, ink, 0.0)
+    words("크레딧", 0.22, -0.6, ink, 0.0)
     snap(f"coin_back_{value}")
 
 
 JOBS = {maker.__name__: (lambda maker=maker: portrait(maker)) for maker in (toegye, yulgok, saimdang)}
 JOBS.update({
-    "yi_sunsin": lambda: coin_front(yi_sunsin, 1.13, -0.72),
-    "sejong": lambda: coin_front(sejong, 1.08, -0.74),
-    "crane": lambda: coin_front(crane, 1.05, -0.62),
+    "yi_sunsin": lambda: coin_front(1, yi_sunsin, 1.13, -0.72),
+    "sejong": lambda: coin_front(2, sejong, 1.08, -0.74),
+    "crane": lambda: coin_front(5, crane, 1.05, -0.62),
 })
 JOBS.update({f"back_{value}": (lambda value=value: coin_back(value)) for value in (1, 2, 5)})
 

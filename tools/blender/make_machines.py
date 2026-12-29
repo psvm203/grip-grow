@@ -1,6 +1,7 @@
 """기계, 가게 설비, 움직이는 부품을 만든다.
 
-blender --background --factory-startup --python tools/blender/make_machines.py [-- 확인용.png]
+blender --background --factory-startup --python tools/blender/make_machines.py [-- 이름 ... 확인용.png]
+이름을 주면 그것만 만든다.
 내부 공간은 네 기계 모두 X ±1.0, Y(깊이) -0.8 ~ 0.9, Z 0.9 ~ 2.5 이다.
 """
 import os
@@ -96,8 +97,8 @@ def gun_cabinet():
     box((0.1, -1.06, 0.87), (1.5, 0.4, 0.1), "#ffe0a3", 0.04)
     for i in range(8):
         color = ("#ff9fb5", WHITE)[i % 2]
-        box((-1.05 + i * 0.3, -1.12, 2.62), (0.3, 0.42, 0.05), color, 0.02, rot=(-28, 0, 0))
-        ball((-1.05 + i * 0.3, -1.3, 2.52), (0.15, 0.03, 0.09), color, seg=10)
+        box((-1.05 + i * 0.3, -1.12, 2.53), (0.3, 0.42, 0.05), color, 0.02, rot=(28, 0, 0))
+        ball((-1.05 + i * 0.3, -1.3, 2.42), (0.15, 0.03, 0.09), color, seg=10)
     prism(star_outline(0.17, 0.085), 0.06, "#ffe28a", pos=(0.2, -0.95, 0.42), bevel=0.02)
     prism(star_outline(0.09, 0.045), 0.06, "#ffe28a", pos=(0.47, -0.95, 0.34), bevel=0.012)
 
@@ -154,16 +155,9 @@ def magnet():
 
 
 def rod():
-    """원점은 봉 끝의 앞면. 봉은 +Y(인형 쪽)를 향해 뻗으므로 몸통은 -Y로 이어진다."""
-    cyl((0, -0.72, 0), 0.026, 1.38, METAL, rot=(90, 0, 0), gloss=True, seg=16)
-    for i in range(5):
-        ring((0, -0.24 - i * 0.22, 0), 0.026, 0.008, "#ff9a76", rot=(90, 0, 0), sides=5, seg=14)
-
-
-def rod_tip():
-    """봉 끝. 반지름 0.1로 만들고 게임에서 굵기에 맞춰 줄인다."""
-    cyl((0, -0.035, 0), 0.1, 0.07, "#ff9a76", rot=(90, 0, 0), bevel=0.022, seg=32)
-    cyl((0, -0.085, 0), 0.088, 0.04, WHITE, rot=(90, 0, 0), bevel=0.012, seg=32)
+    """처음부터 끝까지 굵기가 같은 원기둥. 원점은 봉 끝의 앞면이고, 몸통은 -Y로 이어진다.
+    반지름 0.1로 만들고 게임에서 굵기에 맞춰 줄인다."""
+    cyl((0, -0.7, 0), 0.1, 1.4, "#ff9a76", rot=(90, 0, 0), bevel=0.006, seg=40)
 
 
 def rod_carriage():
@@ -315,18 +309,20 @@ def drawer():
 
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, star,
-    claw_hub, claw_hub_sad, claw_finger, claw_trolley, rod, rod_tip, rod_carriage, pin_half, pin_spring,
+    claw_hub, claw_hub_sad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
 ]
 
 if __name__ == "__main__":
     reset()
     results = []
+    names, sheet = chosen()
     for maker in JOBS:
+        if names and maker.__name__ not in names:
+            continue
         maker()
         results.append(finish(maker.__name__, OUT))
-    extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if extra:
+    if sheet:
         for item in results[8:]:
             item.scale = (3, 3, 3)
-        contact_sheet(results, extra[0], columns=8, spacing=3.6, size=(1800, 860))
+        contact_sheet(results, sheet, columns=8, spacing=3.6, size=(1800, 860))

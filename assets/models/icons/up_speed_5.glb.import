@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bfoagjrlbxb3v"
-path="res://.godot/imported/rod_tip.glb-27d5ab58577f4254916ffad8df6c450a.scn"
+uid="uid://dqia3iphifmcy"
+path="res://.godot/imported/up_speed_5.glb-dae3543046c2115f468a97f2f6b00de6.scn"
 
 [deps]
 
-source_file="res://assets/models/machines/rod_tip.glb"
-dest_files=["res://.godot/imported/rod_tip.glb-27d5ab58577f4254916ffad8df6c450a.scn"]
+source_file="res://assets/models/icons/up_speed_5.glb"
+dest_files=["res://.godot/imported/up_speed_5.glb-dae3543046c2115f468a97f2f6b00de6.scn"]
 
 [params]
 

@@ -6,6 +6,7 @@
 import math
 import os
 import random
+import sys
 
 import bmesh
 import bpy
@@ -15,6 +16,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
 _parts = []
 _material = None
+
+
+def chosen():
+    """명령줄에서 고른 [모델 이름들, 확인용 그림 경로]."""
+    words = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    sheets = [word for word in words if word.endswith(".png")]
+    return [word for word in words if word not in sheets], sheets[0] if sheets else ""
 
 
 def reset():

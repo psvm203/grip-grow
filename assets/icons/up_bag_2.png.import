@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbudp1fnxa8ou"
-path="res://.godot/imported/up_speed.png-5f1cad65dbec199d349280ab9a36c4c0.ctex"
+uid="uid://co65a3r4kukk8"
+path="res://.godot/imported/up_bag_2.png-788c3716af27b9053d9dc63bfc4a5e81.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/up_speed.png"
-dest_files=["res://.godot/imported/up_speed.png-5f1cad65dbec199d349280ab9a36c4c0.ctex"]
+source_file="res://assets/icons/up_bag_2.png"
+dest_files=["res://.godot/imported/up_bag_2.png-788c3716af27b9053d9dc63bfc4a5e81.ctex"]
 
 [params]
 

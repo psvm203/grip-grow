@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dk3pdnnig8ed3"
-path="res://.godot/imported/up_bag.glb-950d98b8c1e179e5bcdd6f13e0a84841.scn"
+uid="uid://cq4d67d2ibch5"
+path="res://.godot/imported/up_speed_3.glb-326498e5c49f6c1399e8d73ffa1301e1.scn"
 
 [deps]
 
-source_file="res://assets/models/icons/up_bag.glb"
-dest_files=["res://.godot/imported/up_bag.glb-950d98b8c1e179e5bcdd6f13e0a84841.scn"]
+source_file="res://assets/models/icons/up_speed_3.glb"
+dest_files=["res://.godot/imported/up_speed_3.glb-326498e5c49f6c1399e8d73ffa1301e1.scn"]
 
 [params]
 
