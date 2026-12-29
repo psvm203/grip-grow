@@ -5,8 +5,13 @@ extends RefCounted
 ## 이 수만큼 인형을 뽑으면 게임의 목표를 달성한다.
 const GOAL := 5000
 
-const PLAY_COST := 100
-const BASE_PRICE := 500.0
+## 함께 플레이할 수 있는 최대 인원. 인형 뽑기 기계도 이 수만큼 설치할 수 있다.
+const MAX_PLAYERS := 4
+
+## 재화는 세 가지다. 지폐(원)를 동전(크레딧)으로 바꿔 기계를 돌리고, 인형을 팔아 스타를 벌어 업그레이드한다.
+const WON_PER_CREDIT := 100
+const PLAY_COST := 1
+const BASE_PRICE := 5.0
 const LUCK_STEP := 0.22
 
 const GRADES: Array[String] = ["일반", "고급", "희귀", "영웅", "전설", "신화", "우주"]
@@ -78,52 +83,53 @@ const CATEGORIES: Array[Dictionary] = [
 
 ## names: 단계별 이름(0단계 포함). need: 먼저 모두 구매해야 하는 업그레이드. kind: 해금이 필요한 기계.
 const UPGRADES: Array[Dictionary] = [
-	{"id": "speed", "cat": "move", "name": "이동속도", "max": 5, "cost": 1500.0, "grow": 8.0, "desc": "더 빠르게 걷는다.",
+	{"id": "speed", "cat": "move", "name": "이동속도", "max": 5, "cost": 15.0, "grow": 8.0, "desc": "더 빠르게 걷는다.",
 		"names": ["맨발", "슬리퍼", "운동화", "스케이트", "킥보드", "제트부츠"]},
-	{"id": "bag", "cat": "move", "name": "인형 가방", "max": 5, "cost": 2000.0, "grow": 9.0, "desc": "인형을 한 번에 더 많이 옮긴다.",
+	{"id": "bag", "cat": "move", "name": "인형 가방", "max": 5, "cost": 20.0, "grow": 9.0, "desc": "인형을 한 번에 더 많이 옮긴다.",
 		"names": ["맨손", "종이봉투", "에코백", "책가방", "여행 캐리어", "산타 보따리"]},
-	{"id": "conveyor", "cat": "move", "name": "판매 컨베이어", "max": 3, "cost": 2.0e7, "grow": 7.0, "desc": "뽑은 인형이 판매대로 저절로 이동한다.", "need": ["bag"]},
-	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 1800.0, "grow": 14.0, "desc": "한 번에 더 큰 돈을 인출한다.",
+	{"id": "conveyor", "cat": "move", "name": "판매 컨베이어", "max": 3, "cost": 2.0e5, "grow": 7.0, "desc": "뽑은 인형이 판매대로 저절로 이동한다.", "need": ["bag"]},
+	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 18.0, "grow": 14.0, "desc": "한 번에 더 큰 돈을 인출한다.",
 		"names": ["1천원", "2천원", "5천원", "5만원"]},
-	{"id": "exchange", "cat": "money", "name": "동전 교환 속도", "max": 5, "cost": 900.0, "grow": 7.0, "desc": "동전이 더 빠르게 나온다."},
-	{"id": "coin", "cat": "money", "name": "동전 종류", "max": 2, "cost": 6000.0, "grow": 20.0, "desc": "더 큰 동전으로 바꿔 교환 시간이 줄어든다.",
-		"names": ["100원", "200원", "500원"]},
-	{"id": "card", "cat": "money", "name": "신용카드", "max": 1, "cost": 4.0e7, "grow": 1.0, "desc": "ATM과 동전 교환기 없이 바로 인형을 뽑는다.", "need": ["atm", "exchange", "coin"]},
-	{"id": "count", "cat": "doll", "name": "기계 속 인형 수", "max": 3, "cost": 30000.0, "grow": 50.0, "desc": "기계에 인형이 더 많이 들어간다.",
+	{"id": "exchange", "cat": "money", "name": "동전 교환 속도", "max": 5, "cost": 9.0, "grow": 7.0, "desc": "동전이 더 빠르게 나온다."},
+	{"id": "coin", "cat": "money", "name": "동전 종류", "max": 2, "cost": 60.0, "grow": 20.0, "desc": "더 큰 동전으로 바꿔 교환 시간이 줄어든다.",
+		"names": ["1크레딧", "2크레딧", "5크레딧"]},
+	{"id": "card", "cat": "money", "name": "신용카드", "max": 1, "cost": 4.0e5, "grow": 1.0, "desc": "ATM과 동전 교환기 없이 바로 인형을 뽑는다.", "need": ["atm", "exchange", "coin"]},
+	{"id": "count", "cat": "doll", "name": "기계 속 인형 수", "max": 3, "cost": 300.0, "grow": 50.0, "desc": "기계에 인형이 더 많이 들어간다.",
 		"names": ["10개", "20개", "50개", "100개"]},
-	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 5, "cost": 5000.0, "grow": 22.0, "desc": "인형을 더 비싸게 판다.",
+	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 5, "cost": 50.0, "grow": 22.0, "desc": "인형을 더 비싸게 판다.",
 		"names": ["기본", "예쁜 가격표", "리본 장식", "선물 상자", "정품 인증서", "한정판"]},
-	{"id": "luck", "cat": "doll", "name": "높은 등급 확률", "max": 5, "cost": 9000.0, "grow": 16.0, "desc": "등급이 높은 인형이 더 자주 나온다."},
-	{"id": "auto_claw", "cat": "auto", "name": "자동 인형 뽑기", "max": 1, "cost": 3.0e6, "grow": 1.0, "desc": "로봇이 인형 뽑기를 대신 해 준다.", "kind": "claw"},
-	{"id": "auto_push", "cat": "auto", "name": "자동 밀어내기", "max": 1, "cost": 1.2e7, "grow": 1.0, "desc": "로봇이 밀어내기를 대신 해 준다.", "kind": "push"},
-	{"id": "auto_clip", "cat": "auto", "name": "자동 빨래집게", "max": 1, "cost": 5.0e7, "grow": 1.0, "desc": "로봇이 빨래집게를 대신 해 준다.", "kind": "clip"},
-	{"id": "auto_gun", "cat": "auto", "name": "자동 사격", "max": 1, "cost": 2.0e8, "grow": 1.0, "desc": "로봇이 사격을 대신 해 준다.", "kind": "gun"},
-	{"id": "auto_wait", "cat": "auto", "name": "대기시간", "max": 10, "cost": 3.0e6, "grow": 2.5, "desc": "모든 자동 기계의 대기시간이 20%씩 줄어든다.", "any_auto": true},
-	{"id": "claw_h", "cat": "claw", "name": "레버 수평 속도", "max": 5, "cost": 700.0, "grow": 9.0, "desc": "레버가 앞뒤좌우로 빠르게 움직인다.", "kind": "claw"},
-	{"id": "claw_v", "cat": "claw", "name": "레버 수직 속도", "max": 5, "cost": 700.0, "grow": 9.0, "desc": "집게가 빠르게 오르내린다.", "kind": "claw"},
-	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 60000.0, "grow": 1.0, "desc": "인형을 떨어뜨리면 그 자리에서 바로 다시 시작한다.", "kind": "claw"},
-	{"id": "claw_legs", "cat": "claw", "name": "집게 다리", "max": 4, "cost": 2500.0, "grow": 13.0, "desc": "다리가 많을수록 덜 떨어뜨린다.", "kind": "claw",
+	{"id": "luck", "cat": "doll", "name": "높은 등급 확률", "max": 5, "cost": 90.0, "grow": 16.0, "desc": "등급이 높은 인형이 더 자주 나온다."},
+	{"id": "auto_claw", "cat": "auto", "name": "자동 인형 뽑기", "max": 1, "cost": 30000.0, "grow": 1.0, "desc": "로봇이 인형 뽑기를 대신 해 준다.", "kind": "claw"},
+	{"id": "auto_push", "cat": "auto", "name": "자동 밀어내기", "max": 1, "cost": 1.2e5, "grow": 1.0, "desc": "로봇이 밀어내기를 대신 해 준다.", "kind": "push"},
+	{"id": "auto_clip", "cat": "auto", "name": "자동 빨래집게", "max": 1, "cost": 5.0e5, "grow": 1.0, "desc": "로봇이 빨래집게를 대신 해 준다.", "kind": "clip"},
+	{"id": "auto_gun", "cat": "auto", "name": "자동 사격", "max": 1, "cost": 2.0e6, "grow": 1.0, "desc": "로봇이 사격을 대신 해 준다.", "kind": "gun"},
+	{"id": "auto_wait", "cat": "auto", "name": "대기시간", "max": 10, "cost": 30000.0, "grow": 2.5, "desc": "모든 자동 기계의 대기시간이 20%씩 줄어든다.", "any_auto": true},
+	{"id": "claw_add", "cat": "claw", "name": "인형 뽑기 추가 설치", "max": MAX_PLAYERS - 1, "cost": 10.0, "grow": 1.0, "desc": "인형 뽑기 기계를 1대 더 놓는다. 여러 명이 한 대씩 뽑을 수 있다.", "kind": "claw"},
+	{"id": "claw_h", "cat": "claw", "name": "레버 수평 속도", "max": 5, "cost": 7.0, "grow": 9.0, "desc": "레버가 앞뒤좌우로 빠르게 움직인다.", "kind": "claw"},
+	{"id": "claw_v", "cat": "claw", "name": "레버 수직 속도", "max": 5, "cost": 7.0, "grow": 9.0, "desc": "집게가 빠르게 오르내린다.", "kind": "claw"},
+	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 600.0, "grow": 1.0, "desc": "인형을 떨어뜨리면 그 자리에서 바로 다시 시작한다.", "kind": "claw"},
+	{"id": "claw_legs", "cat": "claw", "name": "집게 다리", "max": 4, "cost": 25.0, "grow": 13.0, "desc": "다리가 많을수록 덜 떨어뜨린다.", "kind": "claw",
 		"names": ["2개", "3개", "4개", "5개", "6개"]},
-	{"id": "claw_force", "cat": "claw", "name": "집게 힘", "max": 5, "cost": 1200.0, "grow": 12.0, "desc": "인형을 더 세게 쥔다.", "kind": "claw"},
-	{"id": "claw_size", "cat": "claw", "name": "집게 크기", "max": 5, "cost": 3000.0, "grow": 14.0, "desc": "넓게 집고, 여러 인형을 함께 잡는다.", "kind": "claw"},
-	{"id": "claw_magnet", "cat": "claw", "name": "자석 집게", "max": 5, "cost": 15000.0, "grow": 16.0, "desc": "주변의 인형을 끌어당긴다.", "kind": "claw",
+	{"id": "claw_force", "cat": "claw", "name": "집게 힘", "max": 5, "cost": 12.0, "grow": 12.0, "desc": "인형을 더 세게 쥔다.", "kind": "claw"},
+	{"id": "claw_size", "cat": "claw", "name": "집게 크기", "max": 5, "cost": 30.0, "grow": 14.0, "desc": "넓게 집고, 여러 인형을 함께 잡는다.", "kind": "claw"},
+	{"id": "claw_magnet", "cat": "claw", "name": "자석 집게", "max": 5, "cost": 150.0, "grow": 16.0, "desc": "주변의 인형을 끌어당긴다.", "kind": "claw",
 		"names": ["없음", "냉장고 자석", "말굽자석", "네오디뮴 자석", "전자석", "블랙홀"]},
-	{"id": "push_speed", "cat": "push", "name": "봉 속도", "max": 5, "cost": 12000.0, "grow": 11.5, "desc": "봉이 빠르게 움직이고 뻗는다.", "kind": "push"},
-	{"id": "push_force", "cat": "push", "name": "미는 힘", "max": 5, "cost": 15000.0, "grow": 11.0, "desc": "한 번에 더 멀리 민다.", "kind": "push"},
-	{"id": "push_head", "cat": "push", "name": "봉 머리 크기", "max": 5, "cost": 25000.0, "grow": 11.0, "desc": "넓은 머리로 여러 인형을 함께 민다.", "kind": "push"},
-	{"id": "push_slick", "cat": "push", "name": "미끄러운 선반", "max": 5, "cost": 18000.0, "grow": 11.0, "desc": "인형이 더 멀리 미끄러진다.", "kind": "push"},
-	{"id": "clip_arrow", "cat": "clip", "name": "화살표 크기", "max": 5, "cost": 1.0e5, "grow": 8.5, "desc": "'정확' 판정 범위가 넓어진다.", "kind": "clip"},
-	{"id": "clip_loose", "cat": "clip", "name": "헐거운 빨래집게", "max": 5, "cost": 80000.0, "grow": 8.5, "desc": "'아슬아슬' 판정에서 더 많이 벌어진다.", "kind": "clip"},
-	{"id": "clip_multi", "cat": "clip", "name": "동시에 벌리기", "max": 4, "cost": 3.0e5, "grow": 12.0, "desc": "가까운 빨래집게를 함께 벌린다.", "kind": "clip",
+	{"id": "push_speed", "cat": "push", "name": "봉 속도", "max": 5, "cost": 120.0, "grow": 11.5, "desc": "봉이 빠르게 움직이고 뻗는다.", "kind": "push"},
+	{"id": "push_force", "cat": "push", "name": "미는 힘", "max": 5, "cost": 150.0, "grow": 11.0, "desc": "한 번에 더 멀리 민다.", "kind": "push"},
+	{"id": "push_head", "cat": "push", "name": "봉 머리 크기", "max": 5, "cost": 250.0, "grow": 11.0, "desc": "넓은 머리로 여러 인형을 함께 민다.", "kind": "push"},
+	{"id": "push_slick", "cat": "push", "name": "미끄러운 선반", "max": 5, "cost": 180.0, "grow": 11.0, "desc": "인형이 더 멀리 미끄러진다.", "kind": "push"},
+	{"id": "clip_arrow", "cat": "clip", "name": "화살표 크기", "max": 5, "cost": 1000.0, "grow": 8.5, "desc": "'정확' 판정 범위가 넓어진다.", "kind": "clip"},
+	{"id": "clip_loose", "cat": "clip", "name": "헐거운 빨래집게", "max": 5, "cost": 800.0, "grow": 8.5, "desc": "'아슬아슬' 판정에서 더 많이 벌어진다.", "kind": "clip"},
+	{"id": "clip_multi", "cat": "clip", "name": "동시에 벌리기", "max": 4, "cost": 3000.0, "grow": 12.0, "desc": "가까운 빨래집게를 함께 벌린다.", "kind": "clip",
 		"names": ["1개", "2개", "3개", "5개", "8개"]},
-	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 5.0e5, "grow": 5.0, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다.", "kind": "gun"},
-	{"id": "gun_size", "cat": "gun", "name": "코르크 크기", "max": 5, "cost": 6.0e5, "grow": 5.0, "desc": "맞히기 쉽고 여러 인형을 함께 맞힌다.", "kind": "gun"},
-	{"id": "gun_count", "cat": "gun", "name": "코르크 개수", "max": 5, "cost": 7.0e5, "grow": 5.0, "desc": "1회에 쏘는 코르크가 늘어난다.", "kind": "gun",
+	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 5000.0, "grow": 5.0, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다.", "kind": "gun"},
+	{"id": "gun_size", "cat": "gun", "name": "코르크 크기", "max": 5, "cost": 6000.0, "grow": 5.0, "desc": "맞히기 쉽고 여러 인형을 함께 맞힌다.", "kind": "gun"},
+	{"id": "gun_count", "cat": "gun", "name": "코르크 개수", "max": 5, "cost": 7000.0, "grow": 5.0, "desc": "1회에 쏘는 코르크가 늘어난다.", "kind": "gun",
 		"names": ["3발", "4발", "5발", "6발", "8발", "10발"]},
-	{"id": "gun_reload", "cat": "gun", "name": "장전 속도", "max": 5, "cost": 4.5e5, "grow": 5.0, "desc": "다음 코르크를 빠르게 장전한다.", "kind": "gun"},
-	{"id": "gun_steady", "cat": "gun", "name": "조준 안정", "max": 5, "cost": 3.5e5, "grow": 5.0, "desc": "조준점이 덜 흔들린다.", "kind": "gun"},
-	{"id": "gun_bounce", "cat": "gun", "name": "튕기는 코르크", "max": 1, "cost": 1.0e8, "grow": 1.0, "desc": "맞힌 코르크가 가까운 인형으로 한 번 더 튕긴다.", "kind": "gun"},
-	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 22000.0, "grow": 9.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
+	{"id": "gun_reload", "cat": "gun", "name": "장전 속도", "max": 5, "cost": 4500.0, "grow": 5.0, "desc": "다음 코르크를 빠르게 장전한다.", "kind": "gun"},
+	{"id": "gun_steady", "cat": "gun", "name": "조준 안정", "max": 5, "cost": 3500.0, "grow": 5.0, "desc": "조준점이 덜 흔들린다.", "kind": "gun"},
+	{"id": "gun_bounce", "cat": "gun", "name": "튕기는 코르크", "max": 1, "cost": 1.0e6, "grow": 1.0, "desc": "맞힌 코르크가 가까운 인형으로 한 번 더 튕긴다.", "kind": "gun"},
+	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 220.0, "grow": 9.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
 		"names": ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]},
 ]
 
@@ -132,7 +138,8 @@ const BAG_SIZE: Array[int] = [1, 3, 6, 12, 25, 50]
 const BELT_SPEED: Array[float] = [0.0, 2.5, 5.0, 10.0]
 const ATM_BILL: Array[int] = [1000, 2000, 5000, 50000]
 const EXCHANGE_RATE: Array[float] = [1.2, 2.0, 3.4, 5.8, 10.0, 18.0]
-const COIN_VALUE: Array[int] = [100, 200, 500]
+## 동전 1개의 크레딧.
+const COIN_VALUE: Array[int] = [1, 2, 5]
 const DOLL_COUNT: Array[int] = [10, 20, 50, 100]
 const PRICE_MULT: Array[float] = [1.0, 1.4, 2.0, 3.0, 4.5, 7.0]
 const CORK_COUNT: Array[int] = [3, 4, 5, 6, 8, 10]
@@ -209,10 +216,11 @@ static func effect(id: String, level: int) -> String:
 		"speed": return "초속 %sm" % String.num(WALK_SPEED[level], 1)
 		"bag": return "%d개" % BAG_SIZE[level]
 		"conveyor": return "초속 %sm" % String.num(BELT_SPEED[level], 1) if level > 0 else "없음"
-		"atm": return money(ATM_BILL[level])
+		"atm": return won(ATM_BILL[level])
 		"exchange": return "초당 %s개" % String.num(EXCHANGE_RATE[level], 1)
-		"coin": return "%d원" % COIN_VALUE[level]
+		"coin": return credit(COIN_VALUE[level])
 		"count": return "%d개" % DOLL_COUNT[level]
+		"claw_add": return "%d대" % (1 + level)
 		"price": return "×%s" % String.num(PRICE_MULT[level], 1)
 		"luck": return "희귀 이상 ×%s" % String.num(pow(1.0 + LUCK_STEP * level, 2.0), 1)
 		"auto_wait": return "%s초" % String.num(AUTO_WAIT * pow(AUTO_WAIT_CUT, level), 1)
@@ -263,8 +271,24 @@ static func with_ro(word: String) -> String:
 const UNITS: Array[String] = ["", "만", "억", "조", "경", "해"]
 
 
-## 돈을 만·억 단위로 짧게 표시한다.
-static func money(value: float, unit := "원") -> String:
+static func star(value: float) -> String:
+	# 천 스타까지는 소수 첫째 자리도 보여 준다.
+	var tenth := floorf(value * 10.0 + 0.001) / 10.0
+	if tenth < 1000.0 and tenth != floorf(tenth):
+		return "%.1f스타" % tenth
+	return short(value) + "스타"
+
+
+static func won(value: int) -> String:
+	return comma(value) + "원"
+
+
+static func credit(value: int) -> String:
+	return comma(value) + "크레딧"
+
+
+## 큰 수를 만·억 단위로 짧게 표시한다.
+static func short(value: float) -> String:
 	value = floorf(value + 0.0001)
 	var step := 0
 	var shown := value
@@ -272,7 +296,7 @@ static func money(value: float, unit := "원") -> String:
 		shown /= 10000.0
 		step += 1
 	if step == 0:
-		return comma(int(shown)) + unit
+		return comma(int(shown))
 	var text := ""
 	if shown >= 1000.0:
 		text = comma(int(shown))
@@ -282,7 +306,7 @@ static func money(value: float, unit := "원") -> String:
 		text = "%.2f" % (floorf(shown * 100.0) / 100.0)
 	if text.contains("."):
 		text = text.rstrip("0").trim_suffix(".")
-	return text + UNITS[step] + unit
+	return text + UNITS[step]
 
 
 static func comma(value: int) -> String:

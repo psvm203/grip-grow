@@ -9,11 +9,12 @@ signal doll_won(doll: int, kind: String)
 signal doll_sold(doll: int, price: float)
 signal album_reached(doll: int, step: int)
 signal missions_changed
+signal mission_done(index: int, reward: float)
 signal goal_reached
 signal drawer_changed(cell: int)
-signal toast(text: String, color: Color)
 
-const SAVE_VERSION := 1
+## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
+const SAVE_VERSION := 2
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
 
@@ -35,7 +36,7 @@ var machine_states := {}
 var missions: Array[Dictionary] = []
 var missions_done := 0
 var drawer: Array[Dictionary] = []
-var settings := {"music": 0.6, "sound": 0.8, "guide": true, "fullscreen": false}
+var settings := {"music": 0.6, "sound": 0.8, "look": 1.0, "guide": true, "fullscreen": false}
 
 ## 기계와 컨베이어가 저장 직전에 자신의 상태를 machine_states, trays에 적는다.
 signal saving
@@ -120,25 +121,18 @@ func has_any_auto() -> bool:
 	return Data.KINDS.any(func(kind: String) -> bool: return level("auto_" + kind) > 0)
 
 
-## 아직 살 수 없는 이유. 살 수 있으면 빈 문자열을 돌려준다.
-func lock_reason(id: String) -> String:
+## 기계를 해금하지 않았거나 먼저 끝내야 할 업그레이드가 남았는지 알려 준다. 잠긴 업그레이드는 화면에 나오지 않는다.
+func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not has_machine(item.kind):
-		return "%s 이전하면 열려요" % Data.with_ro(Data.SHOPS[Data.MACHINES[item.kind].shop])
+		return true
 	if item.has("any_auto") and not has_any_auto():
-		return "자동 기계를 먼저\n설치하세요"
-	if item.has("need"):
-		var missing: Array[String] = []
-		for other: String in item.need:
-			if not is_max(other):
-				missing.append(Data.upgrade(other).name)
-		if not missing.is_empty():
-			return "%s\n업그레이드를 먼저 끝내세요" % "·".join(missing)
-	return ""
+		return true
+	return item.has("need") and not item.need.all(is_max)
 
 
 func can_buy(id: String) -> bool:
-	return not is_max(id) and lock_reason(id).is_empty() and money >= cost(id)
+	return not is_max(id) and not is_locked(id) and money >= cost(id)
 
 
 func buy(id: String) -> bool:
@@ -172,7 +166,7 @@ func income_factor() -> float:
 
 func doll_price(doll: int) -> float:
 	var info := Data.DOLLS[doll]
-	return roundf(Data.BASE_PRICE * Data.GRADE_VALUE[info.grade] * Data.MACHINES[info.kind].mult * income_factor() / 10.0) * 10.0
+	return roundf(Data.BASE_PRICE * Data.GRADE_VALUE[info.grade] * Data.MACHINES[info.kind].mult * income_factor() * 10.0) / 10.0
 
 
 ## 지금 조건에서 인형 1개의 평균 판매 가격.
@@ -187,7 +181,7 @@ func mean_price() -> float:
 func add_money(amount: float) -> void:
 	money += amount
 	total_earned += amount
-	progress_missions("earn", amount)
+	progress_missions(["earn"], amount)
 	money_changed.emit()
 
 
@@ -203,8 +197,8 @@ func withdraw() -> bool:
 func exchange_coin() -> bool:
 	if bill <= 0:
 		return false
-	var value := mini(Data.COIN_VALUE[level("coin")], bill)
-	bill -= value
+	var value := mini(Data.COIN_VALUE[level("coin")], bill / Data.WON_PER_CREDIT)
+	bill -= value * Data.WON_PER_CREDIT
 	coins += value
 	wallet_changed.emit()
 	return true
@@ -246,10 +240,10 @@ func win_doll(doll: int) -> void:
 	if step >= 0:
 		_income_factor = -1.0
 		album_reached.emit(doll, step)
-	progress_missions("win", 1.0)
-	progress_missions("win_" + info.kind, 1.0)
+	var types := ["win", "win_" + info.kind]
 	for grade in range(1, int(info.grade) + 1):
-		progress_missions("grade_%d" % grade, 1.0)
+		types.append("grade_%d" % grade)
+	progress_missions(types, 1.0)
 	doll_won.emit(doll, info.kind)
 	if not goal_done and total_dolls >= Data.GOAL:
 		goal_done = true
@@ -272,7 +266,7 @@ func sell(doll: int) -> float:
 	var price := doll_price(doll)
 	total_sold += 1
 	add_money(price)
-	progress_missions("sell", 1.0)
+	progress_missions(["sell"], 1.0)
 	doll_sold.emit(doll, price)
 	return price
 
@@ -334,14 +328,14 @@ func _new_mission() -> Dictionary:
 				chance += chances[i]
 			amount = maxf(1.0, roundf(randf_range(6.0, 11.0) * scale * chance))
 			dolls = clampf(amount / chance, 5.0, 14.0 * scale)
-	return {"type": type, "goal": amount, "now": 0.0, "reward": Data.nice(maxf(500.0, dolls * mean_price() * MISSION_REWARD))}
+	return {"type": type, "goal": amount, "now": 0.0, "reward": Data.nice(maxf(Data.BASE_PRICE, dolls * mean_price() * MISSION_REWARD))}
 
 
 static func mission_text(mission: Dictionary) -> String:
 	var goal: float = mission.goal
 	var type: String = mission.type
 	if type == "earn":
-		return "%s 벌기" % Data.money(goal)
+		return "%s 벌기" % Data.star(goal)
 	if type == "sell":
 		return "인형 %d개 판매하기" % int(goal)
 	if type == "win":
@@ -353,28 +347,29 @@ static func mission_text(mission: Dictionary) -> String:
 	return "%s 등급%s 인형 %d개 뽑기" % [Data.GRADES[grade], "" if grade == Data.GRADES.size() - 1 else " 이상", int(goal)]
 
 
-func progress_missions(type: String, amount: float) -> void:
+func progress_missions(types: Array, amount: float) -> void:
 	var changed := false
 	for mission in missions:
-		if mission.type == type and mission.now < mission.goal:
+		if types.has(mission.type):
 			mission.now = minf(mission.goal, mission.now + amount)
 			changed = true
 	if changed:
+		_finish_missions()
 		missions_changed.emit()
 
 
-func claim_mission(index: int) -> bool:
-	if index >= missions.size() or missions[index].now < missions[index].goal:
-		return false
-	var reward: float = missions[index].reward
-	missions_done += 1
-	missions[index] = _new_mission()
-	money += reward
-	total_earned += reward
-	money_changed.emit()
-	missions_changed.emit()
-	toast.emit("미션 보상 +%s" % Data.money(reward), Color("ffb84d"))
-	return true
+## 다 채운 미션은 바로 보상을 주고 새 미션으로 바꾼다.
+func _finish_missions() -> void:
+	for i in missions.size():
+		if missions[i].now < missions[i].goal:
+			continue
+		var reward: float = missions[i].reward
+		missions_done += 1
+		missions[i] = _new_mission()
+		money += reward
+		total_earned += reward
+		money_changed.emit()
+		mission_done.emit(i, reward)
 
 
 # ------------------------------------------------------------------ 서랍장
@@ -430,7 +425,22 @@ func from_dict(data: Dictionary) -> void:
 			drawer[i][field] = int(saved_drawer[i].get(field, drawer[i][field]))
 	settings.merge(data.get("settings", {}), true)
 	_income_factor = -1.0
+	if int(data.get("version", 1)) < 2:
+		_convert_won()
 	fill_missions()
+	_finish_missions()
+
+
+## 돈을 원으로 저장하던 예전 파일을 스타와 크레딧으로 바꾼다.
+func _convert_won() -> void:
+	money /= 100.0
+	total_earned /= 100.0
+	coins /= Data.WON_PER_CREDIT
+	for mission in missions:
+		mission.reward /= 100.0
+		if mission.type == "earn":
+			mission.goal /= 100.0
+			mission.now /= 100.0
 
 
 static func _valid_dolls(list: Array) -> Array:
