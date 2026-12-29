@@ -1,0 +1,412 @@
+class_name ClawMachine
+extends Machine
+## 인형 뽑기: 레버로 집게를 움직이고, 내려서 집은 뒤 출구로 옮긴다.
+
+enum State { MOVE, DOWN, CLOSE, UP, CARRY, OPEN }
+
+const EXIT := Vector2(-0.74, 0.55)
+const EXIT_EDGE := Vector2(-0.47, 0.29)
+const TOP := 2.1
+const REACH := 0.3
+const DOLL := 0.29
+const BODY := 0.135
+
+var state := State.MOVE
+var pos := Vector2(-0.1, 0.0)
+var vel := Vector2.ZERO
+var height := TOP
+var bodies: Array[RigidBody3D] = []
+
+var _held: Array[Dictionary] = []
+var _timer := 0.0
+var _travel := 0.0
+var _path := 1.0
+var _open := 1.0
+var _spawn_wait := 0.0
+var _swing := Vector2.ZERO
+var _swing_vel := Vector2.ZERO
+var _parts: Node3D
+var _hub: Node3D
+var _fingers: Array[Node3D] = []
+var _magnet: MeshInstance3D
+var _cable: MeshInstance3D
+var _trolley: Node3D
+var _rail: Node3D
+var _marker: MeshInstance3D
+var _stick: Node3D
+
+
+func _build() -> void:
+	_build_walls()
+	_parts = Node3D.new()
+	add_child(_parts)
+	_rail = Toys.box(Vector3(0.05, 0.05, 1.56), Color("dfe4f2"), 0.3)
+	_rail.position = Vector3(0, 2.44, -0.05)
+	_parts.add_child(_rail)
+	_trolley = Toys.make("machines/claw_trolley")
+	_parts.add_child(_trolley)
+	_cable = MeshInstance3D.new()
+	var wire := CylinderMesh.new()
+	wire.top_radius = 0.012
+	wire.bottom_radius = 0.012
+	wire.height = 1.0
+	wire.radial_segments = 8
+	_cable.mesh = wire
+	_cable.material_override = Toys.paint(Color("9a92b0"))
+	_parts.add_child(_cable)
+	_hub = Node3D.new()
+	_parts.add_child(_hub)
+	_hub.add_child(Toys.make("machines/claw_hub"))
+	_magnet = Toys.make("machines/magnet", 0.8)
+	_magnet.position.y = -0.04
+	_hub.add_child(_magnet)
+	_marker = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.86
+	ring.outer_radius = 1.0
+	ring.rings = 32
+	ring.ring_segments = 6
+	_marker.mesh = ring
+	var glow := Toys.paint(Color(1.0, 0.45, 0.6, 0.75))
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_marker.material_override = glow
+	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_marker)
+	_stick = Toys.make("machines/joystick")
+	_stick.position = Vector3(-0.2, 0.93, 1.07)
+	add_child(_stick)
+	_apply_levels()
+
+
+func _build_walls() -> void:
+	var walls := StaticBody3D.new()
+	walls.collision_layer = 2
+	walls.collision_mask = 0
+	add_child(walls)
+	var add := func(size: Vector3, at: Vector3) -> void:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		shape.position = at
+		walls.add_child(shape)
+	add.call(Vector3(2.6, 0.4, 2.3), Vector3(0, FLOOR - 0.2, -0.05))
+	add.call(Vector3(0.4, 2.4, 2.4), Vector3(LEFT - 0.2, 2.0, 0))
+	add.call(Vector3(0.4, 2.4, 2.4), Vector3(RIGHT + 0.2, 2.0, 0))
+	add.call(Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, BACK - 0.2))
+	add.call(Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, FRONT + 0.2))
+	# 출구 칸막이. 충돌은 천장까지 막아 쌓인 인형이 저절로 넘어가지 않게 한다.
+	var width := EXIT_EDGE.x - LEFT
+	var depth := FRONT - EXIT_EDGE.y
+	add.call(Vector3(width, 2.4, depth), Vector3(LEFT + width / 2, 2.0, EXIT_EDGE.y + depth / 2))
+	for item: Array in [[Vector3(width, 0.36, 0.025), Vector3(LEFT + width / 2, FLOOR + 0.18, EXIT_EDGE.y)], [Vector3(0.025, 0.36, depth), Vector3(EXIT_EDGE.x, FLOOR + 0.18, EXIT_EDGE.y + depth / 2)]]:
+		var pane := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = item[0]
+		pane.mesh = mesh
+		var tint := Toys.glass().duplicate() as StandardMaterial3D
+		tint.albedo_color = Color(1.0, 0.62, 0.76, 0.35)
+		pane.material_override = tint
+		pane.position = item[1]
+		add_child(pane)
+
+
+func _apply_levels() -> void:
+	var count := 2 + Game.level("claw_legs")
+	var size := 1.0 + 0.14 * Game.level("claw_size")
+	for finger in _fingers:
+		finger.queue_free()
+	_fingers.clear()
+	for i in count:
+		var arm := Node3D.new()
+		arm.rotation.y = TAU * i / count + (PI / 2 if count == 2 else 0.0)
+		var finger := Toys.make("machines/claw_finger")
+		finger.position = Vector3(0, 0.08, 0.09)
+		finger.name = "Finger"
+		arm.add_child(finger)
+		_hub.add_child(arm)
+		_fingers.append(arm)
+	_hub.scale = Vector3.ONE * size
+	_magnet.visible = Game.level("claw_magnet") > 0
+	_magnet.set_instance_shader_parameter("tint", [Color.WHITE, Color("ffd0d0"), Color.WHITE, Color("c8d4ff"), Color("ffe08a"), Color("6a4fb8")][Game.level("claw_magnet")])
+	_magnet.set_instance_shader_parameter("glow", 0.12 * Game.level("claw_magnet"))
+
+
+func max_speed() -> float:
+	return 0.45 * pow(1.27, Game.level("claw_h"))
+
+
+func drop_speed() -> float:
+	return 0.43 * pow(1.33, Game.level("claw_v"))
+
+
+func grab_radius() -> float:
+	return 0.15 + 0.03 * Game.level("claw_size") + 0.032 * Game.level("claw_magnet")
+
+
+func grab_limit() -> int:
+	return 1 + (Game.level("claw_size") + Game.level("claw_magnet")) / 2
+
+
+## 인형을 출구까지 놓치지 않을 확률. accuracy는 0(가장자리) ~ 1(정중앙).
+static func hold_chance(grade: int, accuracy: float) -> float:
+	var force := Game.level("claw_force")
+	var grip := 0.59 + 0.075 * force + 0.05 * Game.level("claw_legs") + 0.02 * Game.level("claw_magnet")
+	var hard := pow(Data.GRADE_HOLD[grade], 1.0 - 0.09 * force)
+	return clampf(grip * (0.3 + 0.8 * accuracy) * hard, 0.02, 0.98)
+
+
+func busy() -> bool:
+	return state != State.MOVE
+
+
+func _step(delta: float) -> void:
+	_spawn_wait -= delta
+	if _spawn_wait <= 0.0:
+		refill()
+	var before := vel
+	match state:
+		State.MOVE:
+			_glide(input_move * max_speed(), delta)
+			height = move_toward(height, TOP, drop_speed() * delta)
+			_open = move_toward(_open, 1.0, delta * 3.0)
+			if input_fire and height > TOP - 0.25 and pay():
+				state = State.DOWN
+				sound.emit("claw_down")
+		State.DOWN:
+			_glide(Vector2.ZERO, delta)
+			height -= drop_speed() * delta
+			var floor_height := maxf(_top_doll_height(), FLOOR + 0.12) + REACH * _hub.scale.x
+			if height <= floor_height:
+				height = floor_height
+				state = State.CLOSE
+				_timer = 0.45
+				_grab()
+		State.CLOSE:
+			_glide(Vector2.ZERO, delta)
+			_open = move_toward(_open, 0.0, delta * 3.2)
+			_timer -= delta
+			if _timer <= 0.0:
+				state = State.UP
+				_travel = 0.0
+				_path = (TOP - height) / drop_speed() + pos.distance_to(EXIT) / max_speed() + 0.2
+				sound.emit("claw_up")
+		State.UP:
+			_glide(Vector2.ZERO, delta)
+			height = move_toward(height, TOP, drop_speed() * delta)
+			_carry(delta)
+			if state == State.UP and height >= TOP:
+				state = State.CARRY
+		State.CARRY:
+			var offset := EXIT - pos
+			_glide(offset.normalized() * minf(max_speed(), sqrt(offset.length() * 2.0 * max_speed() * 3.0)), delta)
+			_carry(delta)
+			if state == State.CARRY and offset.length() < 0.03 + max_speed() * delta:
+				pos = EXIT
+				vel = Vector2.ZERO
+				state = State.OPEN
+				_timer = 0.5
+				for item in _held:
+					_deliver(item)
+				_held.clear()
+		State.OPEN:
+			_open = move_toward(_open, 1.0, delta * 4.0)
+			_timer -= delta
+			if _timer <= 0.0:
+				state = State.MOVE
+				finish_attempt()
+	_update_look(delta, (vel - before) / maxf(delta, 0.001))
+
+
+## 관성을 가진 수평 이동.
+func _glide(target: Vector2, delta: float) -> void:
+	vel = vel.move_toward(target, max_speed() * 3.0 * delta)
+	pos += vel * delta
+	var limited := pos.clamp(Vector2(LEFT + 0.14, BACK + 0.14), Vector2(RIGHT - 0.14, FRONT - 0.14))
+	if limited.x != pos.x:
+		vel.x = 0.0
+	if limited.y != pos.y:
+		vel.y = 0.0
+	pos = limited
+
+
+func _flat(body: Node3D) -> Vector2:
+	return Vector2(body.position.x, body.position.z)
+
+
+func _top_doll_height() -> float:
+	var top := FLOOR
+	for body in bodies:
+		if _flat(body).distance_to(pos) < maxf(0.13, grab_radius() * 0.75):
+			top = maxf(top, body.position.y)
+	return top
+
+
+func _grab() -> void:
+	var grip := Vector3(pos.x, height - REACH * _hub.scale.x, pos.y)
+	var radius := grab_radius()
+	var near: Array[Dictionary] = []
+	for body in bodies:
+		var flat := _flat(body).distance_to(pos)
+		if flat <= radius and absf(body.position.y - grip.y) < 0.2:
+			near.append({"body": body, "distance": flat})
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
+	for i in mini(near.size(), grab_limit()):
+		var body: RigidBody3D = near[i].body
+		var doll: int = body.get_meta("doll")
+		var chance := hold_chance(Data.DOLLS[doll].grade, 1.0 - near[i].distance / radius)
+		var angle := TAU * i / 5.0
+		var spread := 0.0 if i == 0 else 0.13
+		body.freeze = true
+		body.collision_layer = 0
+		body.collision_mask = 0
+		_held.append({
+			"body": body, "doll": doll, "from": body.position, "blend": 0.0,
+			"offset": Vector3(cos(angle) * spread, -0.02 - 0.05 * i, sin(angle) * spread),
+			# 놓칠 인형은 옮기는 동안의 어느 순간에 떨어진다.
+			"slip": INF if randf() < chance else randf_range(0.12, 0.92),
+		})
+	_wake_dolls()
+	sound.emit("grab" if not _held.is_empty() else "claw_empty")
+
+
+func _carry(delta: float) -> void:
+	_travel += delta / _path
+	for item: Dictionary in _held.duplicate():
+		if _travel >= item.slip:
+			_held.erase(item)
+			var body: RigidBody3D = item.body
+			body.collision_layer = 2
+			body.collision_mask = 2
+			body.freeze = false
+			body.linear_velocity = Vector3(vel.x, 0, vel.y) * 0.4
+			body.position.x = clampf(body.position.x, LEFT + 0.15, RIGHT - 0.15)
+			# 출구 칸막이 안에서 떨어지면 밖으로 옮겨 막힘 벽에 끼지 않게 한다.
+			if body.position.x < EXIT_EDGE.x + BODY and body.position.z > EXIT_EDGE.y - BODY:
+				body.position.x = EXIT_EDGE.x + BODY + 0.02
+			sound.emit("drop")
+			if _held.is_empty() and Game.level("claw_keep") > 0:
+				state = State.MOVE
+				finish_attempt()
+
+
+func _deliver(item: Dictionary) -> void:
+	var body: RigidBody3D = item.body
+	var doll: int = item.doll
+	bodies.erase(body)
+	_spawn_wait = 0.35
+	var tween := create_tween()
+	tween.tween_property(body, "position", Vector3(EXIT.x, FLOOR - 0.25, EXIT.y), 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(func() -> void:
+		body.queue_free()
+		release(doll))
+
+
+func _wake_dolls() -> void:
+	for body in bodies:
+		body.sleeping = false
+
+
+func _update_look(delta: float, push: Vector2) -> void:
+	_swing_vel += (-_swing * 46.0 - _swing_vel * 3.2 - push * 1.1) * delta
+	_swing += _swing_vel * delta
+	_swing = _swing.limit_length(0.5)
+	var length := maxf(0.05, 2.38 - height - 0.3)
+	var hang := Vector3(pos.x + _swing.x * length * 0.35, height, pos.y + _swing.y * length * 0.35)
+	var anchor := Vector3(pos.x, 2.36, pos.y)
+	_rail.position.x = pos.x
+	_trolley.position = anchor + Vector3(0, 0.03, 0)
+	_hub.position = hang
+	_hub.rotation = Vector3(-_swing.y * 0.6, 0, _swing.x * 0.6)
+	var end := hang + Vector3(0, 0.3 * _hub.scale.y, 0)
+	var line := anchor - end
+	_cable.position = (anchor + end) / 2.0
+	_cable.scale = Vector3(1, maxf(0.01, line.length()), 1)
+	_cable.rotation = Vector3(atan2(line.z, line.y), 0, -atan2(line.x, line.y))
+	var angle := lerpf(0.42, -0.62, _open) if _held.is_empty() else 0.12
+	for arm in _fingers:
+		(arm.get_node("Finger") as Node3D).rotation.x = lerp_angle((arm.get_node("Finger") as Node3D).rotation.x, angle, minf(1.0, delta * 14.0))
+	for item in _held:
+		item.blend = minf(1.0, item.blend + delta * 4.0)
+		var body: RigidBody3D = item.body
+		var sway := Vector3.ZERO
+		if item.slip < INF:
+			# 곧 떨어질 인형은 조금씩 미끄러진다.
+			sway.y = -0.07 * clampf((_travel - item.slip + 0.25) / 0.25, 0.0, 1.0)
+		body.position = (item.from as Vector3).lerp(hang + Vector3(0, -REACH * _hub.scale.y, 0) + item.offset + sway, item.blend)
+	_marker.visible = state == State.MOVE and (played or auto)
+	_marker.position = Vector3(pos.x, _top_doll_height() + 0.13, pos.y)
+	_marker.scale = Vector3.ONE * grab_radius()
+	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
+
+
+func refill(instant := false) -> void:
+	var missing := target_count() - bodies.size()
+	if missing <= 0:
+		return
+	if not instant:
+		_spawn(Game.roll_doll(kind), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55)))
+		_spawn_wait = 0.25
+		return
+	for i in missing:
+		var index := bodies.size()
+		var column := index % 25
+		var spot := Vector3(-0.72 + (column % 5) * 0.36, FLOOR + 0.16 + (index / 25) * 0.29, -0.7 + (column / 5) * 0.34)
+		if spot.x < EXIT_EDGE.x + BODY and spot.z > EXIT_EDGE.y - BODY:
+			spot.x += 0.55
+			spot.y += 0.3
+		_spawn(Game.roll_doll(kind), spot + Vector3(randf_range(-0.02, 0.02), 0, randf_range(-0.02, 0.02)))
+
+
+func _spawn(doll: int, at: Vector3, turn := Vector3.INF) -> void:
+	var body := RigidBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 2
+	body.mass = 0.3
+	body.linear_damp = 0.6
+	body.angular_damp = 3.0
+	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	body.center_of_mass = Vector3(0, -0.045, 0)
+	var material := PhysicsMaterial.new()
+	material.friction = 0.9
+	material.bounce = 0.05
+	body.physics_material_override = material
+	var shape := CollisionShape3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = BODY
+	shape.shape = ball
+	body.add_child(shape)
+	var look := Toys.doll(doll, DOLL)
+	look.position.y = -DOLL * 0.49
+	body.add_child(look)
+	body.set_meta("doll", doll)
+	body.position = at
+	body.rotation = Vector3(0, randf_range(-0.7, 0.7), 0) if turn == Vector3.INF else turn
+	add_child(body)
+	bodies.append(body)
+
+
+func _save_state() -> Dictionary:
+	var list := []
+	for body in bodies:
+		var held := _held.any(func(item: Dictionary) -> bool: return item.body == body)
+		var at := body.position if not held else Vector3(0.2, 1.6, 0.0)
+		list.append([body.get_meta("doll"), snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001),
+			snappedf(body.rotation.x, 0.01), snappedf(body.rotation.y, 0.01), snappedf(body.rotation.z, 0.01)])
+	return {"dolls": list, "x": pos.x, "z": pos.y}
+
+
+func _load_state(state_data: Dictionary) -> void:
+	pos = Vector2(state_data.get("x", pos.x), state_data.get("z", pos.y))
+	for item: Array in state_data.get("dolls", []):
+		if item.size() == 7 and int(item[0]) < Data.DOLLS.size() and bodies.size() < target_count():
+			_spawn(int(item[0]), Vector3(item[1], maxf(item[2], FLOOR + 0.1), item[3]), Vector3(item[4], item[5], item[6]))
+
+
+func view() -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(0.0, 2.75, 2.75)).looking_at(Vector3(0, 1.38, -0.1))
+
+
+func status() -> String:
+	return "한 번에 %d개까지 집기" % grab_limit()

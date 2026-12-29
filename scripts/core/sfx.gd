@@ -1,0 +1,86 @@
+extends Node
+## 효과음과 배경음악(오토로드 Sfx).
+
+const K := "res://assets/kenney/sounds/"
+## 이름: [파일, 음높이, 음높이 흔들림, 음량(dB)]
+const SOUNDS := {
+	"coin": [K + "coin.ogg", 1.0, 0.06, -8.0],
+	"sell": [K + "coin.ogg", 1.25, 0.1, -9.0],
+	"cash": [K + "placement-b.ogg", 1.2, 0.04, -5.0],
+	"step": [K + "land.ogg", 1.5, 0.15, -24.0],
+	"pickup": [K + "jump.ogg", 1.3, 0.1, -14.0],
+	"claw_down": [K + "rotate.ogg", 0.8, 0.03, -8.0],
+	"claw_up": [K + "rotate.ogg", 1.1, 0.03, -10.0],
+	"claw_empty": [K + "toggle.ogg", 0.8, 0.03, -8.0],
+	"grab": [K + "tile-land.ogg", 0.9, 0.05, -4.0],
+	"drop": [K + "fall.ogg", 1.3, 0.05, -10.0],
+	"win": [K + "tile-match.ogg", 1.0, 0.03, -3.0],
+	"rod": [K + "tile-swap.ogg", 0.8, 0.05, -8.0],
+	"bonk": [K + "placement-a.ogg", 1.1, 0.08, -4.0],
+	"clunk": [K + "toggle.ogg", 0.7, 0.05, -6.0],
+	"tip": [K + "tile-swap.ogg", 1.4, 0.08, -10.0],
+	"shoot": [K + "blaster.ogg", 1.7, 0.08, -13.0],
+	"hit": [K + "placement-c.ogg", 1.3, 0.1, -5.0],
+	"exact": [K + "tile-match.ogg", 1.3, 0.02, -5.0],
+	"near": [K + "tile-land.ogg", 1.2, 0.05, -7.0],
+	"tick": [K + "toggle.ogg", 1.4, 0.03, -12.0],
+	"deny": [K + "enemy_hurt.ogg", 0.8, 0.02, -14.0],
+	"click": [K + "toggle.ogg", 1.2, 0.03, -9.0],
+	"buy": [K + "placement-d.ogg", 1.1, 0.03, -3.0],
+	"mission": [K + "tile-match.ogg", 0.85, 0.02, -2.0],
+	"move_shop": [K + "removal-a.ogg", 0.9, 0.0, -2.0],
+}
+const VOICES := 14
+## 같은 소리가 겹쳐 커지지 않도록 두는 최소 간격(초).
+const MIN_GAP := 0.045
+
+var _players: Array[AudioStreamPlayer] = []
+var _next := 0
+var _streams := {}
+var _last := {}
+var _music: AudioStreamPlayer
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i in VOICES:
+		var player := AudioStreamPlayer.new()
+		player.bus = &"Sound"
+		add_child(player)
+		_players.append(player)
+	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
+	add_child(_music)
+
+
+func play(sound: String, gain := 0.0) -> void:
+	if not SOUNDS.has(sound):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_last.get(sound, -1.0)) < MIN_GAP:
+		return
+	_last[sound] = now
+	var info: Array = SOUNDS[sound]
+	if not _streams.has(sound):
+		_streams[sound] = load(info[0])
+	var player := _players[_next]
+	_next = (_next + 1) % VOICES
+	player.stream = _streams[sound]
+	player.pitch_scale = maxf(0.1, info[1] + randf_range(-info[2], info[2]))
+	player.volume_db = info[3] + gain
+	player.play()
+
+
+func play_music() -> void:
+	if _music.playing:
+		return
+	_music.stream = load("res://assets/audio/music.wav")
+	_music.volume_db = -10.0
+	_music.play()
+
+
+func apply_volume() -> void:
+	for item: Array in [["Music", Game.settings.music], ["Sound", Game.settings.sound]]:
+		var bus := AudioServer.get_bus_index(item[0])
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.0001, item[1])))
+		AudioServer.set_bus_mute(bus, item[1] <= 0.001)
