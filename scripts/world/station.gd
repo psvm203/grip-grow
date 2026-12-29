@@ -1,6 +1,6 @@
 class_name Station
 extends Node3D
-## ATM, 동전 교환기, 판매대, 서랍장처럼 가까이 가면 동작하는 설비.
+## ATM, 크레딧 교환기, 판매대, 서랍장처럼 가까이 가면 동작하는 설비.
 
 var kind := ""
 var pad := Vector3.ZERO
@@ -8,6 +8,8 @@ var reach := 1.15
 var active := false
 ## 가까이 있는 동안 화면에 보여 줄 안내와 진행도(0~1, 음수면 숨김).
 var note := ""
+## 안내 앞에 붙일 아이콘. 비어 있으면 붙이지 않는다.
+var icon := ""
 var progress := -1.0
 ## 설비의 몸통. 연출에서 흔들거나 누를 때 쓴다.
 var model: MeshInstance3D
@@ -16,7 +18,8 @@ var _pad_mesh: MeshInstance3D
 var _pad_material: StandardMaterial3D
 
 
-static func create(kind_name: String, model_path: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float) -> Station:
+## show_pad가 거짓이면 설 자리를 알려 주는 원을 그리지 않는다.
+static func create(kind_name: String, model_path: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float, show_pad := true) -> Station:
 	var station := Station.new()
 	station.kind = kind_name
 	station.pad = pad_offset
@@ -24,7 +27,8 @@ static func create(kind_name: String, model_path: String, title: String, size: V
 		station.model = Toys.make(model_path)
 		station.add_child(station.model)
 	station.add_collider(size)
-	station._build_pad()
+	if show_pad:
+		station._build_pad()
 	if title:
 		var label := Toys.label(title, 0.3, Color.WHITE, Color("6b5a78"))
 		label.position = Vector3(0, title_height, 0.3)
@@ -75,4 +79,5 @@ func set_active(value: bool) -> void:
 	if active == value:
 		return
 	active = value
-	_pad_material.albedo_color = Color("ffb3cf") if value else Color("fff6fb")
+	if _pad_material:
+		_pad_material.albedo_color = Color("ffb3cf") if value else Color("fff6fb")

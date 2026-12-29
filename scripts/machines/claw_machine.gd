@@ -29,7 +29,6 @@ var _swing_vel := Vector2.ZERO
 var _parts: Node3D
 var _hub: Node3D
 var _fingers: Array[Node3D] = []
-var _magnet: MeshInstance3D
 var _cable: MeshInstance3D
 var _trolley: Node3D
 var _rail: Node3D
@@ -37,6 +36,8 @@ var _face: MeshInstance3D
 ## 인형을 놓친 뒤 우는 표정을 짓는 남은 시간.
 var _upset := 0.0
 var _stick: Node3D
+## 집게가 내려갈 자리를 알려 주는 고리. 업그레이드를 사야 보인다.
+var _marker: MeshInstance3D
 
 
 func _build() -> void:
@@ -61,13 +62,49 @@ func _build() -> void:
 	_parts.add_child(_hub)
 	_face = Toys.make("machines/claw_hub")
 	_hub.add_child(_face)
-	_magnet = Toys.make("machines/magnet", 0.8)
-	_magnet.position.y = -0.04
-	_hub.add_child(_magnet)
 	_stick = Toys.make("machines/joystick")
 	_stick.position = Vector3(-0.2, 0.93, 1.07)
 	add_child(_stick)
+	_marker = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.8
+	ring.outer_radius = 1.0
+	ring.rings = 32
+	ring.ring_segments = 6
+	_marker.mesh = ring
+	# 앞에 있는 인형에 가려도 어디로 내려갈지 보이게 한다.
+	var glow := Toys.paint(Color(1.0, 0.3, 0.5, 0.7))
+	glow.no_depth_test = true
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_marker.material_override = glow
+	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_marker)
+	_build_lights()
 	_apply_levels()
+
+
+## 천장 둘레와 뒤쪽 모서리의 띠 조명, 인형 더미를 비추는 조명.
+func _build_lights() -> void:
+	for bar: Array in [[Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, 0.76)], [Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, -0.86)],
+			[Vector3(0.035, 0.035, 1.6), Vector3(-0.99, 2.43, -0.05)], [Vector3(0.035, 0.035, 1.6), Vector3(0.99, 2.43, -0.05)],
+			[Vector3(0.035, 1.5, 0.035), Vector3(-0.99, 1.68, -0.86)], [Vector3(0.035, 1.5, 0.035), Vector3(0.99, 1.68, -0.86)]]:
+		var tube := Toys.box(bar[0], Color("fff1f6"))
+		tube.material_override = Toys.paint(Color("ffe3ee"), 0.4, 0.75)
+		tube.position = bar[1]
+		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(tube)
+	for side in [-1.0, 1.0]:
+		var lamp := SpotLight3D.new()
+		lamp.position = Vector3(side * 0.45, 2.42, 0.25)
+		lamp.rotation_degrees = Vector3(-80, 0, 0)
+		lamp.spot_range = 2.6
+		lamp.spot_angle = 52.0
+		lamp.spot_attenuation = 0.7
+		lamp.light_color = Color("ffd9b8") if side < 0.0 else Color("ffc9de")
+		lamp.light_energy = 0.26
+		lamp.light_specular = 0.25
+		add_child(lamp)
 
 
 func _build_walls() -> void:
@@ -122,9 +159,6 @@ func _apply_levels() -> void:
 	_hub.scale = Vector3.ONE * size
 	# 집게를 키워도 얼굴이 기계 천장에 가려지지 않게 몸통은 조금만 커진다.
 	_face.scale = Vector3.ONE * minf(size, 1.1) / size
-	_magnet.visible = Game.level("claw_magnet") > 0
-	_magnet.set_instance_shader_parameter("tint", [Color.WHITE, Color("ffd0d0"), Color.WHITE, Color("c8d4ff"), Color("ffe08a"), Color("6a4fb8")][Game.level("claw_magnet")])
-	_magnet.set_instance_shader_parameter("glow", 0.12 * Game.level("claw_magnet"))
 
 
 func max_speed() -> float:
@@ -132,7 +166,7 @@ func max_speed() -> float:
 
 
 func drop_speed() -> float:
-	return 0.43 * Game.boost("claw_v")
+	return 0.55 * Game.boost("claw_v")
 
 
 func grab_radius() -> float:
@@ -153,6 +187,10 @@ static func hold_chance(grade: int, accuracy: float) -> float:
 
 func busy() -> bool:
 	return state != State.MOVE
+
+
+func target_count() -> int:
+	return Data.DOLL_COUNT[Game.level("claw_count")]
 
 
 func _step(delta: float) -> void:
@@ -337,6 +375,10 @@ func _update_look(delta: float, push: Vector2) -> void:
 		_upset = maxf(0.0, _upset - delta)
 	_face.mesh = Toys.mesh("machines/claw_hub_sad" if _upset > 0.0 else "machines/claw_hub")
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
+	_marker.visible = played and state <= State.DOWN and Game.level("claw_aim") > 0
+	if _marker.visible:
+		_marker.scale = Vector3(grab_radius(), 0.05, grab_radius())
+		_marker.position = Vector3(pos.x, _top_doll_height() + 0.015, pos.y)
 
 
 func refill(instant := false) -> void:
@@ -407,7 +449,3 @@ func _load_state(state_data: Dictionary) -> void:
 
 func view() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 2.36, 2.85)).looking_at(Vector3(0, 1.38, -0.1))
-
-
-func status() -> String:
-	return "한 번에 %d개까지 집기" % grab_limit()

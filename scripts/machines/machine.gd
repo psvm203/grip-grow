@@ -8,6 +8,8 @@ signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
 
+## 기계마다 안에 들어가는 인형 수를 늘리는 업그레이드. 빨래집게에는 없다.
+const COUNT_UPGRADE := {"claw": "claw_count", "push": "push_lines", "gun": "gun_lines"}
 const TRAY_AT := Vector3(-0.66, 0.24, 1.13)
 const TRAY_SHOWN := 5
 ## 기계 안 공간(미터)
@@ -128,7 +130,7 @@ func set_played(value: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if auto:
 		if busy():
-			_rest = auto_wait()
+			_rest = Data.auto_wait(Game.level(kind + "_wait"))
 			_bot.drive(delta)
 		elif _rest > 0.0:
 			_rest -= delta
@@ -151,10 +153,6 @@ func _animate_robot(_delta: float) -> void:
 		robot.position.y = 2.74 + absf(sin(time * 3.0)) * 0.03
 
 
-static func auto_wait() -> float:
-	return Data.AUTO_WAIT * pow(Data.AUTO_WAIT_CUT, Game.level("auto_wait"))
-
-
 func clear_input() -> void:
 	input_move = Vector2.ZERO
 	input_fire = false
@@ -164,7 +162,7 @@ func clear_input() -> void:
 ## 1회 비용을 낸다. 낼 돈이 없으면 false.
 func pay() -> bool:
 	if not free_play and not Game.pay_play():
-		message.emit("크레딧이 없어요!", Color("ff7f8f"))
+		message.emit("크레딧이 부족해요!", Color("ff7f8f"))
 		sound.emit("deny")
 		return false
 	attempts += 1
@@ -215,7 +213,7 @@ func update_tray() -> void:
 
 
 func _on_upgraded(id: String) -> void:
-	if id == "count":
+	if id == COUNT_UPGRADE.get(kind, ""):
 		_layout_changed()
 		refill(true)
 	_apply_levels()
@@ -226,11 +224,9 @@ func _store_state() -> void:
 		Game.machine_states[key] = _save_state()
 
 
-static func target_count() -> int:
-	return Data.DOLL_COUNT[Game.level("count")]
-
-
 # 아래는 기계마다 다르게 만든다.
+## 기계 안에 유지하는 인형 수.
+func target_count() -> int: return Data.DOLL_COUNT[0]
 func _build() -> void: pass
 func _step(_delta: float) -> void: pass
 func _apply_levels() -> void: pass
@@ -239,7 +235,6 @@ func _save_state() -> Dictionary: return {}
 func _load_state(_state: Dictionary) -> void: pass
 func refill(_instant := false) -> void: pass
 func busy() -> bool: return false
-func status() -> String: return ""
 
 
 ## 확대했을 때의 카메라 위치(기계 기준).

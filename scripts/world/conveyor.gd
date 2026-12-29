@@ -13,7 +13,6 @@ var key := ""
 var total := 0.0
 
 var _items: Array[Dictionary] = []
-var _materials: Array[ShaderMaterial] = []
 
 
 func setup(path: PackedVector3Array, save_key: String) -> void:
@@ -31,8 +30,8 @@ func setup(path: PackedVector3Array, save_key: String) -> void:
 		var material := ShaderMaterial.new()
 		material.shader = load("res://shaders/belt.gdshader")
 		material.set_shader_parameter("length_m", length + 0.5)
+		material.set_shader_parameter("speed", Data.BELT_SPEED)
 		belt.material_override = material
-		_materials.append(material)
 		belt.position = (from + to) / 2.0 + Vector3(0, HEIGHT + 0.001 * i, 0)
 		var way := (to - from).normalized()
 		belt.rotation.y = atan2(way.x, way.z)
@@ -47,7 +46,6 @@ func setup(path: PackedVector3Array, save_key: String) -> void:
 		_add(doll, minf(total - 0.1, _items.size() * GAP))
 	Game.trays[key] = []
 	Game.saving.connect(_store)
-	refresh()
 
 
 func _store() -> void:
@@ -56,15 +54,6 @@ func _store() -> void:
 
 func _exit_tree() -> void:
 	_store()
-
-
-func refresh() -> void:
-	for material in _materials:
-		material.set_shader_parameter("speed", speed())
-
-
-func speed() -> float:
-	return Data.BELT_SPEED[Game.level("conveyor")]
 
 
 func point_at(distance: float) -> Vector3:
@@ -110,7 +99,7 @@ func _add(doll: int, distance: float) -> void:
 
 
 func _process(delta: float) -> void:
-	var step := speed() * delta
+	var step := Data.BELT_SPEED * delta
 	for item: Dictionary in _items.duplicate():
 		item.at += step
 		item.blend = minf(1.0, item.blend + delta * 4.0)

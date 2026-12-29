@@ -74,6 +74,25 @@ static func float_text(parent: Node3D, at: Vector3, text: String, color: Color, 
 	tween.tween_callback(label.queue_free)
 
 
+## 글자 왼쪽에 아이콘을 붙인다. 글자가 바뀌면 다시 불러 자리를 맞춘다.
+static func set_icon(label: Label3D, picture: String) -> void:
+	var sprite := label.get_node_or_null("Icon") as Sprite3D
+	if sprite == null:
+		sprite = Sprite3D.new()
+		sprite.name = "Icon"
+		sprite.texture = Ui.texture(picture)
+		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sprite.no_depth_test = true
+		sprite.render_priority = 5
+		sprite.pixel_size = label.pixel_size * label.font_size * 1.15 / sprite.texture.get_width()
+		label.add_child(sprite)
+	# 글자와 아이콘을 합친 폭의 가운데가 원래 자리에 오게 한다. 둘 다 화면을 향하므로 픽셀 단위로 민다.
+	var wide := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x
+	var own := sprite.texture.get_width() * sprite.pixel_size / label.pixel_size
+	label.offset.x = own * 0.55
+	sprite.offset.x = -(wide / 2.0) * label.pixel_size / sprite.pixel_size
+
+
 ## 물건을 움직이는 목적지까지 날려 보낸다. goal은 도착할 Transform3D를 돌려준다. 다 날아가면 done을 부른다.
 static func fly(node: Node3D, goal: Callable, time: float, arc: float, done: Callable, spin := 0.0) -> void:
 	var from := node.global_transform

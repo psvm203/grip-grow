@@ -25,7 +25,7 @@ func _ready() -> void:
 	body.add_child(gap)
 	var buttons := Ui.row(12)
 	body.add_child(buttons)
-	_erase = Ui.button("처음부터 다시", Color("f0a3ad"), 22)
+	_erase = Ui.button("새로하기", Color("f0a3ad"), 22)
 	_erase.pressed.connect(_ask_erase)
 	buttons.add_child(_erase)
 	var space := Control.new()
@@ -89,7 +89,7 @@ func refresh() -> void:
 		(item[0] as Button).text = "켜짐" if Game.settings[item[1]] else "꺼짐"
 		Ui.paint_button(item[0], Ui.MINT if Game.settings[item[1]] else Color("cfc4d6"))
 	_confirming = false
-	_erase.text = "처음부터 다시"
+	_erase.text = "새로하기"
 
 
 func _ask_erase() -> void:

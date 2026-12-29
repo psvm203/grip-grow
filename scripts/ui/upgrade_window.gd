@@ -3,7 +3,7 @@ extends GameWindow
 ## 카테고리별 업그레이드 목록. 아직 살 수 없게 잠긴 업그레이드는 보여 주지 않는다.
 
 const TAB_ICONS := {
-	"move": "up_speed", "money": "up_coin", "doll": "up_count", "auto": "up_auto_claw", "claw": "up_claw_legs",
+	"move": "up_speed", "money": "up_coin", "doll": "up_price", "claw": "up_claw_legs",
 	"push": "up_push_force", "clip": "up_clip_loose", "gun": "up_gun_power", "shop": "up_shop",
 }
 
@@ -116,6 +116,8 @@ func _make_card(item: Dictionary) -> Control:
 	var foot := Ui.row(10)
 	foot.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	rows.add_child(foot)
+	if item.id == "coin":
+		foot.add_child(Ui.icon("ui_credit", 34))
 	var change := Ui.label("", 19, Color("7a68a8"))
 	change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change.clip_text = true
@@ -134,7 +136,7 @@ func _make_card(item: Dictionary) -> Control:
 
 
 func update_cards() -> void:
-	_money.text = Data.star(Game.money)
+	_money.text = Data.short(Game.money)
 	if open_items(category).size() != _cards.size():
 		# 방금 산 업그레이드로 새 항목이 열렸다.
 		show_category(category)
@@ -152,18 +154,20 @@ func update_cards() -> void:
 		var buy: Button = parts.buy
 		var done := Game.is_max(id)
 		(parts.change as Label).text = change_text(item, level, level if done else level + 1)
-		buy.text = "완료" if done else Data.star(Game.cost(id))
+		buy.text = "완료" if done else Data.short(Game.cost(id))
 		buy.icon = null if done else Ui.texture("ui_star")
 		buy.disabled = not Game.can_buy(id)
 
 
-## 이름이 있는 업그레이드는 윗줄에 이름, 아랫줄에 효과를 보여 준다.
+## 이름이 있는 업그레이드는 윗줄에 이름, 아랫줄에 효과를 보여 준다. 한 번에 끝나는 업그레이드는 비워 둔다.
 static func change_text(item: Dictionary, from: int, to: int) -> String:
+	if item.max == 1:
+		return ""
 	var lines: Array[String] = []
 	if item.has("names"):
 		lines.append(_arrow(item.names[from], item.names[to]))
 	var effect := _arrow(Data.effect(item.id, from), Data.effect(item.id, to))
-	if not lines.has(effect) and item.id not in ["atm", "coin"]:
+	if not effect.is_empty() and not lines.has(effect) and item.id != "atm":
 		lines.append(effect)
 	return "\n".join(lines)
 

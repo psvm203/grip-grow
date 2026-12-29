@@ -24,12 +24,16 @@ class Toy:
 
 const SHELF_FRONT := 0.42
 const TOPPLE := 0.62
-## 인형 수에 따른 [층, 칸, 줄]
-const LAYOUTS := {10: [2, 5, 1], 20: [2, 5, 2], 50: [5, 5, 2], 100: [5, 5, 4]}
+## 도는 인형이 느려지는 정도(rad/s²).
+const SPIN_BRAKE := 6.0
+const TIERS := 2
+const TIER_GAP := 0.7
+const COLUMNS := 5
 const COLUMN_GAP := 0.38
+## 줄 수에 따른 인형 크기. 줄이 많으면 인형이 작고 가벼워져 더 잘 밀리고, 뒤쪽에 떨어질 자리도 남는다.
+const SIZES: Array[float] = [0.31, 0.29, 0.275, 0.26]
 
 var toys: Array[Toy] = []
-var tiers := 2
 var lines := 1
 var size := 0.31
 var radius := 0.13
@@ -49,17 +53,15 @@ func _build_tool() -> void:
 
 
 func _build_shelf() -> void:
-	var layout: Array = LAYOUTS[target_count()]
-	tiers = layout[0]
-	lines = layout[2]
-	size = 0.31 if tiers == 2 else 0.25
+	lines = 1 + Game.level(kind + "_lines")
+	size = SIZES[lines - 1]
 	radius = size * 0.42
 	shelf_back = SHELF_FRONT - 0.13 - lines * radius * 2.0
 	for board in _boards:
 		board.queue_free()
 	_boards.clear()
 	var depth := SHELF_FRONT - shelf_back
-	for tier in tiers:
+	for tier in TIERS:
 		var board := Toys.box(Vector3(2.04, 0.035, depth), Color("fff7ee"), 0.6)
 		board.position = Vector3(0, tier_floor(tier) - 0.018, (SHELF_FRONT + shelf_back) / 2)
 		add_child(board)
@@ -70,16 +72,16 @@ func _build_shelf() -> void:
 		_boards.append(edge)
 
 
-func tier_gap() -> float:
-	return 0.7 if tiers == 2 else 0.303
+func target_count() -> int:
+	return TIERS * COLUMNS * (1 + Game.level(kind + "_lines"))
 
 
 func tier_floor(tier: int) -> float:
-	return (1.08 if tiers == 2 else 0.985) + tier * tier_gap()
+	return 1.08 + tier * TIER_GAP
 
 
 func column_x(column: int) -> float:
-	return (column - 2) * COLUMN_GAP
+	return (column - (COLUMNS - 1) / 2.0) * COLUMN_GAP
 
 
 func line_z(line: int) -> float:
@@ -88,6 +90,17 @@ func line_z(line: int) -> float:
 
 func toy_center(toy: Toy) -> Vector3:
 	return Vector3(toy.x, tier_floor(toy.tier) + size * 0.48, toy.z)
+
+
+## 등급과 크기를 함께 따진 무게.
+func weight(toy: Toy) -> float:
+	return toy.mass() * pow(size / SIZES[0], 3.0)
+
+
+## 인형 앞을 가리는 다른 인형이 없는지 알려 준다.
+func is_front(toy: Toy) -> bool:
+	return not standing(toy.tier).any(func(other: Toy) -> bool:
+		return other != toy and absf(other.x - toy.x) < radius and other.z > toy.z + 0.01)
 
 
 func standing(tier := -1) -> Array[Toy]:
@@ -128,7 +141,7 @@ func _step_toys(delta: float) -> void:
 		toy.x = clampf(toy.x, LEFT + radius, RIGHT - radius)
 		toy.z = minf(toy.z, SHELF_FRONT - 0.02)
 		toy.yaw += toy.spin * delta
-		toy.spin = move_toward(toy.spin, 0.0, 6.0 * delta)
+		toy.spin = move_toward(toy.spin, 0.0, SPIN_BRAKE * delta)
 		toy.tilt = lerpf(toy.tilt, toy.tilt_target, minf(1.0, delta * 9.0))
 		if toy.z < shelf_back or toy.tilt_target >= TOPPLE:
 			_start_fall(toy)
@@ -158,7 +171,7 @@ func _push_neighbors(toy: Toy, depth: int) -> void:
 		other.z += normal.y * overlap
 		var speed := toy.vel.dot(normal)
 		if speed > other.vel.dot(normal):
-			other.vel += normal * (speed * 0.94 - other.vel.dot(normal))
+			other.vel += normal * (speed * 0.98 - other.vel.dot(normal))
 		_push_neighbors(other, depth + 1)
 
 
@@ -218,20 +231,20 @@ func refill(instant := false) -> void:
 			return
 
 
-## 비어 있는 자리 가운데 인형이 가장 적은 층의 뒤쪽 줄부터 고른다. (x, 층, z)
+## 비어 있는 자리 가운데 인형이 가장 적은 층의 뒤쪽 줄부터 고른다. 인형은 위에서 내려오므로 앞이 막혀 있어도 된다. (x, 층, z)
 func _free_spot() -> Vector3:
 	var best := Vector3.INF
 	var best_score := INF
-	for tier in tiers:
+	for tier in TIERS:
 		var here := standing(tier)
-		if here.size() >= 5 * lines:
+		if here.size() >= COLUMNS * lines:
 			continue
-		for column in 5:
+		for column in COLUMNS:
 			for line in lines:
 				var spot := Vector2(column_x(column), line_z(line))
 				var blocked := false
 				for toy in here:
-					if Vector2(toy.x, toy.z).distance_to(spot) < radius * 1.9 or (absf(toy.x - spot.x) < radius and toy.z > spot.y and line > 0):
+					if Vector2(toy.x, toy.z).distance_to(spot) < radius * 1.9:
 						blocked = true
 						break
 				if blocked:
@@ -276,7 +289,7 @@ func _save_state() -> Dictionary:
 
 func _load_state(state: Dictionary) -> void:
 	for item: Array in state.get("dolls", []):
-		if item.size() < 6 or int(item[0]) >= Data.DOLLS.size() or toys.size() >= target_count() or int(item[1]) >= tiers:
+		if item.size() < 6 or int(item[0]) >= Data.DOLLS.size() or toys.size() >= target_count() or int(item[1]) >= TIERS:
 			continue
 		var toy := _add_toy(int(item[0]), int(item[1]), item[2], item[3])
 		toy.yaw = item[4]

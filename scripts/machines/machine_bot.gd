@@ -94,15 +94,12 @@ func _drive_push(push: PushMachine) -> void:
 	if _target == Vector2.INF:
 		var best := INF
 		for toy in push.standing():
-			var front := true
-			for other in push.standing(toy.tier):
-				if other != toy and absf(other.x - toy.x) < push.radius and other.z > toy.z + 0.01:
-					front = false
-					break
-			if not front:
+			if not push.is_front(toy):
 				continue
 			var center := push.toy_center(toy)
-			var score := (toy.z - push.shelf_back) * toy.mass() + 0.12 * push.rod.distance_to(Vector2(center.x, center.y)) + randf() * 0.05
+			# 같은 칸의 맨 뒤 인형을 떨어뜨리려면 앞 인형을 얼마나 밀어야 하는지 따진다.
+			var behind := push.standing(toy.tier).filter(func(other: ShelfMachine.Toy) -> bool: return absf(other.x - toy.x) < push.radius).size() - 1
+			var score := (toy.z - push.shelf_back - behind * push.radius * 2.0) * toy.mass() + 0.12 * push.rod.distance_to(Vector2(center.x, center.y)) + randf() * 0.05
 			if score < best:
 				best = score
 				_target = Vector2(center.x, center.y)
@@ -124,14 +121,12 @@ func _drive_clip(clip: ClipMachine) -> void:
 	if _clip_error == INF:
 		# 사람처럼 타이밍을 조금 빗맞힌다(초).
 		_clip_error = randfn(0.0, CLIP_ERROR)
-		clip.layer = randi() % clip.layers
-		_hold = 0.0
-	var speed := clip.ring_speed(clip.layer)
-	for slot in clip.pins[clip.layer].size():
-		var pin: ClipMachine.Pin = clip.pins[clip.layer][slot]
+	var speed := clip.ring_speed()
+	for slot in clip.pins.size():
+		var pin := clip.pins[slot]
 		if pin.doll < 0 or pin.falling:
 			continue
-		var eta := -clip.pin_angle(clip.layer, slot) / speed
+		var eta := -clip.pin_angle(slot) / speed
 		if absf(eta - _clip_error) < 1.0 / 60.0:
 			clip.input_fire = true
 			_clip_error = INF
@@ -147,12 +142,7 @@ func _drive_gun(gun: GunMachine, delta: float) -> void:
 	if _target == Vector2.INF:
 		var best := -INF
 		for toy in gun.standing():
-			var hidden := false
-			for other in gun.standing(toy.tier):
-				if other != toy and absf(other.x - toy.x) < gun.radius and other.z > toy.z + 0.01:
-					hidden = true
-					break
-			if hidden or toy.tilt_target >= ShelfMachine.TOPPLE:
+			if not gun.is_front(toy) or toy.tilt_target >= ShelfMachine.TOPPLE:
 				continue
 			var center := gun.toy_center(toy)
 			var score := toy.tilt_target * 2.0 - toy.mass() * 0.35 - gun.aim.distance_to(Vector2(center.x, center.y)) * 0.2 + randf() * 0.3

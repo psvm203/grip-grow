@@ -53,7 +53,7 @@ func cork_radius() -> float:
 
 
 func reload_time() -> float:
-	return 1.9 * Game.boost("gun_reload")
+	return 2.7 * Game.boost("gun_reload")
 
 
 func sway_size() -> float:
@@ -175,7 +175,7 @@ func _hit_something(cork: Dictionary) -> bool:
 		_kill(cork, Vector3(randf_range(-0.6, 0.6), 1.2, 1.6))
 		return true
 	if at.z < SHELF_FRONT + 0.02 and at.z > shelf_back:
-		for tier in tiers:
+		for tier in TIERS:
 			if absf(at.y - (tier_floor(tier) - 0.018)) < 0.018 + reach * 0.7:
 				sound.emit("clunk")
 				_kill(cork, Vector3(randf_range(-0.3, 0.3), 0.8, 1.2))
@@ -195,16 +195,16 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	var center := toy_center(toy)
 	var rel := clampf((at.y - center.y) / (size * 0.5), -1.0, 1.0)
 	var side := clampf((at.x - center.x) / (radius + cork_radius()), -1.0, 1.0)
-	var force := shot_power() * power * (1.0 - 0.45 * absf(side)) / toy.mass()
+	var force := shot_power() * power * (1.0 - 0.45 * absf(side)) / weight(toy)
 	toy.spin += side * 3.0 * power
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
-		toy.tilt_target += 0.215 * force * (0.35 + rel)
-		toy.vel += Vector2(-side * 0.1, -1.0) * slide_speed(0.02 * force)
+		toy.tilt_target += 0.265 * force * (0.35 + rel)
+		toy.vel += Vector2(-side * 0.1, -1.0) * slide_speed(0.025 * force)
 	else:
 		# 아랫부분: 조금 밀린다.
-		toy.tilt_target += 0.03 * force
-		toy.vel += Vector2(-side * 0.2, -1.0) * slide_speed(0.075 * force)
+		toy.tilt_target += 0.037 * force
+		toy.vel += Vector2(-side * 0.2, -1.0) * slide_speed(0.092 * force)
 	if toy.tilt_target >= TOPPLE:
 		message.emit("명중!", Color("9c82ea"))
 
@@ -235,8 +235,9 @@ func view() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 1.95, 3.35)).looking_at(Vector3(0, 1.66, 0))
 
 
-func status() -> String:
-	return "코르크 %d / %d발" % [ammo if _in_attempt else cork_total(), cork_total()]
+## 이번 판에 남은 코르크.
+func corks_left() -> int:
+	return ammo if _in_attempt else cork_total()
 
 
 ## 화면의 마우스 위치를 선반 앞면의 조준점으로 바꾼다.

@@ -1,6 +1,6 @@
 class_name ExchangeShow
 extends Node3D
-## 동전 교환기가 지폐를 삼키고 동전을 떨어뜨리는 연출. 동전은 접시에 쌓였다가 교환이 끝나면 지갑으로 날아온다.
+## 크레딧 교환기가 지폐를 삼키고 동전을 떨어뜨리는 연출. 동전은 접시에 쌓였다가 교환이 끝나면 지갑으로 날아온다.
 
 signal arrived(value: int, streak: int)
 
@@ -10,7 +10,6 @@ const REACH := 0.21
 const BEND := 6.0
 const LAYER := 1 << 6
 const MAX_COINS := 36
-const TINTS := {1: Color.WHITE, 2: Color("c9ecff"), 5: Color("ffd873")}
 
 ## 떨어졌지만 아직 지갑에 닿지 않은 크레딧.
 var pending := 0
@@ -101,12 +100,12 @@ func drop(value: int) -> void:
 	coin.physics_material_override.friction = 0.5
 	var shape := CollisionShape3D.new()
 	var disc := CylinderShape3D.new()
-	disc.radius = 0.07
+	disc.radius = Credit.RADIUS
 	disc.height = 0.024
 	disc.margin = 0.004
 	shape.shape = disc
 	coin.add_child(shape)
-	coin.add_child(_coin_model(value))
+	coin.add_child(Credit.create(value))
 	coin.set_meta("value", value)
 	coin.position = SPOUT + Vector3(randf_range(-0.07, 0.07), 0, 0)
 	coin.rotation = Vector3(randf_range(-0.5, 0.9), randf() * TAU, randf_range(-0.4, 0.4))
@@ -119,17 +118,11 @@ func drop(value: int) -> void:
 		_launch()
 
 
-static func _coin_model(value: int) -> MeshInstance3D:
-	var model := Toys.make("machines/credit")
-	model.set_instance_shader_parameter("tint", TINTS.get(value, Color.WHITE))
-	return model
-
-
 ## 가장 먼저 떨어진 동전을 지갑으로 보낸다.
 func _launch() -> void:
 	var body: RigidBody3D = _coins.pop_front()
 	var value: int = body.get_meta("value")
-	var flyer := _coin_model(value)
+	var flyer := Credit.create(value)
 	add_child(flyer)
 	flyer.global_transform = body.get_global_transform_interpolated()
 	body.queue_free()

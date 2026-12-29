@@ -14,11 +14,15 @@ signal goal_reached
 signal drawer_changed(cell: int)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
-const SAVE_VERSION := 2
+## 3: 스타를 정수로 세고, 인형 수와 자동 기계의 대기시간 업그레이드를 기계마다 나눈다.
+const SAVE_VERSION := 3
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
 
 var save_path := "user://save.json"
+
+## 지금 함께 플레이하는 인원. 저장하지 않는다.
+var players := 1
 
 var money := 0.0
 var bill := 0
@@ -44,6 +48,8 @@ signal saving
 var saving_enabled := true
 var _autosave := 0.0
 var _income_factor := -1.0
+## 판매 가격에서 1스타가 되지 못한 나머지. 다음 판매에 더한다.
+var _change := 0.0
 
 
 func _ready() -> void:
@@ -84,6 +90,7 @@ func reset() -> void:
 	machine_states = {}
 	missions = []
 	missions_done = 0
+	_change = 0.0
 	drawer = []
 	for i in DRAWER_CELLS:
 		drawer.append(empty_cell(i))
@@ -117,16 +124,12 @@ func has_machine(kind: String) -> bool:
 	return level("shop") >= int(Data.MACHINES[kind].shop)
 
 
-func has_any_auto() -> bool:
-	return Data.KINDS.any(func(kind: String) -> bool: return level("auto_" + kind) > 0)
-
-
-## 기계를 해금하지 않았거나 먼저 끝내야 할 업그레이드가 남았는지 알려 준다. 잠긴 업그레이드는 화면에 나오지 않는다.
+## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았거나, 인원이 모자라면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
 func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not has_machine(item.kind):
 		return true
-	if item.has("any_auto") and not has_any_auto():
+	if item.has("players") and not is_max(id) and level(id) >= players - 1:
 		return true
 	return item.has("need") and not item.need.all(is_max)
 
@@ -160,13 +163,14 @@ func album_percent() -> int:
 
 func income_factor() -> float:
 	if _income_factor < 0.0:
-		_income_factor = Data.PRICE_MULT[level("price")] * pow(2.0, level("shop")) * (1.0 + album_percent() / 100.0)
+		_income_factor = Data.PRICE_MULT[level("price")] * Data.BET[level("bet")] * pow(2.0, level("shop")) * (1.0 + album_percent() / 100.0)
 	return _income_factor
 
 
+## 인형의 정확한 가치. 실제로 받는 스타는 정수이고, 소수점 아래는 모아 두었다가 다음 판매에 더한다.
 func doll_price(doll: int) -> float:
 	var info := Data.DOLLS[doll]
-	return roundf(Data.BASE_PRICE * Data.GRADE_VALUE[info.grade] * Data.MACHINES[info.kind].mult * income_factor() * 10.0) / 10.0
+	return Data.BASE_PRICE * Data.GRADE_VALUE[info.grade] * Data.MACHINES[info.kind].mult * income_factor()
 
 
 ## 지금 조건에서 인형 1개의 평균 판매 가격.
@@ -193,7 +197,7 @@ func withdraw() -> bool:
 	return true
 
 
-## 지폐에서 동전 1개를 바꾼다. 남은 지폐가 없으면 false.
+## 지폐로 크레딧 동전 1개를 바꾼다. 남은 지폐가 없으면 false.
 func exchange_coin() -> bool:
 	if bill <= 0:
 		return false
@@ -204,16 +208,21 @@ func exchange_coin() -> bool:
 	return true
 
 
+## 1회에 쓰는 크레딧.
+func play_cost() -> int:
+	return Data.BET[level("bet")]
+
+
 func can_play() -> bool:
-	return level("card") > 0 or coins >= Data.PLAY_COST
+	return level("card") > 0 or coins >= play_cost()
 
 
 func pay_play() -> bool:
 	if level("card") > 0:
 		return true
-	if coins < Data.PLAY_COST:
+	if coins < play_cost():
 		return false
-	coins -= Data.PLAY_COST
+	coins -= play_cost()
 	wallet_changed.emit()
 	return true
 
@@ -262,8 +271,11 @@ func take_to_bag(doll: int) -> bool:
 	return true
 
 
+## 인형을 팔고 받은 스타를 돌려준다.
 func sell(doll: int) -> float:
-	var price := doll_price(doll)
+	var worth := doll_price(doll) + _change
+	var price := floorf(worth + 0.0001)
+	_change = maxf(0.0, worth - price)
 	total_sold += 1
 	add_money(price)
 	progress_missions(["sell"], 1.0)
@@ -271,13 +283,10 @@ func sell(doll: int) -> float:
 	return price
 
 
-func sell_from_bag() -> int:
-	if bag.is_empty():
-		return -1
+func sell_from_bag() -> float:
 	var doll: int = bag.pop_back()
 	bag_changed.emit()
-	sell(doll)
-	return doll
+	return sell(doll)
 
 
 func tray(key: String) -> Array:
@@ -335,7 +344,7 @@ static func mission_text(mission: Dictionary) -> String:
 	var goal: float = mission.goal
 	var type: String = mission.type
 	if type == "earn":
-		return "%s 벌기" % Data.star(goal)
+		return "%s 벌기" % Data.short(goal)
 	if type == "sell":
 		return "인형 %d개 판매하기" % int(goal)
 	if type == "win":
@@ -397,6 +406,7 @@ func _collected_by_id() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	reset()
+	data = _upgrade_save(data)
 	money = float(data.get("money", 0.0))
 	bill = int(data.get("bill", 0))
 	coins = int(data.get("coins", 0))
@@ -425,22 +435,59 @@ func from_dict(data: Dictionary) -> void:
 			drawer[i][field] = int(saved_drawer[i].get(field, drawer[i][field]))
 	settings.merge(data.get("settings", {}), true)
 	_income_factor = -1.0
-	if int(data.get("version", 1)) < 2:
-		_convert_won()
 	fill_missions()
 	_finish_missions()
 
 
-## 돈을 원으로 저장하던 예전 파일을 스타와 크레딧으로 바꾼다.
-func _convert_won() -> void:
-	money /= 100.0
-	total_earned /= 100.0
-	coins /= Data.WON_PER_CREDIT
-	for mission in missions:
-		mission.reward /= 100.0
-		if mission.type == "earn":
-			mission.goal /= 100.0
-			mission.now /= 100.0
+## 예전 버전의 저장 내용을 지금 형식으로 바꾼다. 원래 내용은 건드리지 않는다.
+static func _upgrade_save(old: Dictionary) -> Dictionary:
+	var version := int(old.get("version", 1))
+	if version >= SAVE_VERSION:
+		return old
+	var data := old.duplicate(true)
+	if version < 2:
+		# 돈을 원으로 저장하던 파일
+		for key: String in ["money", "total_earned"]:
+			data[key] = float(data.get(key, 0.0)) / 100.0
+		data.coins = int(data.get("coins", 0)) / Data.WON_PER_CREDIT
+		for mission: Dictionary in data.get("missions", []):
+			for key: String in ["reward", "goal", "now"] if mission.type == "earn" else ["reward"]:
+				mission[key] /= 100.0
+	for key: String in ["money", "total_earned"]:
+		data[key] = roundf(float(data.get(key, 0.0)))
+	for mission: Dictionary in data.get("missions", []):
+		for key: String in ["reward", "goal"]:
+			mission[key] = maxf(1.0, roundf(mission[key]))
+		mission.now = floorf(mission.now)
+	var levels: Dictionary = data.get("levels", {})
+	var count := int(levels.get("count", 0))
+	for id: String in ["claw_count", "push_lines", "gun_lines"]:
+		levels[id] = count
+	for kind in Data.KINDS:
+		levels[kind + "_wait"] = levels.get("auto_wait", 0) if int(levels.get("auto_" + kind, 0)) > 0 else 0
+	# 5단계였던 판매 가격은 배율이 같거나 조금 더 높은 단계로 옮긴다.
+	levels.price = [0, 2, 4, 6, 9, 10][clampi(int(levels.get("price", 0)), 0, 5)]
+	# 혼자 플레이할 때는 쓸 수 없게 된 추가 기계는 값을 돌려주고, 나와 있던 인형은 첫 기계로 옮긴다.
+	data.money += 10.0 * int(levels.get("claw_add", 0))
+	levels.claw_add = 0
+	data.levels = levels
+	var trays: Dictionary = data.get("trays", {})
+	for key: String in trays.keys():
+		if key.begins_with("claw_") or key == "belt_front":
+			trays["claw"] = trays.get("claw", []) + trays[key]
+			trays.erase(key)
+	data.trays = trays
+	# 인형을 놓는 자리가 달라진 기계는 새로 채운다.
+	var machines: Dictionary = data.get("machines", {})
+	for key: String in machines.keys():
+		var kind := key.trim_prefix("auto_")
+		if kind == "clip" and count == 0:
+			var state: Dictionary = machines[key]
+			machines[key] = {"pins": state.get("rows", [[]])[0], "angle": state.get("angles", [0.0])[0]}
+		elif key.begins_with("claw_") or (count > 0 and kind != "claw"):
+			machines.erase(key)
+	data.machines = machines
+	return data
 
 
 static func _valid_dolls(list: Array) -> Array:

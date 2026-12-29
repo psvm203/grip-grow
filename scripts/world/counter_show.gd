@@ -129,7 +129,7 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool)
 ## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.
 func _ring(doll: int, price: float, hurry: float, to_player: bool) -> void:
 	_open = 1.0
-	_display.text = Data.star(price)
+	_display.text = Data.short(price)
 	_display.pixel_size = minf(0.09, 0.62 / maxf(1.0, _display.text.length())) / 96.0
 	_display_jelly.kick(3.0)
 	paid.emit(price)
