@@ -167,6 +167,16 @@ func _ready() -> void:
 			await _wait(0.4)
 			await _shot(tab + "_up")
 			main.hud.upgrades.close()
+	if _wants("together"):
+		main.hud.open_together()
+		Net.lobby.rooms = {"a": {"address": "192.168.0.7:24750", "name": "곰돌이", "shop": 2, "dolls": 812, "people": 2, "version": Net.version(), "seen": 1e9},
+			"b": {"address": "192.168.0.9:24750", "name": "토끼", "shop": 0, "dolls": 31, "people": 4, "version": Net.version(), "seen": 1e9}}
+		Net.lobby.rooms_changed.emit()
+		await _wait(0.5)
+		await _shot("together")
+		main.hud.close_windows()
+	if _wants("friends"):
+		await _show_friends()
 	if _wants("ending"):
 		Game.total_dolls = Data.GOAL
 		Game.play_seconds = 12345.0
@@ -177,6 +187,39 @@ func _ready() -> void:
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## 연결하지 않고 함께하는 사람이 있는 것처럼 꾸며 찍는다.
+func _show_friends() -> void:
+	Net.people = {1: {"name": "나나", "color": 0}, 2: {"name": "곰돌이", "color": 1}, 3: {"name": "토끼", "color": 2}, 4: {"name": "펭귄", "color": 3}}
+	Net.role = Net.Role.HOST
+	Game.players = 4
+	Net.room_changed.emit()
+	Net.occupants["claw"] = 4
+	var stage: Together = main.together
+	var at: Vector3 = main.stations.claw.pad_position()
+	stage.show_look(2, {"dolls": [1, 4, 9], "note": 0})
+	stage.show_look(3, {"dolls": [], "note": 5000})
+	main.player.global_position = at + Vector3(1.6, 0, 3.4)
+	main.player.reset_physics_interpolation()
+	main.turn_view(0.35, -0.12)
+	for i in 30:
+		stage.show_pose(2, Vector2(at.x - 1.7 + i * 0.03, at.z + 1.0), -PI / 2, false)
+		stage.show_pose(3, Vector2(at.x + 1.5, at.z + 0.9), PI - 0.4, false)
+		stage.show_pose(4, Vector2(at.x, at.z), 0.0, true)
+		await _wait(0.05)
+		if i == 25:
+			await _shot("friends")
+	main.player.global_position = at + Vector3(0.5, 0, 0.5)
+	main.turn_view(0.2, -0.1)
+	await _wait(0.4)
+	await _shot("friends_taken", "friends")
+	main.hud.open_together()
+	await _wait(0.5)
+	await _shot("friends_room", "friends")
+	main.hud.close_windows()
+	Net.occupants.clear()
+	Net.role = Net.Role.ALONE
 
 
 func _wants(shot: String) -> bool:

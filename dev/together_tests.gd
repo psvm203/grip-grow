@@ -1,0 +1,657 @@
+extends "res://dev/tests.gd"
+## 함께하기 검사. 방 주인과 친구의 게임을 따로 켜서 이 컴퓨터 안에서 연결한다. 실제 저장 파일은 건드리지 않는다.
+##   sh dev/tests.sh room       들어오기, 스타와 크레딧, 판매, 나가기(친구 4명)
+##   sh dev/tests.sh relay      기계와 사람의 움직임(친구 2명), 방 주인의 게임이 갑자기 꺼질 때(친구 2명)
+##   sh dev/tests.sh move       가게 이전과 나머지 기계(친구 2명)
+## 방 주인이 검사를 이끌고, 친구에게는 Net과 따로 연결한 통로(Wire)로 할 일을 시킨다.
+
+## 묶음: [방의 포트, 친구 수]
+const PARTS := {"room": [24850, 4], "relay": [24870, 4], "move": [24890, 2]}
+
+var me := 0
+var part := ""
+## 방의 포트와 주소. 검사용 통로는 포트에 10을 더해 쓴다.
+var room_port := 0
+var here := ""
+var friends := 0
+var wire: Node
+var _peers := {}
+var _answers := {}
+var _ticket := 0
+
+
+class Wire extends Node:
+	var owner_test: Node
+
+	@rpc("any_peer", "reliable")
+	func hello(number: int) -> void:
+		owner_test._peers[number] = multiplayer.get_remote_sender_id()
+
+	@rpc("authority", "reliable")
+	func work(ticket: int, method: String, args: Array) -> void:
+		var result: Variant = await owner_test.callv(method, args)
+		done.rpc_id(1, ticket, result)
+
+	@rpc("any_peer", "reliable")
+	func done(ticket: int, result: Variant) -> void:
+		owner_test._answers[ticket] = result
+
+
+func _ready() -> void:
+	part = OS.get_cmdline_user_args()[0]
+	me = int(OS.get_cmdline_user_args()[1])
+	room_port = PARTS[part][0]
+	friends = PARTS[part][1]
+	here = "127.0.0.1:%d" % room_port
+	_group = part if me == 0 else "%s_friend%d" % [part, me]
+	Engine.max_fps = 60
+	seed(100 + me)
+	Game.save_path = SAVE % _group
+	Game.erase_save()
+	Net.profile_path = "user://test_profile_%s.json" % _group
+	DirAccess.remove_absolute(Net.profile_path)
+	Net.load_profile()
+	Net.set_my_name(["주인", "하나", "둘", "셋", "넷"][me])
+	Net.first_port = room_port
+	Net.bind_ip = "127.0.0.1"
+	wire = Wire.new()
+	wire.name = "Wire"
+	wire.owner_test = self
+	add_child(wire)
+	var api := SceneMultiplayer.new()
+	api.server_relay = false
+	get_tree().set_multiplayer(api, wire.get_path())
+	var peer := ENetMultiplayerPeer.new()
+	if me == 0:
+		peer.set_bind_ip("127.0.0.1")
+		check(peer.create_server(room_port + 10, friends) == OK, "검사용 통로 열기")
+		api.multiplayer_peer = peer
+		await _lead()
+		for number: int in _peers:
+			tell(number, "stop")
+		await wait(0.3)
+		if main:
+			main.queue_free()
+			await get_tree().process_frame
+		clean_up()
+		print("%s %s: %d개 중 %d개 실패" % ["FAIL" if _failed else "PASS", _group, _checked, _failed])
+		get_tree().quit(1 if _failed else 0)
+		return
+	api.connected_to_server.connect(func() -> void: wire.hello.rpc_id(1, me))
+	api.server_disconnected.connect(stop)
+	# 방 주인의 게임이 늦게 켜질 수 있으므로 될 때까지 다시 걸어 본다.
+	for i in 20:
+		peer = ENetMultiplayerPeer.new()
+		peer.create_client("127.0.0.1", room_port + 10)
+		api.multiplayer_peer = peer
+		await get_tree().create_timer(1.0).timeout
+		if peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			return
+		peer.close()
+	stop()
+
+
+func clean_up() -> void:
+	Net.close()
+	Game.started = false
+	Game.saving_enabled = false
+	Game.erase_save()
+	DirAccess.remove_absolute(Net.profile_path)
+
+
+# ------------------------------------------------------------------ 친구에게 시키는 일
+func stop() -> void:
+	clean_up()
+	get_tree().quit()
+
+
+func crash() -> void:
+	DirAccess.remove_absolute(Net.profile_path)
+	OS.kill(OS.get_process_id())
+
+
+## 식 하나를 계산해 돌려준다.
+func value(text: String) -> Variant:
+	var expression := Expression.new()
+	if expression.parse(text, ["Game", "Net", "main"]) != OK:
+		return "식을 읽을 수 없음: " + text
+	return expression.execute([Game, Net, main], self)
+
+
+func set_game(field: String, to: Variant) -> void:
+	Game.set(field, to)
+
+
+func own_shop(money: float) -> void:
+	await open_game()
+	main.start_game()
+	Game.money = money
+	Game.coins = 33
+	Game.save_game()
+
+
+func only_open() -> void:
+	await open_game()
+
+
+func enter(address: String) -> String:
+	var why := [""]
+	var note := func(reason: String) -> void: why[0] = reason
+	Net.refused.connect(note)
+	Net.join(address)
+	await until(func() -> bool: return Net.is_guest() or not Net.joining, 8.0)
+	Net.refused.disconnect(note)
+	await wait(0.4)
+	return why[0]
+
+
+func go(station: String) -> void:
+	await stand_at(station)
+
+
+## 기계 앞에 가서 클릭하고, 조작을 시작했는지 돌려준다.
+func use_machine(key: String) -> bool:
+	await stand_at(key)
+	await click()
+	await wait(0.25)
+	return main.current != null and main.current.key == key
+
+
+func push_lever(way: Vector2, seconds: float) -> void:
+	steer(way)
+	await wait(seconds)
+	steer(Vector2.ZERO)
+
+
+func quit_machine() -> void:
+	await press("back")
+	await wait(0.1)
+
+
+## 기계에서 인형이 나온 것으로 친다.
+func pop_out(key: String, doll: int) -> void:
+	main.machines[key].release(doll)
+	await wait(0.2)
+
+
+## 기계 속 인형: 번호 → [종류, x, y, z]
+func toys_in(key: String) -> Dictionary:
+	var result := {}
+	var machine: Machine = main.machines[key]
+	if machine is ClawMachine:
+		for body: RigidBody3D in machine.bodies:
+			result[body.get_meta("slot")] = [body.get_meta("doll"), body.position.x, body.position.y, body.position.z]
+	elif machine is ShelfMachine:
+		for toy: ShelfMachine.Toy in machine.toys:
+			result[toy.slot] = [toy.doll, toy.x, float(toy.tier), toy.z]
+	return result
+
+
+func pins_in(key: String) -> Array:
+	return main.machines[key].pins.map(func(pin: ClipMachine.Pin) -> int: return pin.doll)
+
+
+func leave_room() -> void:
+	Net.close()
+	await wait(0.3)
+
+
+func quit_game(music: float) -> void:
+	Game.settings.music = music
+	Game.quit()
+
+
+func saved_money() -> float:
+	return JSON.parse_string(FileAccess.get_file_as_string(Game.save_path)).money
+
+
+func fake_version(text: String) -> void:
+	ProjectSettings.set_setting("application/config/version", text)
+
+
+func host_room(port: int) -> String:
+	main.start_game()
+	Net.first_port = port
+	return Net.open_room()
+
+
+func borrow_id(id: String) -> void:
+	Net.profile.id = id
+
+
+func search() -> Array:
+	main.hud.open_together()
+	await wait(1.5)
+	var found := Net.lobby.rooms.values().map(func(room: Dictionary) -> Array: return [room.name, room.people, room.address])
+	main.hud.close_windows()
+	return found
+
+
+# ------------------------------------------------------------------ 방 주인의 검사
+func tell(number: int, method: String, args := []) -> int:
+	_ticket += 1
+	wire.work.rpc_id(_peers[number], _ticket, method, args)
+	return _ticket
+
+
+func answer(ticket: int, seconds := 12.0) -> Variant:
+	if not await until(func() -> bool: return _answers.has(ticket), seconds):
+		check(false, "친구의 대답이 오지 않음(%d번째 부탁)" % ticket)
+		return null
+	return _answers[ticket]
+
+
+func ask(number: int, method: String, args := []) -> Variant:
+	return await answer(tell(number, method, args))
+
+
+func see(number: int, text: String) -> Variant:
+	return await ask(number, "value", [text])
+
+
+## 두 게임의 기계 속 인형이 같은 종류로 같은 자리에 있는지 확인한다.
+func same_toys(number: int, key: String, what: String) -> void:
+	var there: Dictionary = await ask(number, "toys_in", [key])
+	var here := toys_in(key)
+	var far := 0.0
+	var wrong := 0
+	for slot: int in here:
+		if not there.has(slot) or there[slot][0] != here[slot][0]:
+			wrong += 1
+			continue
+		far = maxf(far, Vector3(here[slot][1], here[slot][2], here[slot][3]).distance_to(Vector3(there[slot][1], there[slot][2], there[slot][3])))
+	check(here.size() == there.size() and wrong == 0 and not here.is_empty(), "%s: 인형 종류가 같다(%d개와 %d개, 다른 것 %d개)" % [what, here.size(), there.size(), wrong])
+	check(far < 0.05, "%s: 인형 위치가 같다(가장 큰 차이 %.3fm)" % [what, far])
+
+
+func _lead() -> void:
+	await until(func() -> bool: return _peers.size() == friends, 15.0)
+	same(_peers.size(), friends, "친구의 게임이 켜졌다")
+	if _peers.size() < friends:
+		return
+	await open_game()
+	# 제목 화면의 함께하기 창에서 이름을 적고 방을 연다.
+	main.hud.open_together()
+	await wait(0.1)
+	var field: LineEdit = main.hud.together._content.find_children("*", "LineEdit", true, false)[0]
+	field.text_changed.emit("  방장  ")
+	check(is_instance_valid(field) and not field.is_queued_for_deletion(), "이름을 적는 동안 칸이 그대로 있다")
+	same(Net.profile.name, "방장", "이름의 앞뒤 빈칸은 뺀다")
+	Net.set_my_name("주인")
+	main.hud.together._open_room()
+	same(main.mode, main.Mode.WALK, "방을 열면 게임이 시작된다")
+	same(Net.role, Net.Role.HOST, "방 열기")
+	same(main.hud.together.visible, true, "주소를 알려 줄 수 있게 창은 그대로 둔다")
+	main.hud.close_windows()
+	Game.money = 1000.0
+	Game.coins = 5
+	same(Game.players, 1, "처음에는 혼자")
+	if part == "room":
+		await _check_joining()
+		await _check_sharing()
+		await _check_selling()
+		await _check_leaving()
+		return
+	for number in friends:
+		await ask(number + 1, "only_open")
+	if part == "move":
+		await _bring(1)
+		await _bring(2)
+		await _check_moving()
+		return
+	# 셋이 연 방에 넷이 들어간 뒤 셋의 게임이 꺼진다. 알아채는 데 시간이 걸리므로 마지막에 확인한다.
+	same(await ask(3, "host_room", [room_port + 4]), "", "친구가 방을 연다")
+	same(await ask(4, "enter", ["127.0.0.1:%d" % (room_port + 4)]), "", "친구의 방에 참가")
+	same(await see(4, "Game.visiting"), true, "친구의 가게")
+	tell(3, "crash")
+	_peers.erase(3)
+	await _bring(1)
+	await _bring(2)
+	await _check_machines()
+	await _check_smooth()
+	check(await _is_home(4, 12.0), "방 주인의 게임이 꺼진 것을 알아챈다")
+	same(await see(4, "main.hud.title_open()"), true, "방 주인의 게임이 꺼지면 제목 화면으로 돌아온다")
+	same(await see(4, "Net.is_online() or Game.visiting"), false, "방에서도 나온다")
+
+
+func _bring(number: int) -> void:
+	same(await ask(number, "enter", [here]), "", "참가")
+
+
+func _is_home(number: int, seconds: float) -> bool:
+	for i in ceili(seconds):
+		if not await see(number, "Game.visiting"):
+			return true
+		await wait(1.0)
+	return false
+
+
+func _check_joining() -> void:
+	var opened := [tell(1, "own_shop", [77.0]), tell(2, "only_open"), tell(3, "only_open"), tell(4, "only_open")]
+	for ticket: int in opened:
+		await answer(ticket)
+	var searching := tell(1, "search")
+	await ask(4, "fake_version", ["0.0.1"])
+	var why: String = await ask(4, "enter", [here])
+	check(why.contains(Net.version()), "버전이 다르면 까닭을 알려 준다: " + why)
+	same(await see(4, "Net.is_online()"), false, "버전이 다르면 들어오지 못한다")
+	await ask(4, "fake_version", [Net.version()])
+	same(await answer(searching), [["주인", 1, here]], "가까운 방 찾기")
+	same(await ask(1, "enter", [here]), "", "참가")
+	same(await see(1, "Net.is_guest()"), true, "손님이 되었다")
+	same(Game.players, 2, "인원이 늘었다")
+	same(await see(1, "Game.players"), 2, "손님도 인원을 안다")
+	same(await see(1, "Game.money"), 1000.0, "방 주인의 스타를 함께 쓴다")
+	same(await see(1, "Game.coins"), 0, "크레딧은 따로 시작한다")
+	same(Game.coins, 5, "방 주인의 크레딧은 그대로다")
+	same(await ask(1, "saved_money"), 77.0, "손님의 저장은 바뀌지 않는다")
+	same(await see(1, "main.together.friends.size()"), 1, "친구가 보인다")
+	same(main.together.friends.size(), 1, "방 주인에게도 친구가 보인다")
+	# 한 컴퓨터에서 게임을 두 개 켜면 id가 같다. 그래도 지갑은 따로 갖는다.
+	await ask(2, "borrow_id", [await see(1, "Net.profile.id")])
+	var rest := [tell(2, "enter", [here]), tell(3, "enter", [here])]
+	for ticket: int in rest:
+		same(await answer(ticket), "", "함께 참가")
+	same(Net.people.size(), 4, "네 명이 모였다")
+	same(Game.guests.size(), 3, "손님마다 지갑이 따로 있다")
+	why = await ask(4, "enter", [here])
+	check(why.contains("가득"), "다섯 번째는 들어오지 못한다: " + why)
+	same(Net.people.values().map(func(person: Dictionary) -> int: return person.color).size(), 4, "사람마다 색이 있다")
+	same(await see(2, "main.together.friends.size()"), 3, "손님끼리도 보인다")
+	same(await see(4, "main.hud.title_open()"), true, "들어오지 못하면 제목 화면에 남는다")
+
+
+func _check_sharing() -> void:
+	Game.add_money(500.0)
+	await wait(0.2)
+	same(await see(3, "Game.money"), Game.money, "번 스타가 모두에게 보인다")
+	var before := Game.money
+	await see(1, "Game.buy('claw_aim')")
+	await wait(0.2)
+	same(Game.level("claw_aim"), 1, "손님이 업그레이드를 산다")
+	check(Game.money == before - Data.upgrade_cost("claw_aim", 0), "값은 함께 쓰는 스타로 치른다")
+	same(await see(2, "Game.level('claw_aim')"), 1, "모두에게 적용된다")
+	# 두 사람이 같은 단계를 동시에 사도 한 번만 사진다.
+	var both := [tell(1, "value", ["Game.buy('claw_h')"]), tell(2, "value", ["Game.buy('claw_h')"])]
+	for ticket: int in both:
+		await answer(ticket)
+	await wait(0.2)
+	same(Game.level("claw_h"), 1, "동시에 사도 한 단계만 오른다")
+	# 크레딧은 각자
+	await ask(1, "go", ["atm"])
+	await wait(1.4)
+	same(await see(1, "Game.bill"), 1000, "손님이 ATM에서 인출한다")
+	same(Game.bill, 0, "방 주인의 지폐는 그대로다")
+	await wait(0.2)
+	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend._bill.visible), "손님이 든 지폐가 보인다")
+	await ask(1, "set_game", ["exchange_left", 700])
+	await ask(1, "set_game", ["bill", 0])
+	await ask(1, "go", ["exchange"])
+	await wait(6.5)
+	var coins: int = await see(1, "Game.coins")
+	check(coins >= 4, "손님이 바꾼 크레딧은 손님이 갖는다(%d)" % coins)
+	same(Game.coins, 5, "방 주인의 크레딧은 늘지 않는다")
+	# 추가 설치
+	same(Game.is_locked("claw_add"), false, "여럿이면 추가 설치를 살 수 있다")
+	await see(2, "Game.buy('claw_add')")
+	await wait(0.3)
+	check(main.machines.has("claw_2"), "추가한 기계가 방 주인에게 놓인다")
+	same(await see(3, "main.machines.has('claw_2')"), true, "손님에게도 놓인다")
+	# 서랍장
+	Game.collected[3] = 1
+	await wait(0.2)
+	await see(1, "Game.set_cell(2, 'doll', 3)")
+	await see(1, "Game.set_cell(2, 'doll', 9999)")
+	await wait(0.2)
+	same(Game.drawer[2].doll, 3, "손님이 서랍장을 꾸민다(엉뚱한 값은 받지 않는다)")
+	same((await see(2, "Game.drawer"))[2].doll, 3, "서랍장이 모두에게 같다")
+	# 미션
+	Game.missions[0] = {"type": "sell", "goal": 1.0, "now": 0.0, "reward": 9.0}
+	var done: int = await see(1, "Game.missions_done")
+	Game.progress_missions(["sell"], 1.0)
+	await wait(0.2)
+	same(await see(1, "Game.missions_done"), done + 1, "미션을 함께 채운다")
+	same((await see(1, "Game.missions")).size(), 3, "미션 칸")
+	# 연결이 갑자기 끊긴 사람의 기계. 끊긴 것을 알아채는 데 시간이 걸리므로 마지막에 확인한다.
+	await ask(3, "set_game", ["coins", 7])
+	same(await ask(3, "use_machine", ["claw_2"]), true, "추가한 기계를 쓴다")
+	await wait(0.7)
+	tell(3, "crash")
+	_peers.erase(3)
+
+
+func _check_machines() -> void:
+	await same_toys(1, "claw", "가만히 있는 집게 기계")
+	await ask(1, "set_game", ["coins", 50])
+	same(await ask(1, "use_machine", ["claw"]), true, "손님이 기계를 쓴다")
+	await wait(0.2)
+	check(main.machines.claw.mirror, "방 주인은 따라 보여 준다")
+	same(await see(2, "main.machines['claw'].mirror"), true, "다른 손님도 따라 보여 준다")
+	same(await use_machine("claw"), false, "쓰는 중인 기계는 방 주인도 쓸 수 없다")
+	same(await ask(2, "use_machine", ["claw"]), false, "다른 손님도 쓸 수 없다")
+	check(main._taken_text("claw").contains("하나"), "누가 쓰는지 알려 준다")
+	var friend: Friend = main.together.friends.values().filter(func(one: Friend) -> bool: return one._label.text == "하나")[0]
+	check(friend.avatar.working, "조작하는 모습이 보인다")
+	var start: Vector2 = main.machines.claw.pos
+	await ask(1, "push_lever", [Vector2(1, 0), 1.0])
+	await wait(1.6)
+	var there: Vector2 = await see(1, "main.machines['claw'].pos")
+	check(there.x > start.x + 0.1, "손님이 레버를 움직인다")
+	check(main.machines.claw.pos.distance_to(there) < 0.03, "집게 위치가 같다(%s, %s)" % [main.machines.claw.pos, there])
+	# 한 번 집어 본다. 어느 게임에서나 인형 수가 맞아야 한다.
+	var firing := tell(1, "press", ["action"])
+	await answer(firing)
+	await wait(0.8)
+	check(main.machines.claw.state != ClawMachine.State.MOVE, "내려가는 집게가 보인다")
+	check(await until(func() -> bool: return main.machines.claw.state == ClawMachine.State.MOVE and main.machines.claw.height > 2.0, 14.0), "집게가 돌아온다")
+	await wait(2.6)
+	await same_toys(1, "claw", "집게를 쓴 뒤")
+	# 쓰는 동안 기계 속 인형 수를 늘린다. 늘어난 인형은 쓰는 사람의 게임에서 나온다.
+	await see(2, "Game.buy('claw_count')")
+	await wait(3.4)
+	same(main.machines.claw.bodies.size(), 20, "쓰는 동안 인형 수를 늘린다")
+	await same_toys(1, "claw", "인형 수를 늘린 뒤")
+	await same_toys(2, "claw", "다른 손님에게도")
+	# 손님이 자리를 뜨면 방 주인이 이어받는다.
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("claw"), 6.0), "기계를 내놓는다")
+	check(not main.machines.claw.mirror, "방 주인이 이어받는다")
+	same(await see(1, "main.machines['claw'].mirror"), true, "손님은 다시 따라 보여 준다")
+	await wait(0.5)
+	await same_toys(2, "claw", "기계를 넘긴 뒤")
+	same(await use_machine("claw"), true, "방 주인이 기계를 쓴다")
+	await wait(0.2)
+	same(await ask(1, "use_machine", ["claw"]), false, "방 주인이 쓰는 기계는 손님이 쓸 수 없다")
+	await quit_machine()
+	await until(func() -> bool: return not Net.occupants.has("claw"), 3.0)
+
+
+## 받은 소식은 띄엄띄엄 오지만 화면에서는 매끄럽게 움직여야 한다.
+func _check_smooth() -> void:
+	same(await ask(1, "use_machine", ["claw"]), true, "움직임을 재려고 기계를 쓴다")
+	await ask(1, "push_lever", [Vector2(-1, 0), 1.5])
+	await wait(1.0)
+	var moving := tell(1, "push_lever", [Vector2(1, 0), 1.6])
+	var claw: ClawMachine = main.machines.claw
+	var last := claw.pos
+	var steps: Array[float] = []
+	while not _answers.has(moving):
+		await get_tree().physics_frame
+		steps.append(claw.pos.distance_to(last) * 60.0)
+		last = claw.pos
+	check(steps.max() < claw.max_speed() * 1.8, "집게가 튀지 않는다(최고 %.2f, 원래 %.2fm/s)" % [steps.max(), claw.max_speed()])
+	check(steps.count(0.0) < steps.size() * 0.4, "집게가 멈칫하지 않는다(%d번 중 %d번 멈춤)" % [steps.size(), steps.count(0.0)])
+	await ask(1, "quit_machine")
+	var walking := tell(1, "walk", ["counter", 12.0])
+	var friend: Friend = main.together.friends[_net_id("하나")]
+	var before := friend.position
+	steps.clear()
+	await wait(0.5)
+	while not _answers.has(walking) and steps.size() < 240:
+		await get_tree().process_frame
+		steps.append(friend.position.distance_to(before) / get_process_delta_time())
+		before = friend.position
+	steps.sort()
+	var usual := steps[steps.size() / 2]
+	check(absf(usual - Data.WALK_SPEED[0]) < 0.4, "친구가 제 빠르기로 걷는다(%.2fm/s)" % usual)
+	# 아주 가끔 늦게 온 소식이 있어도 거의 모든 순간에 고르게 움직여야 한다.
+	check(steps[steps.size() * 95 / 100] < usual * 1.7, "친구가 튀지 않는다(%.2fm/s)" % steps[steps.size() * 95 / 100])
+
+
+func _check_selling() -> void:
+	# 앞에 서 있으면 저절로 챙기므로 모두 기계에서 떨어져 선다.
+	await stand_at("drawer")
+	await ask(1, "go", ["drawer"])
+	await ask(2, "go", ["drawer"])
+	var total := Game.total_dolls
+	await ask(1, "pop_out", ["claw", 4])
+	same(Game.total_dolls, total + 1, "손님이 뽑은 인형도 함께 센다")
+	same(await see(2, "Game.total_dolls"), total + 1, "모두에게 같은 수")
+	same(Game.tray("claw"), [4], "뽑은 인형이 앞에 나온다")
+	same(await see(2, "Game.tray('claw')"), [4], "다른 손님에게도 보인다")
+	await ask(1, "go", ["claw"])
+	await wait(0.5)
+	same(await see(1, "Game.bag"), [4] as Array[int], "손님이 인형을 챙긴다")
+	same(Game.tray("claw"), [], "챙긴 인형은 사라진다")
+	check(main.together.friends.values().any(func(one: Friend) -> bool: return one.avatar.dolls == [4]), "손에 든 인형이 보인다")
+	var money := Game.money
+	var sold := Game.total_sold
+	await ask(1, "go", ["counter"])
+	await wait(0.6)
+	same(Game.total_sold, sold + 1, "손님이 인형을 판다")
+	check(Game.money > money, "번 스타는 함께 쓴다")
+	same(await see(1, "Game.money"), Game.money, "손님의 스타도 같다")
+	same(await see(1, "Game.bag.size()"), 0, "판 인형은 가방에서 사라진다")
+	# 가지고 있지 않은 인형은 팔 수 없다.
+	money = Game.money
+	await see(1, "Net.ask_sell(5, Vector3(0, 0, 0), 0.0)")
+	await wait(0.2)
+	same(Game.money, money, "없는 인형은 팔리지 않는다")
+	# 컨베이어는 방 주인만 판다.
+	Game.levels["bag"] = 5
+	Game.levels["conveyor"] = 1
+	Game.upgraded.emit("conveyor")
+	await wait(0.3)
+	sold = Game.total_sold
+	await ask(2, "pop_out", ["claw", 2])
+	await wait(0.3)
+	var moving: int = (await see(2, "main.conveyor.items()")).size() + (await see(1, "main.conveyor.items()")).size()
+	check(moving >= 1, "벨트 위의 인형이 손님에게도 보인다")
+	check(await until(func() -> bool: return Game.total_sold > sold, 9.0), "컨베이어가 판다")
+	await wait(0.6)
+	same(Game.total_sold, sold + 1, "한 번만 팔린다")
+	same((await see(2, "main.conveyor.items()")).size(), 0, "손님의 벨트도 비었다")
+
+
+func _check_moving() -> void:
+	Game.money = 1e6
+	await wait(0.2)
+	same(await ask(2, "use_machine", ["claw"]), true, "이전하기 전에 기계를 쓴다")
+	await see(1, "Game.buy('shop')")
+	await wait(2.4)
+	same(Game.level("shop"), 1, "손님이 가게를 옮긴다")
+	check(main.machines.has("push"), "방 주인의 가게에 새 기계")
+	same(await see(2, "main.machines.has('push')"), true, "손님의 가게에도 새 기계")
+	same(await see(2, "main.current == null"), true, "기계에서 물러난다")
+	same(Net.occupants, {}, "아무도 기계를 쓰지 않는다")
+	await wait(0.6)
+	await same_toys(1, "push", "이전한 가게의 밀어내기")
+	await same_toys(2, "claw", "이전한 가게의 인형 뽑기")
+	await ask(2, "set_game", ["coins", 9])
+	same(await ask(2, "use_machine", ["push"]), true, "새 기계를 쓴다")
+	await ask(2, "press", ["action"])
+	await wait(0.8)
+	check(main.machines.push.state != PushMachine.State.MOVE, "뻗는 봉이 보인다")
+	await until(func() -> bool: return main.machines.push.state == PushMachine.State.MOVE, 10.0)
+	await wait(2.0)
+	await same_toys(2, "push", "밀고 난 뒤")
+	await ask(2, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("push"), 4.0), "밀어내기를 내놓는다")
+	# 나머지 두 기계
+	Game.levels["shop"] = 3
+	Game.levels["auto_clip"] = 1
+	Game.upgraded.emit("shop")
+	await wait(3.0)
+	await ask(1, "set_game", ["coins", 9])
+	same(await ask(1, "use_machine", ["gun"]), true, "사격을 쓴다")
+	await ask(1, "press", ["action"])
+	await wait(0.25)
+	check(main.machines.gun.corks.size() == 1, "날아가는 코르크가 보인다")
+	await wait(1.0)
+	same(main.machines.gun.ammo, 2, "남은 코르크")
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("gun"), 5.0), "코르크가 남아도 자리를 뜨면 내놓는다")
+	same(main.machines.gun.ammo, 2, "남은 코르크는 기계에 남는다")
+	await wait(0.3)
+	await same_toys(2, "gun", "사격")
+	same(await ask(2, "use_machine", ["clip"]), true, "빨래집게를 쓴다")
+	await ask(2, "press", ["action"])
+	await wait(0.6)
+	var here: float = main.machines.clip.angle
+	var there: float = await see(2, "main.machines['clip'].angle")
+	check(absf(wrapf(here - there, -PI, PI)) < 0.12, "고리가 함께 돈다(%.2f, %.2f)" % [here, there])
+	same(pins_in("clip"), await ask(2, "pins_in", ["clip"]), "매달린 인형")
+	same(await see(1, "main.machines['auto_clip'].mirror"), true, "자동 기계는 방 주인이 움직인다")
+	await ask(2, "quit_machine")
+
+
+func _check_leaving() -> void:
+	check(await until(func() -> bool: return Net.people.size() == 3, 14.0), "갑자기 끊긴 친구가 사라진다")
+	check(not Net.occupants.has("claw_2") and not main.machines.claw_2.mirror, "끊긴 친구의 기계를 이어받는다")
+	same(Game.guests.values().filter(func(guest: Dictionary) -> bool: return guest.name == "셋")[0].coins, 7, "끊긴 친구의 크레딧이 남아 있다")
+	# 나갔다가 다시 오면 크레딧과 가방이 그대로다.
+	Game.levels["conveyor"] = 0
+	await ask(1, "set_game", ["coins", 21])
+	Game.guests[Net._members[_net_id("하나")]].bag = [6, 2]
+	await wait(0.7)
+	await ask(1, "leave_room")
+	await wait(0.3)
+	same(Net.people.size(), 2, "나간 친구가 사라진다")
+	same(await see(1, "Game.money"), 77.0, "내 가게로 돌아간다")
+	same(await see(1, "Game.coins"), 33, "내 크레딧도 돌아온다")
+	same(await see(1, "main.hud.title_open()"), true, "제목 화면으로 돌아간다")
+	var record: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	Game._load_guests(record.guests)
+	same(await ask(1, "enter", [here]), "", "다시 참가")
+	same(await see(1, "Game.coins"), 21, "크레딧이 남아 있다")
+	same(await see(1, "Game.bag"), [6, 2] as Array[int], "가방 속 인형도 남아 있다")
+	# 목표
+	Game.total_dolls = Data.GOAL - 1
+	await ask(1, "pop_out", ["claw", 1])
+	check(main.hud.ending.visible, "방 주인에게 엔딩이 나온다")
+	same(await see(2, "main.hud.ending.visible"), true, "손님에게도 엔딩이 나온다")
+	main.hud.close_windows()
+	# 방 닫기
+	await ask(2, "set_game", ["coins", 64])
+	Net.close()
+	same(Net.role, Net.Role.ALONE, "방을 닫는다")
+	same(Game.players, 1, "다시 혼자")
+	same(Game.guests.values().filter(func(guest: Dictionary) -> bool: return guest.name == "둘")[0].coins, 64, "닫기 직전의 크레딧도 받아 둔다")
+	await wait(0.5)
+	same(await see(2, "Net.is_online()"), false, "손님도 방에서 나온다")
+	same(await see(1, "main.hud.title_open()"), true, "손님은 제목 화면으로 돌아간다")
+	same(await ask(1, "saved_money"), 77.0, "손님의 저장은 끝까지 그대로다")
+	same(Net.open_room(), "", "방을 다시 열 수 있다")
+	# 손님으로 있다가 게임을 바로 끈다. 바꾼 설정만 내 저장에 남는다.
+	Net.claim("claw")
+	main.current = main.machines.claw
+	same(await ask(1, "enter", [here]), "", "다시 연 방에 참가")
+	same(await see(1, "Net.is_taken('claw')"), true, "들어오자마자 누가 기계를 쓰는지 안다")
+	main.current = null
+	tell(1, "quit_game", [0.25])
+	_peers.erase(1)
+	check(await until(func() -> bool: return Net.people.size() == 1, 5.0), "게임을 끄면 방에서 나간다")
+	await wait(0.5)
+	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SAVE % "room_friend1"))
+	same(kept.money, 77.0, "게임을 꺼도 손님의 저장은 그대로다")
+	same(kept.settings.music, 0.25, "바꾼 설정은 남는다")
+	for suffix: String in ["", ".bak"]:
+		DirAccess.remove_absolute(SAVE % "room_friend1" + suffix)
+	DirAccess.remove_absolute("user://test_profile_room_friend1.json")
+
+
+func _net_id(who: String) -> int:
+	for id: int in Net.people:
+		if Net.people[id].name == who:
+			return id
+	return 0
