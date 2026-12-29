@@ -115,7 +115,7 @@ func layer_y(index: int) -> float:
 
 ## 정확 판정의 반폭(m). 등급이 높으면 좁아진다.
 func exact_half(grade: int) -> float:
-	return 0.0145 * pow(1.23, Game.level("clip_arrow")) * (1.0 - 0.09 * grade)
+	return 0.0145 * Game.boost("clip_arrow") * (1.0 - 0.09 * grade)
 
 
 func near_half() -> float:
@@ -124,7 +124,7 @@ func near_half() -> float:
 
 ## '아슬아슬'에서 한 번에 벌어지는 정도(최대 1).
 func loosen() -> float:
-	return 0.14 * pow(1.25, Game.level("clip_loose"))
+	return 0.14 * Game.boost("clip_loose")
 
 
 func busy() -> bool:

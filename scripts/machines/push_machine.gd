@@ -28,14 +28,18 @@ func _build_tool() -> void:
 	_head_node = Toys.box(Vector3(1, 0.13, 0.05), Color("ff9a76"), 0.6)
 	_head_node.position.z = 0.03
 	_rod_node.add_child(_head_node)
-	_carriage = Toys.make("machines/rod_carriage")
+	_carriage = Toys.make("machines/rod_carriage", 0.62)
 	add_child(_carriage)
-	_bar = Toys.box(Vector3(0.05, 1.5, 0.04), Color("dfe4f2"), 0.3)
+	_bar = Toys.box(Vector3(0.025, 1.5, 0.025), Color("dfe4f2"), 0.3)
+	var rail := (_bar as MeshInstance3D).material_override as StandardMaterial3D
+	rail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rail.albedo_color.a = 0.4
+	(_bar as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_bar)
 	_marker = MeshInstance3D.new()
 	var dot := SphereMesh.new()
-	dot.radius = 0.022
-	dot.height = 0.044
+	dot.radius = 0.026
+	dot.height = 0.052
 	_marker.mesh = dot
 	var glow := Toys.paint(Color("ff5f7f"))
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -59,16 +63,16 @@ func half_width() -> float:
 
 
 func move_speed() -> float:
-	return 0.36 * pow(1.24, Game.level("push_speed"))
+	return 0.36 * Game.boost("push_speed")
 
 
 func rod_speed() -> float:
-	return 0.5 * pow(1.36, Game.level("push_speed"))
+	return 0.5 * Game.boost("push_speed")
 
 
 ## 정중앙을 맞혔을 때 일반 인형이 밀리는 거리(m).
 func push_distance() -> float:
-	return 0.097 * pow(1.28, Game.level("push_force")) * pow(1.21, Game.level("push_slick"))
+	return 0.097 * Game.boost("push_force") * Game.boost("push_slick")
 
 
 func busy() -> bool:

@@ -45,23 +45,23 @@ func cork_total() -> int:
 
 
 func cork_speed() -> float:
-	return 7.5 * pow(1.17, Game.level("gun_power"))
+	return 7.5 * Game.boost("gun_power")
 
 
 func cork_radius() -> float:
-	return 0.03 * pow(1.2, Game.level("gun_size"))
+	return 0.03 * Game.boost("gun_size")
 
 
 func reload_time() -> float:
-	return 1.9 * pow(0.74, Game.level("gun_reload"))
+	return 1.9 * Game.boost("gun_reload")
 
 
 func sway_size() -> float:
-	return 0.1 * pow(0.7, Game.level("gun_steady"))
+	return 0.1 * Game.boost("gun_steady")
 
 
 func shot_power() -> float:
-	return pow(1.16, Game.level("gun_power"))
+	return Game.boost("gun_power")
 
 
 func busy() -> bool:

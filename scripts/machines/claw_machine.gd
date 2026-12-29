@@ -134,11 +134,11 @@ func _apply_levels() -> void:
 
 
 func max_speed() -> float:
-	return 0.45 * pow(1.27, Game.level("claw_h"))
+	return 0.45 * Game.boost("claw_h")
 
 
 func drop_speed() -> float:
-	return 0.43 * pow(1.33, Game.level("claw_v"))
+	return 0.43 * Game.boost("claw_v")
 
 
 func grab_radius() -> float:
@@ -349,9 +349,12 @@ func refill(instant := false) -> void:
 		_spawn(Game.roll_doll(kind), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55)))
 		_spawn_wait = 0.25
 		return
+	# 첫 층은 자리를 섞어 인형이 골고루 놓이게 한다.
+	var columns := range(25)
+	columns.shuffle()
 	for i in missing:
 		var index := bodies.size()
-		var column := index % 25
+		var column: int = columns[index % 25]
 		var spot := Vector3(-0.72 + (column % 5) * 0.36, FLOOR + 0.16 + (index / 25) * 0.29, -0.7 + (column / 5) * 0.34)
 		if spot.x < EXIT_EDGE.x + BODY and spot.z > EXIT_EDGE.y - BODY:
 			spot.x += 0.55

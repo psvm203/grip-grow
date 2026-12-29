@@ -58,6 +58,13 @@ func _ready() -> void:
 	var sign_label := Toys.label(("자동 " if auto else "") + Data.MACHINES[kind].name, 0.24)
 	sign_label.position = Vector3(0, 2.8, 1.04)
 	add_child(sign_label)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 2.3, 0.35)
+	lamp.light_color = Color("fff3ea")
+	lamp.light_energy = 0.32
+	lamp.omni_range = 2.4
+	lamp.omni_attenuation = 0.8
+	add_child(lamp)
 	_tray_label = Toys.label("", 0.2, Color.WHITE, Color("6b5a78"))
 	_tray_label.position = Vector3(-0.66, 0.72, 1.12)
 	_tray_label.no_depth_test = true
@@ -97,6 +104,7 @@ func _build_glass() -> void:
 	if kind == "gun":
 		return
 	var front := MeshInstance3D.new()
+	front.name = "FrontGlass"
 	var front_quad := QuadMesh.new()
 	front_quad.size = Vector2(2.1, 1.54)
 	front.mesh = front_quad
@@ -104,6 +112,15 @@ func _build_glass() -> void:
 	front.position = Vector3(0, 1.69, 0.87)
 	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front)
+
+
+func set_played(value: bool) -> void:
+	played = value
+	clear_input()
+	# 직접 조작할 때는 앞 유리를 치워 안이 또렷하게 보이게 한다.
+	var glass := get_node_or_null("FrontGlass") as Node3D
+	if glass:
+		glass.visible = not value
 
 
 func _physics_process(delta: float) -> void:
@@ -133,7 +150,7 @@ func _animate_robot(_delta: float) -> void:
 
 
 static func auto_wait() -> float:
-	return Data.AUTO_WAIT * pow(0.8, Game.level("auto_wait"))
+	return Data.AUTO_WAIT * pow(Data.AUTO_WAIT_CUT, Game.level("auto_wait"))
 
 
 func clear_input() -> void:
