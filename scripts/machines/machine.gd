@@ -49,6 +49,8 @@ static func create(kind_name: String, is_auto: bool) -> Machine:
 	machine.auto = is_auto
 	machine.key = ("auto_" if is_auto else "") + kind_name
 	machine.free_play = is_auto
+	# 물리 주기(초당 60번)로 움직이는 부품을 화면 주사율에 맞춰 부드럽게 보여 준다.
+	machine.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	return machine
 
 
