@@ -129,6 +129,10 @@ func _step_tool(delta: float) -> void:
 			if _timer <= 0.0 and rod == home() and not toys_moving():
 				state = State.MOVE
 				finish_attempt()
+	_draw_rod()
+
+
+func _draw_rod() -> void:
 	_rod_node.position = Vector3(rod.x, rod.y, tip)
 	# 모형의 길이는 1.4m다.
 	_rod_node.scale.z = (HOME_Z + STUB - tip) / 1.4
@@ -215,6 +219,35 @@ func _save_state() -> Dictionary:
 func _load_state(state_data: Dictionary) -> void:
 	super(state_data)
 	rod = Vector2(state_data.get("x", rod.x), state_data.get("y", rod.y))
+
+
+func _resume(state_data: Dictionary) -> void:
+	super(state_data)
+	state = State.MOVE
+	vel = Vector2.ZERO
+	tip = HOME_Z
+
+
+func _flags() -> int:
+	return state
+
+
+func _read_flags(flags: int) -> void:
+	state = mini(flags, State.RETURN) as State
+
+
+func _tool() -> PackedFloat32Array:
+	return [rod.x, rod.y, tip]
+
+
+func _set_tool(values: PackedFloat32Array) -> void:
+	rod = Vector2(values[0], values[1])
+	tip = values[2]
+
+
+func _draw(delta: float) -> void:
+	super(delta)
+	_draw_rod()
 
 
 func view() -> Transform3D:

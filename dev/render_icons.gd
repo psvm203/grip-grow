@@ -50,5 +50,20 @@ func _ready() -> void:
 			viewport.get_texture().get_image().save_png("res://assets/icons/%s%s.png" % [folder[1], name_only])
 			node.queue_free()
 			saved += 1
+	if only.is_empty() or only.has("ui_friends"):
+		# 함께하기 아이콘은 모자 색이 다른 두 사람의 얼굴로 만든다.
+		for i in 2:
+			var avatar := Avatar.create([3, 0][i], false)
+			viewport.add_child(avatar)
+			avatar.position = Vector3([0.24, -0.24][i], [0.1, 0.0][i], [-0.5, 0.0][i])
+			avatar.rotation.y = [-0.3, 0.3][i]
+			for part: MeshInstance3D in avatar.find_children("*", "MeshInstance3D", true, false):
+				part.visible = part.mesh == Toys.mesh("player/player_head")
+		camera.size = 1.22
+		camera.position = Vector3(0, 1.04, 6)
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		viewport.get_texture().get_image().save_png("res://assets/icons/ui_friends.png")
+		saved += 1
 	print("아이콘 %d개 저장" % saved)
 	get_tree().quit()

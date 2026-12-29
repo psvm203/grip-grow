@@ -2,6 +2,8 @@ class_name Machine
 extends Node3D
 ## 네 기계의 공통 부분: 몸통, 입력, 동전, 인형 배출구.
 ## 사람과 로봇(MachineBot)은 모두 input_* 값만 바꿔 기계를 조작한다.
+## 함께할 때는 한 사람의 게임에서만 기계가 실제로 움직이고(조작하는 사람, 아무도 없으면 방 주인),
+## 나머지 게임에서는 write_net으로 보낸 모습을 read_net으로 받아 따라 보여 준다(mirror).
 
 signal attempt_started
 signal attempt_ended(won: int)
@@ -18,12 +20,18 @@ const RIGHT := 1.0
 const BACK := -0.9
 const FRONT := 0.8
 const FLOOR := 0.92
+## 1초에 모습을 보내는 횟수.
+const NET_RATE := 15.0
+## 인형마다 붙이는 번호의 개수. 보내는 쪽과 받는 쪽이 같은 인형을 같은 번호로 부른다.
+const SLOTS := 128
 
 var kind := ""
 var key := ""
 var auto := false
 var played := false
 var free_play := false
+## 다른 사람의 게임에서 움직이는 기계를 따라 보여 주기만 하는 중인지.
+var mirror := false
 ## 몸통의 색을 색상환에서 돌리는 정도.
 var hue := 0.0
 
@@ -40,6 +48,14 @@ var _tray_label: Label3D
 var _bot: MachineBot
 var _rest := 0.0
 var _ready_to_run := false
+## 따라 보여 줄 때 지금 모습에서 새로 받은 모습까지 부드럽게 옮겨 간다.
+var _tool_from := PackedFloat32Array()
+var _tool_to := PackedFloat32Array()
+var _tool_time := 1.0
+## 번호: [처음 모습, 새 모습, 진행도(0~1)]
+var _glides := {}
+## 번호마다 마지막으로 보낸 모습. 바뀐 인형만 보내려고 적어 둔다.
+var _sent := {}
 
 
 static func create(kind_name: String, is_auto: bool) -> Machine:
@@ -87,9 +103,13 @@ func _ready() -> void:
 	var state: Dictionary = Game.machine_states.get(key, {})
 	if not state.is_empty():
 		_load_state(state)
-	refill(true)
+	if not mirror:
+		refill(true)
 	Game.upgraded.connect(_on_upgraded)
 	Game.saving.connect(_store_state)
+	Game.tray_changed.connect(func(changed: String) -> void:
+		if changed == key:
+			update_tray())
 	update_tray()
 	_ready_to_run = true
 
@@ -132,6 +152,11 @@ func set_played(value: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if mirror:
+		if auto:
+			_animate_robot(delta)
+		_follow(delta)
+		return
 	if auto:
 		if busy():
 			_rest = Data.auto_wait(Game.level(kind + "_wait"))
@@ -183,21 +208,10 @@ func finish_attempt() -> void:
 func release(doll: int) -> void:
 	wins += 1
 	_attempt_wins += 1
-	Game.win_doll(doll)
-	Game.tray(key).append(doll)
-	update_tray()
+	Net.win(key, doll)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s!" % [Data.GRADES[info.grade], info.name], Data.GRADE_COLORS[info.grade])
-
-
-func take_from_tray() -> int:
-	var tray := Game.tray(key)
-	if tray.is_empty():
-		return -1
-	var doll: int = tray.pop_front()
-	update_tray()
-	return doll
 
 
 func update_tray() -> void:
@@ -219,7 +233,8 @@ func update_tray() -> void:
 func _on_upgraded(id: String) -> void:
 	if id == COUNT_UPGRADE.get(kind, ""):
 		_layout_changed()
-		refill(true)
+		if not mirror:
+			refill(true)
 	_apply_levels()
 
 
@@ -228,7 +243,145 @@ func _store_state() -> void:
 		Game.machine_states[key] = _save_state()
 
 
+# ------------------------------------------------------------------ 함께하기
+## 따라 보여 주던 기계를 넘겨받아 직접 움직인다. state가 비어 있으면 보이던 모습에서 이어 간다.
+func take_over(state: Dictionary) -> void:
+	mirror = false
+	clear_input()
+	_glides.clear()
+	_tool_time = 1.0
+	_resume(state)
+
+
+## 움직이던 기계의 상태를 돌려주고, 다른 사람이 움직이는 대로 따라 보여 주기 시작한다.
+func hand_over() -> Dictionary:
+	var state := _save_state()
+	mirror = true
+	clear_input()
+	_glides.clear()
+	_tool_time = 1.0
+	return state
+
+
+## 가게를 옮기느라 기계를 치울 때, 나오던 인형을 마저 뽑은 것으로 친다.
+func hand_in() -> void:
+	if not mirror:
+		for doll in _dropping():
+			Net.win(key, doll)
+
+
+func write_net(full: bool) -> PackedByteArray:
+	var out := StreamPeerBuffer.new()
+	out.put_u8(_flags())
+	out.put_8(clampi(roundi(input_move.x * 100.0), -100, 100))
+	out.put_8(clampi(roundi(input_move.y * 100.0), -100, 100))
+	for value in _tool():
+		out.put_half(value)
+	_write_items(out, full)
+	return out.data_array
+
+
+func read_net(data: PackedByteArray) -> void:
+	_tool_from = _tool()
+	if data.size() < 3 + _tool_from.size() * 2:
+		return
+	var feed := StreamPeerBuffer.new()
+	feed.data_array = data
+	_read_flags(feed.get_u8())
+	input_move = Vector2(feed.get_8(), feed.get_8()) / 100.0
+	_tool_to = PackedFloat32Array()
+	for i in _tool_from.size():
+		var value := feed.get_half()
+		_tool_to.append(value if is_finite(value) else _tool_from[i])
+	_tool_time = 0.0
+	_read_items(feed)
+
+
+## 있는 인형의 번호를 한 비트씩 적고, 그 뒤에 달라진 인형의 모습만 적는다.
+func _write_items(out: StreamPeerBuffer, full: bool) -> void:
+	var mask := PackedByteArray()
+	mask.resize(SLOTS / 8)
+	var changed := PackedByteArray()
+	var items := _items(full)
+	for slot: int in items:
+		mask[slot >> 3] |= 1 << (slot & 7)
+		var data: PackedByteArray = items[slot]
+		if data.is_empty() or (not full and _sent.get(slot) == data):
+			continue
+		_sent[slot] = data
+		changed.append(slot)
+		changed.append_array(data)
+	out.put_data(mask)
+	if not changed.is_empty():
+		out.put_data(changed)
+
+
+func _read_items(feed: StreamPeerBuffer) -> void:
+	if feed.get_available_bytes() < SLOTS / 8:
+		return
+	var mask: PackedByteArray = feed.get_data(SLOTS / 8)[1]
+	for slot: int in _slots():
+		if not mask[slot >> 3] & 1 << (slot & 7):
+			_glides.erase(slot)
+			_remove_item(slot)
+	while feed.get_available_bytes() > _item_bytes():
+		var slot := feed.get_u8()
+		var doll := feed.get_u8()
+		if slot >= SLOTS or doll >= Data.DOLLS.size():
+			return
+		_glides[slot] = _read_item(feed, slot, doll) + [0.0]
+
+
+func _follow(delta: float) -> void:
+	# 다음 모습이 조금 늦게 와도 멈칫하지 않게 보내는 간격보다 살짝 길게 움직인다.
+	var step := delta * NET_RATE * 0.85
+	if _tool_time < 1.0:
+		_tool_time = minf(1.0, _tool_time + step)
+		var values := _tool_to.duplicate()
+		for i in values.size():
+			values[i] = lerpf(_tool_from[i], _tool_to[i], _tool_time)
+		_set_tool(values)
+	for slot: int in _glides.keys():
+		var glide: Array = _glides[slot]
+		glide[2] = minf(1.0, glide[2] + step)
+		_move_item(slot, glide[0], glide[1], glide[2])
+		if glide[2] >= 1.0:
+			_glides.erase(slot)
+	_draw(delta)
+
+
+## 쓰지 않는 번호 가운데 가장 작은 것.
+func _free_slot() -> int:
+	var used := _slots()
+	for slot in SLOTS:
+		if not used.has(slot):
+			return slot
+	return SLOTS - 1
+
+
 # 아래는 기계마다 다르게 만든다.
+## 다른 사람에게 넘겨도 될 만큼 움직임이 끝났는지 알려 준다.
+func settled() -> bool: return not busy()
+## 넘겨받은 상태로 맞춘다.
+func _resume(_state: Dictionary) -> void: pass
+## 이미 떨어졌지만 아직 출구로 나오지 않은 인형.
+func _dropping() -> Array[int]: return []
+## 기계가 하는 일을 나타내는 숫자(0~255).
+func _flags() -> int: return 0
+func _read_flags(_flags_now: int) -> void: pass
+## 집게나 봉처럼 움직이는 부품의 위치.
+func _tool() -> PackedFloat32Array: return []
+func _set_tool(_values: PackedFloat32Array) -> void: pass
+## 인형의 번호.
+func _slots() -> Array: return []
+## 번호마다 인형의 모습을 _item_bytes만큼의 바이트로 적는다. 첫 바이트는 인형의 종류다. 멈춰 있으면 비워도 된다.
+func _items(_full: bool) -> Dictionary: return {}
+func _item_bytes() -> int: return 0
+## 받은 모습을 [지금 모습, 새 모습]으로 돌려준다. 처음 보는 인형이면 만든다.
+func _read_item(_feed: StreamPeerBuffer, _slot: int, _doll: int) -> Array: return [null, null]
+func _move_item(_slot: int, _from: Variant, _to: Variant, _weight: float) -> void: pass
+func _remove_item(_slot: int) -> void: pass
+func _draw(_delta: float) -> void: pass
 ## 기계 안에 유지하는 인형 수.
 func target_count() -> int: return Data.DOLL_COUNT[0]
 func _build() -> void: pass

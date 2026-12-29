@@ -17,6 +17,9 @@ var _in_attempt := false
 var _gun: Node3D
 var _cross: Node3D
 var _recoil := 0.0
+## 지금까지 쏜 횟수(0~255에서 돈다)와, 따라 보여 줄 때 겨누는 곳.
+var _shots := -1
+var _point := Vector2(0.0, 1.6)
 
 
 func _build_tool() -> void:
@@ -102,7 +105,10 @@ func _step_tool(delta: float) -> void:
 			finish_attempt()
 	else:
 		_settle = 0.25
-	var point := sight()
+	_draw_gun(sight())
+
+
+func _draw_gun(point: Vector2) -> void:
 	_cross.position = Vector3(point.x, point.y, SHELF_FRONT + 0.03)
 	_cross.visible = played or auto
 	_cross.scale = Vector3.ONE * (1.0 + _reload / reload_time() * 0.6)
@@ -119,8 +125,13 @@ func _shoot() -> void:
 		ammo = cork_total()
 	ammo -= 1
 	_reload = reload_time()
+	_shots = (_shots + 1) % 256
+	_fire(sight())
+	sound.emit("shoot")
+
+
+func _fire(point: Vector2) -> void:
 	_recoil = 1.0
-	var point := sight()
 	var start := Vector3(point.x * 0.35, MUZZLE_Y, MUZZLE_Z)
 	var time := flight_time()
 	var node := Toys.make("machines/cork", cork_radius() / 0.03)
@@ -130,7 +141,6 @@ func _shoot() -> void:
 		"node": node, "at": start, "power": 1.0, "bounced": false,
 		"vel": Vector3((point.x - start.x) / time, (point.y - start.y) / time, -cork_speed()), "dead": 0.0,
 	})
-	sound.emit("shoot")
 
 
 func _step_corks(delta: float) -> void:
@@ -165,8 +175,10 @@ func _hit_something(cork: Dictionary) -> bool:
 		if absf(gap.z) < radius * 0.8 and pow(gap.x / (radius + reach), 2.0) + pow(gap.y / (size * 0.5 + reach), 2.0) < 1.0:
 			hits.append(toy)
 	if not hits.is_empty():
-		for toy in hits:
-			_strike(toy, at, cork.power)
+		# 따라 보여 주는 코르크는 튕기기만 하고, 인형은 받은 모습대로 움직인다.
+		if not mirror:
+			for toy in hits:
+				_strike(toy, at, cork.power)
 		sound.emit("hit")
 		if not cork.bounced and Game.level("gun_bounce") > 0:
 			cork.bounced = true
@@ -233,6 +245,76 @@ func _bounce(cork: Dictionary, skip: Array[Toy]) -> bool:
 
 func view() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 1.95, 3.35)).looking_at(Vector3(0, 1.66, 0))
+
+
+func _save_state() -> Dictionary:
+	var result := super()
+	result.ammo = ammo
+	return result
+
+
+func _load_state(state: Dictionary) -> void:
+	super(state)
+	ammo = clampi(int(state.get("ammo", 0)), 0, cork_total())
+	_in_attempt = ammo > 0
+
+
+## 코르크가 남아 있어도 날아가는 것이 없으면 다음 사람이 이어서 쏠 수 있다.
+func settled() -> bool:
+	return corks.is_empty() and not toys_moving()
+
+
+func _resume(state: Dictionary) -> void:
+	super(state)
+	aim = _point
+	ammo = clampi(int(state.get("ammo", ammo)), 0, cork_total())
+	_in_attempt = ammo > 0
+	_clear_corks()
+
+
+func hand_over() -> Dictionary:
+	_point = sight()
+	_shots = -1
+	_clear_corks()
+	return super()
+
+
+func _clear_corks() -> void:
+	for cork in corks:
+		(cork.node as Node3D).queue_free()
+	corks.clear()
+
+
+## 쏜 횟수와 남은 코르크를 함께 보낸다.
+func _write_items(out: StreamPeerBuffer, full: bool) -> void:
+	out.put_u8(maxi(0, _shots))
+	out.put_u8(ammo)
+	super(out, full)
+
+
+func _read_items(feed: StreamPeerBuffer) -> void:
+	var shots := feed.get_u8()
+	ammo = feed.get_u8()
+	if _shots >= 0 and shots != _shots:
+		_fire(Vector2(_tool_to[0], _tool_to[1]))
+	_shots = shots
+	super(feed)
+
+
+func _tool() -> PackedFloat32Array:
+	var point := _point if mirror else sight()
+	return [point.x, point.y]
+
+
+func _set_tool(values: PackedFloat32Array) -> void:
+	_point = Vector2(values[0], values[1])
+
+
+func _draw(delta: float) -> void:
+	super(delta)
+	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
+	_step_corks(delta)
+	_draw_gun(_point)
 
 
 ## 이번 판에 남은 코르크.

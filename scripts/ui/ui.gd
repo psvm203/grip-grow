@@ -103,6 +103,35 @@ static func paint_button(node: Button, color: Color) -> void:
 		node.add_theme_stylebox_override(state, button_box(color, state))
 
 
+## 글을 적는 칸.
+static func field(hint: String, limit: int, size := 24) -> LineEdit:
+	var node := LineEdit.new()
+	node.placeholder_text = hint
+	node.max_length = limit
+	node.context_menu_enabled = false
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.add_theme_font_size_override("font_size", size)
+	node.add_theme_color_override("font_color", INK)
+	node.add_theme_color_override("font_placeholder_color", Color("c9bcd2"))
+	node.add_theme_color_override("caret_color", Color("ff86ac"))
+	node.add_theme_color_override("selection_color", Color("ffd3e2"))
+	for state in ["normal", "focus"]:
+		var style := box(Color.WHITE, 16, 8, 3, PINK if state == "focus" else Color("eee4f0"))
+		style.content_margin_left = 16
+		node.add_theme_stylebox_override(state, style)
+	return node
+
+
+## 사람을 구분하는 색의 동그라미.
+static func dot(color: Color, size := 22.0) -> Panel:
+	var node := Panel.new()
+	node.custom_minimum_size = Vector2(size, size)
+	node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_theme_stylebox_override("panel", box(color, int(size / 2), 0))
+	return node
+
+
 static func label(text: String, size := 24, color := INK, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var node := Label.new()
 	node.text = text

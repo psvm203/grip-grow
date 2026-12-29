@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Grip & Grow"
 config/description="인형을 뽑아 돈을 벌고 가게를 키우는 3D 인크리멘탈 게임"
-config/version="1.4.0"
+config/version="1.5.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(1, 0.91, 0.94, 1)
@@ -28,6 +28,7 @@ buses/default_bus_layout="res://default_bus_layout.tres"
 
 Game="*res://scripts/core/game.gd"
 Sfx="*res://scripts/core/sfx.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 
@@ -82,6 +83,10 @@ menu_album={
 menu_settings={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":51,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)]
+}
+menu_together={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":52,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)]
 }
 fullscreen={
 "deadzone": 0.2,

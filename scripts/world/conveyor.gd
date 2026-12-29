@@ -98,6 +98,19 @@ func _add(doll: int, distance: float) -> void:
 	_items.append({"doll": doll, "at": distance, "node": toy, "from": Vector3.ZERO, "blend": 1.0})
 
 
+## 벨트 위의 인형: [종류, 벨트를 따라 움직인 거리]
+func items() -> Array:
+	return _items.map(func(item: Dictionary) -> Array: return [item.doll, item.at])
+
+
+func set_items(list: Array) -> void:
+	for item in _items:
+		(item.node as Node3D).queue_free()
+	_items.clear()
+	for item: Array in list:
+		_add(item[0], item[1])
+
+
 func _process(delta: float) -> void:
 	var step := Data.BELT_SPEED * delta
 	for item: Dictionary in _items.duplicate():

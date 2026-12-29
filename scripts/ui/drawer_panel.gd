@@ -59,10 +59,13 @@ func _ready() -> void:
 	rows.add_child(foot)
 	var empty := Ui.button("이 칸 비우기", Color("f0a3ad"), 21)
 	empty.pressed.connect(func() -> void:
-		Game.drawer[cell] = Game.empty_cell(cell)
-		Game.drawer_changed.emit(cell)
+		Game.clear_cell(cell)
 		refresh())
 	foot.add_child(empty)
+	# 함께하는 친구가 바꾼 것도 바로 보여 준다.
+	Game.drawer_changed.connect(func(index: int) -> void:
+		if visible and index == cell:
+			refresh.call_deferred())
 
 
 func open(index := 0) -> void:
@@ -106,7 +109,6 @@ func refresh() -> void:
 
 func _apply(field: String, value: int) -> void:
 	Game.set_cell(cell, field, value)
-	refresh.call_deferred()
 
 
 func _option(text: String, picture: Texture2D, chosen: bool, action: Callable) -> void:

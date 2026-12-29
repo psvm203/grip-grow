@@ -30,9 +30,7 @@ func _ready() -> void:
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(space)
 	var quit := Ui.button("저장하고 끝내기", Ui.SKY, 22)
-	quit.pressed.connect(func() -> void:
-		Game.save_game()
-		get_tree().quit())
+	quit.pressed.connect(func() -> void: Game.quit())
 	buttons.add_child(quit)
 
 
@@ -102,6 +100,8 @@ func refresh() -> void:
 	Ui.paint_button(_screen, Ui.MINT if Game.settings.fullscreen else Color("cfc4d6"))
 	_confirming = false
 	_erase.text = "새로하기"
+	# 함께하는 동안에는 가게를 지울 수 없다.
+	_erase.visible = not Net.is_online()
 
 
 func _ask_erase() -> void:

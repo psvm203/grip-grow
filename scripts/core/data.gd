@@ -301,6 +301,12 @@ static func with_ro(word: String) -> String:
 	return word + ("로" if tail == 0 or tail == 8 else "으로")
 
 
+## 받침에 맞춰 '를' 또는 '을'을 붙인다.
+static func with_eul(word: String) -> String:
+	var code := word.unicode_at(word.length() - 1)
+	return word + ("을" if code >= 0xAC00 and code <= 0xD7A3 and (code - 0xAC00) % 28 > 0 else "를")
+
+
 const UNITS: Array[String] = ["", "만", "억", "조", "경", "해"]
 
 

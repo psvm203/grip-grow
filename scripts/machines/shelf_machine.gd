@@ -4,6 +4,8 @@ extends Machine
 
 class Toy:
 	var doll := 0
+	## 함께할 때 같은 인형을 가리키는 번호.
+	var slot := 0
 	var tier := 0
 	var x := 0.0
 	var z := 0.0
@@ -266,8 +268,9 @@ func _free_spot() -> Vector3:
 	return best
 
 
-func _add_toy(doll: int, tier: int, x: float, z: float) -> Toy:
+func _add_toy(doll: int, tier: int, x: float, z: float, slot := -1) -> Toy:
 	var toy := Toy.new()
+	toy.slot = _free_slot() if slot < 0 or _slots().has(slot) else slot
 	toy.doll = doll
 	toy.tier = tier
 	toy.x = x
@@ -293,7 +296,7 @@ func _layout_changed() -> void:
 func _save_state() -> Dictionary:
 	var list := []
 	for toy in standing():
-		list.append([toy.doll, toy.tier, snappedf(toy.x, 0.0001), snappedf(toy.z, 0.0001), snappedf(toy.yaw_goal, 0.001), snappedf(toy.tilt_target, 0.001)])
+		list.append([toy.doll, toy.tier, snappedf(toy.x, 0.0001), snappedf(toy.z, 0.0001), snappedf(toy.yaw_goal, 0.001), snappedf(toy.tilt_target, 0.001), toy.slot])
 	return {"dolls": list}
 
 
@@ -301,8 +304,138 @@ func _load_state(state: Dictionary) -> void:
 	for item: Array in state.get("dolls", []):
 		if item.size() < 6 or int(item[0]) >= Data.DOLLS.size() or toys.size() >= target_count() or int(item[1]) >= TIERS:
 			continue
-		var toy := _add_toy(int(item[0]), int(item[1]), item[2], item[3])
-		toy.yaw = item[4]
-		toy.yaw_goal = item[4]
-		toy.tilt = item[5]
-		toy.tilt_target = item[5]
+		var toy := _add_toy(int(item[0]), int(item[1]), item[2], item[3], int(item[6]) if item.size() > 6 else -1)
+		_set_rest(toy, item)
+
+
+## 멈춰 선 인형의 자리와 방향을 저장된 값으로 맞춘다.
+func _set_rest(toy: Toy, item: Array) -> void:
+	toy.x = clampf(item[2], LEFT, RIGHT)
+	toy.z = clampf(item[3], BACK, SHELF_FRONT)
+	toy.vel = Vector2.ZERO
+	toy.yaw = item[4]
+	toy.yaw_goal = item[4]
+	toy.spin = 0.0
+	toy.tilt = item[5]
+	toy.tilt_target = item[5]
+
+
+# ------------------------------------------------------------------ 함께하기
+func settled() -> bool:
+	return not busy() and not toys_moving()
+
+
+func _resume(state: Dictionary) -> void:
+	if state.is_empty():
+		# 조작하던 사람의 연결이 끊기면 보이던 자리에서 멈춘 것으로 친다.
+		for toy in toys:
+			toy.vel = Vector2.ZERO
+			toy.yaw_goal = toy.yaw
+			toy.tilt_target = toy.tilt
+			toy.drop = Vector3.ZERO
+		return
+	var kept := {}
+	for toy in toys:
+		kept[toy.slot] = toy
+	var missing := []
+	for item: Array in state.get("dolls", []):
+		var toy: Toy = kept.get(int(item[6])) if item.size() > 6 else null
+		if toy == null or toy.doll != int(item[0]) or toy.tier != int(item[1]):
+			missing.append(item)
+			continue
+		kept.erase(toy.slot)
+		toy.falling = false
+		_set_rest(toy, item)
+	for slot: int in kept:
+		_remove_item(slot)
+	_load_state({"dolls": missing})
+
+
+func _dropping() -> Array[int]:
+	var dolls: Array[int] = []
+	for toy in toys:
+		if toy.falling and toy.y < 50.0:
+			dolls.append(toy.doll)
+	return dolls
+
+
+func _slots() -> Array:
+	return toys.map(func(toy: Toy) -> int: return toy.slot)
+
+
+func _toy(slot: int) -> Toy:
+	for toy in toys:
+		if toy.slot == slot:
+			return toy
+	return null
+
+
+## 종류, 층(떨어지는 중이면 +128), 위치 6바이트(mm), 도는 각도와 기운 각도.
+func _item_bytes() -> int:
+	return 12
+
+
+func _items(_full: bool) -> Dictionary:
+	var items := {}
+	for toy in toys:
+		if toy.y > 50.0:
+			continue
+		var data := PackedByteArray()
+		data.resize(12)
+		data[0] = toy.doll
+		data[1] = toy.tier | (128 if toy.falling else 0)
+		data.encode_s16(2, roundi(toy.x * 1000.0))
+		data.encode_s16(4, roundi((toy.y if toy.falling else 0.0) * 1000.0))
+		data.encode_s16(6, roundi(toy.z * 1000.0))
+		data.encode_half(8, snappedf(toy.yaw, 0.01))
+		data.encode_half(10, snappedf(toy.tilt, 0.01))
+		items[toy.slot] = data
+	return items
+
+
+func _read_item(feed: StreamPeerBuffer, slot: int, doll: int) -> Array:
+	var place := feed.get_u8()
+	var goal := PackedFloat32Array([feed.get_16() / 1000.0, feed.get_16() / 1000.0, feed.get_16() / 1000.0, feed.get_half(), feed.get_half()])
+	for i in goal.size():
+		if not is_finite(goal[i]):
+			goal[i] = 0.0
+	var tier := mini(place & 127, TIERS - 1)
+	var toy := _toy(slot)
+	if toy and (toy.doll != doll or toy.tier != tier):
+		_remove_item(slot)
+		toy = null
+	if toy == null:
+		toy = _add_toy(doll, tier, goal[0], goal[2], slot)
+		toy.yaw = goal[3]
+		toy.tilt = goal[4]
+		toy.pop = 0.0 if _ready_to_run else 1.0
+	if place & 128 and not toy.falling:
+		toy.falling = true
+		toy.y = tier_floor(tier)
+	return [PackedFloat32Array([toy.x, toy.y, toy.z, toy.yaw, toy.tilt]), goal]
+
+
+func _move_item(slot: int, from: Variant, to: Variant, weight: float) -> void:
+	var toy := _toy(slot)
+	if toy == null:
+		return
+	toy.x = lerpf(from[0], to[0], weight)
+	toy.y = lerpf(from[1], to[1], weight)
+	toy.z = lerpf(from[2], to[2], weight)
+	toy.yaw = lerpf(from[3], to[3], weight)
+	toy.tilt = lerpf(from[4], to[4], weight)
+	# 따라 보여 주는 동안에도 저장할 때 쓰는 값을 맞춰 둔다.
+	toy.yaw_goal = toy.yaw
+	toy.tilt_target = toy.tilt
+
+
+func _remove_item(slot: int) -> void:
+	var toy := _toy(slot)
+	if toy:
+		toys.erase(toy)
+		toy.node.queue_free()
+
+
+func _draw(delta: float) -> void:
+	for toy in toys:
+		_place(toy, delta)

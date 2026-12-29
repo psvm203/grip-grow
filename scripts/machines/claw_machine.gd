@@ -27,6 +27,10 @@ var height := TOP
 var bodies: Array[RigidBody3D] = []
 
 var _held: Array[Dictionary] = []
+## 출구로 떨어지는 중인 인형.
+var _leaving: Array[RigidBody3D] = []
+## 따라 보여 주는 집게가 인형을 들고 있는지.
+var _holding := false
 var _timer := 0.0
 var _travel := 0.0
 var _path := 1.0
@@ -400,10 +404,12 @@ func _deliver(item: Dictionary) -> void:
 	var body: RigidBody3D = item.body
 	var doll: int = item.doll
 	bodies.erase(body)
+	_leaving.append(body)
 	_spawn_wait = 0.35
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_property(body, "position", Vector3(EXIT.x, FLOOR - 0.25, EXIT.y), 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(func() -> void:
+		_leaving.erase(body)
 		body.queue_free()
 		release(doll))
 
@@ -418,6 +424,13 @@ func _update_look(delta: float, push: Vector2) -> void:
 	_swing_vel += (-_swing * 28.0 - _swing_vel * 1.7 - push * 7.0) * delta
 	_swing += _swing_vel * delta
 	_swing = _swing.limit_length(0.5)
+	# 다음 조작을 시작할 수 있게 되거나 다른 인형을 아직 들고 있으면 표정이 돌아온다.
+	if state == State.MOVE or not _held.is_empty():
+		_upset = maxf(0.0, _upset - delta)
+	_draw(delta)
+
+
+func _draw(delta: float) -> void:
 	var length := maxf(0.05, 2.38 - height - 0.3)
 	var hang := Vector3(pos.x + _swing.x * length * 0.35, height, pos.y + _swing.y * length * 0.35)
 	var anchor := Vector3(pos.x, 2.36, pos.y)
@@ -431,7 +444,7 @@ func _update_look(delta: float, push: Vector2) -> void:
 	_cable.position = (anchor + end) / 2.0
 	_cable.scale = Vector3(1, maxf(0.01, line.length()), 1)
 	_cable.rotation = Vector3(atan2(line.z, line.y), 0, -atan2(line.x, line.y))
-	var angle := lerpf(0.42, -0.62, _open) if _held.is_empty() else 0.12
+	var angle := 0.12 if _holding or not _held.is_empty() else lerpf(0.42, -0.62, _open)
 	for arm in _fingers:
 		(arm.get_node("Finger") as Node3D).rotation.x = lerp_angle((arm.get_node("Finger") as Node3D).rotation.x, angle, minf(1.0, delta * 14.0))
 	for item in _held:
@@ -442,9 +455,6 @@ func _update_look(delta: float, push: Vector2) -> void:
 			# 곧 떨어질 인형은 조금씩 미끄러진다.
 			sway.y = -0.07 * clampf((_travel - item.slip + 0.25) / 0.25, 0.0, 1.0)
 		body.position = (item.from as Vector3).lerp(hang + Vector3(0, -REACH * _hub.scale.y, 0) + item.offset + sway, item.blend)
-	# 다음 조작을 시작할 수 있게 되거나 다른 인형을 아직 들고 있으면 표정이 돌아온다.
-	if state == State.MOVE or not _held.is_empty():
-		_upset = maxf(0.0, _upset - delta)
 	_face.mesh = Toys.mesh("machines/claw_hub_sad" if _upset > 0.0 else "machines/claw_hub")
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
 	_marker.visible = played and state <= State.DOWN and Game.level("claw_aim") > 0
@@ -474,7 +484,7 @@ func refill(instant := false) -> void:
 		_spawn(Game.roll_doll(kind), spot + Vector3(randf_range(-0.02, 0.02), 0, randf_range(-0.02, 0.02)))
 
 
-func _spawn(doll: int, at: Vector3, turn := Vector3.INF) -> void:
+func _spawn(doll: int, at: Vector3, turn := Vector3.INF, slot := -1) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	body.collision_layer = 2
 	body.collision_mask = 2
@@ -496,10 +506,13 @@ func _spawn(doll: int, at: Vector3, turn := Vector3.INF) -> void:
 	look.position.y = -DOLL * 0.49
 	body.add_child(look)
 	body.set_meta("doll", doll)
+	body.set_meta("slot", _free_slot() if slot < 0 or _slots().has(slot) else slot)
 	body.position = at
 	body.rotation = Vector3(0, randf_range(-0.7, 0.7), 0) if turn == Vector3.INF else turn
+	body.freeze = mirror
 	add_child(body)
 	bodies.append(body)
+	return body
 
 
 func _save_state() -> Dictionary:
@@ -508,15 +521,157 @@ func _save_state() -> Dictionary:
 		var held := _held.any(func(item: Dictionary) -> bool: return item.body == body)
 		var at := body.position if not held else Vector3(0.2, 1.6, 0.0)
 		list.append([body.get_meta("doll"), snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001),
-			snappedf(body.rotation.x, 0.01), snappedf(body.rotation.y, 0.01), snappedf(body.rotation.z, 0.01)])
+			snappedf(body.rotation.x, 0.01), snappedf(body.rotation.y, 0.01), snappedf(body.rotation.z, 0.01), body.get_meta("slot")])
 	return {"dolls": list, "x": pos.x, "z": pos.y}
 
 
 func _load_state(state_data: Dictionary) -> void:
 	pos = Vector2(state_data.get("x", pos.x), state_data.get("z", pos.y))
 	for item: Array in state_data.get("dolls", []):
-		if item.size() == 7 and int(item[0]) < Data.DOLLS.size() and bodies.size() < target_count():
-			_spawn(int(item[0]), Vector3(item[1], maxf(item[2], FLOOR + 0.1), item[3]), Vector3(item[4], item[5], item[6]))
+		if item.size() < 7 or int(item[0]) >= Data.DOLLS.size() or bodies.size() >= target_count():
+			continue
+		var at := Vector3(clampf(item[1], LEFT, RIGHT), clampf(item[2], FLOOR + 0.1, TOP + 0.5), clampf(item[3], BACK, FRONT))
+		_spawn(int(item[0]), at, Vector3(item[4], item[5], item[6]), int(item[7]) if item.size() > 7 else -1)
+
+
+# ------------------------------------------------------------------ 함께하기
+func settled() -> bool:
+	return state == State.MOVE and height >= TOP - 0.01 and _leaving.is_empty()
+
+
+func hand_over() -> Dictionary:
+	var result := super()
+	_held.clear()
+	for body in bodies:
+		body.freeze = true
+	return result
+
+
+func _resume(state_data: Dictionary) -> void:
+	state = State.MOVE
+	vel = Vector2.ZERO
+	_holding = false
+	_held.clear()
+	if not state_data.is_empty():
+		_match_state(state_data)
+	for body: RigidBody3D in bodies.duplicate():
+		if over_exit(_flat(body)):
+			# 조작하던 사람의 연결이 끊겼을 때 출구로 떨어지던 인형
+			bodies.erase(body)
+			body.queue_free()
+			release(body.get_meta("doll"))
+			continue
+		body.freeze = false
+		body.linear_velocity = Vector3.ZERO
+		body.sleeping = false
+
+
+## 이미 보이는 인형은 그대로 두고 위치만 정확히 맞춘다.
+func _match_state(state_data: Dictionary) -> void:
+	pos = Vector2(state_data.get("x", pos.x), state_data.get("z", pos.y)).clamp(Vector2(LEFT, BACK), Vector2(RIGHT, FRONT))
+	var kept := {}
+	for body: RigidBody3D in bodies.duplicate():
+		kept[body.get_meta("slot")] = body
+	var missing := []
+	for item: Array in state_data.get("dolls", []):
+		var body: RigidBody3D = kept.get(int(item[7])) if item.size() > 7 else null
+		if body == null or body.get_meta("doll") != int(item[0]):
+			missing.append(item)
+			continue
+		kept.erase(int(item[7]))
+		body.position = Vector3(item[1], item[2], item[3])
+		body.rotation = Vector3(item[4], item[5], item[6])
+	for slot: int in kept:
+		_remove_item(slot)
+	_load_state({"dolls": missing, "x": pos.x, "z": pos.y})
+
+
+func _dropping() -> Array[int]:
+	var dolls: Array[int] = []
+	for body in _leaving:
+		dolls.append(body.get_meta("doll"))
+	return dolls
+
+
+func _flags() -> int:
+	return state | (8 if not _held.is_empty() else 0) | (16 if _upset > 0.0 else 0)
+
+
+func _read_flags(flags: int) -> void:
+	state = mini(flags & 7, State.OPEN) as State
+	_holding = (flags & 8) != 0
+	_upset = 1.0 if (flags & 16) != 0 else 0.0
+
+
+func _tool() -> PackedFloat32Array:
+	return [pos.x, pos.y, height, _open, _swing.x, _swing.y]
+
+
+func _set_tool(values: PackedFloat32Array) -> void:
+	pos = Vector2(values[0], values[1])
+	height = values[2]
+	_open = values[3]
+	_swing = Vector2(values[4], values[5])
+
+
+func _slots() -> Array:
+	return (bodies + _leaving).map(func(body: RigidBody3D) -> int: return body.get_meta("slot"))
+
+
+func _body(slot: int) -> RigidBody3D:
+	for body in bodies:
+		if body.get_meta("slot") == slot:
+			return body
+	return null
+
+
+## 종류 1바이트, 위치 6바이트(mm), 회전 4바이트.
+func _item_bytes() -> int:
+	return 11
+
+
+func _items(full: bool) -> Dictionary:
+	var items := {}
+	for body: RigidBody3D in bodies + _leaving:
+		var data := PackedByteArray()
+		if full or not body.sleeping:
+			data.resize(11)
+			data[0] = body.get_meta("doll")
+			var at := body.position * 1000.0
+			var turn := Vector4(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w) * 127.0
+			for i in 3:
+				data.encode_s16(1 + i * 2, roundi(at[i]))
+			for i in 4:
+				data.encode_s8(7 + i, roundi(turn[i]))
+		items[body.get_meta("slot")] = data
+	return items
+
+
+func _read_item(feed: StreamPeerBuffer, slot: int, doll: int) -> Array:
+	var at := Vector3(feed.get_16(), feed.get_16(), feed.get_16()) / 1000.0
+	var turn := Quaternion(feed.get_8(), feed.get_8(), feed.get_8(), feed.get_8())
+	turn = turn.normalized() if turn.length_squared() > 1.0 else Quaternion.IDENTITY
+	var goal := Transform3D(Basis(turn), at)
+	var body := _body(slot)
+	if body and body.get_meta("doll") != doll:
+		_remove_item(slot)
+		body = null
+	if body == null:
+		body = _spawn(doll, at, goal.basis.get_euler(), slot)
+	return [body.transform, goal]
+
+
+func _move_item(slot: int, from: Variant, to: Variant, weight: float) -> void:
+	var body := _body(slot)
+	if body:
+		body.transform = (from as Transform3D).interpolate_with(to, weight)
+
+
+func _remove_item(slot: int) -> void:
+	var body := _body(slot)
+	if body:
+		bodies.erase(body)
+		body.queue_free()
 
 
 func view() -> Transform3D:

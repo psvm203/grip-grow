@@ -12,6 +12,8 @@ signal missions_changed
 signal mission_done(index: int, reward: float)
 signal goal_reached
 signal drawer_changed(cell: int)
+## 기계 앞에 나온 인형이 늘거나 줄었다.
+signal tray_changed(key: String)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
 ## 3: 스타를 정수로 세고, 인형 수와 자동 기계의 대기시간 업그레이드를 기계마다 나눈다.
@@ -19,11 +21,18 @@ signal drawer_changed(cell: int)
 const SAVE_VERSION := 4
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
+## 기록을 남겨 두는 손님 수. 넘치면 가장 오래전에 온 손님부터 지운다.
+const MAX_GUESTS := 40
 
 var save_path := "user://save.json"
 
 ## 지금 함께 플레이하는 인원. 저장하지 않는다.
 var players := 1
+## 제목 화면을 지나 게임을 시작했는지. 그 전에는 저장하지 않는다.
+var started := false
+## 다른 사람의 가게에 놀러 가 있는지. 그동안 내 저장 파일은 건드리지 않는다.
+var visiting := false
+var quitting := false
 
 var money := 0.0
 var bill := 0
@@ -46,6 +55,8 @@ var missions_done := 0
 var drawer: Array[Dictionary] = []
 ## 이미 해 봐서 더는 길을 안내하지 않는 일.
 var learned: Array[String] = []
+## 내 가게에 놀러 왔던 손님의 지폐, 크레딧, 가방. 다시 오면 돌려준다.
+var guests := {}
 var settings := {"music": 0.6, "sound": 0.8, "look": 1.0, "fullscreen": false}
 
 ## 기계와 컨베이어가 저장 직전에 자신의 상태를 machine_states, trays에 적는다.
@@ -64,6 +75,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not started:
+		return
 	play_seconds += delta
 	_autosave += delta
 	if _autosave >= AUTOSAVE_SECONDS:
@@ -72,8 +85,16 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit()
+
+
+## 방을 닫거나 방에서 나온 뒤 저장하고 게임을 끝낸다.
+func quit() -> void:
+	quitting = true
+	Net.close()
+	if started:
 		save_game()
-		get_tree().quit()
+	get_tree().quit()
 
 
 func reset() -> void:
@@ -99,6 +120,7 @@ func reset() -> void:
 	missions = []
 	missions_done = 0
 	learned = []
+	guests = {}
 	_change = 0.0
 	drawer = []
 	for i in DRAWER_CELLS:
@@ -150,6 +172,9 @@ func can_buy(id: String) -> bool:
 func buy(id: String) -> bool:
 	if not can_buy(id):
 		return false
+	if visiting:
+		Net.ask_buy(id)
+		return true
 	money -= cost(id)
 	levels[id] += 1
 	_income_factor = -1.0
@@ -315,16 +340,42 @@ func sell(doll: int) -> float:
 	return price
 
 
-func sell_from_bag() -> float:
+## 가방에서 가장 나중에 넣은 인형을 꺼낸다.
+func take_from_bag() -> int:
 	var doll: int = bag.pop_back()
 	bag_changed.emit()
-	return sell(doll)
+	return doll
+
+
+func sell_from_bag() -> float:
+	return sell(take_from_bag())
+
+
+## 가방 위로 보이는 인형. 맨 앞이 가장 나중에 넣은 인형이다.
+func bag_top() -> Array[int]:
+	var top := bag.slice(-3)
+	top.reverse()
+	return top
 
 
 func tray(key: String) -> Array:
 	if not trays.has(key):
 		trays[key] = []
 	return trays[key]
+
+
+func add_to_tray(key: String, doll: int) -> void:
+	tray(key).append(doll)
+	tray_changed.emit(key)
+
+
+## 기계 앞에 나온 인형을 하나 꺼낸다. 없으면 -1.
+func take_from_tray(key: String) -> int:
+	if tray(key).is_empty():
+		return -1
+	var doll: int = trays[key].pop_front()
+	tray_changed.emit(key)
+	return doll
 
 
 # ------------------------------------------------------------------ 미션
@@ -430,8 +481,144 @@ func learn(step: String) -> void:
 
 # ------------------------------------------------------------------ 서랍장
 func set_cell(index: int, field: String, value: int) -> void:
+	if visiting:
+		Net.ask_cell(index, field, value)
+		return
 	drawer[index][field] = value
 	drawer_changed.emit(index)
+
+
+func clear_cell(index: int) -> void:
+	if visiting:
+		Net.ask_cell(index, "", 0)
+		return
+	drawer[index] = empty_cell(index)
+	drawer_changed.emit(index)
+
+
+## 서랍장에 놓을 수 있는 값인지 확인한다.
+func is_cell_value(index: int, field: String, value: int) -> bool:
+	if index < 0 or index >= DRAWER_CELLS:
+		return false
+	match field:
+		"doll": return value == -1 or (value >= 0 and value < Data.DOLLS.size() and collected[value] > 0)
+		"wear": return value >= 0 and value < Data.WEARS.size()
+		"prop": return value >= 0 and value < Data.PROPS.size()
+		"paper": return value >= 0 and value < Data.WALLPAPERS.size()
+		"wear_color", "paper_color": return value >= 0 and value < Data.PALETTE.size()
+	return false
+
+
+# ------------------------------------------------------------------ 함께하기
+## 함께하는 모두가 똑같이 갖는 상태. 이름마다 따로 비교해 바뀐 것만 보낸다.
+func shared() -> Dictionary:
+	var boxes := {}
+	for key: String in trays:
+		# 벨트 위의 인형은 가게마다 따로 움직여 보여 준다.
+		if not key.begins_with("belt"):
+			boxes[key] = trays[key]
+	return {
+		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
+		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
+	}
+
+
+## 방 주인이 보낸 바뀐 상태를 받아들이고, 직접 바꾼 것처럼 화면에 알린다.
+func apply_shared(news: Dictionary) -> void:
+	var old_levels := levels
+	var old_collected := collected
+	var old_drawer := drawer
+	var had_goal := goal_done
+	money = news.get("money", money)
+	levels = news.get("levels", levels)
+	if news.has("collected"):
+		collected = []
+		collected.assign(news.collected)
+	if news.has("totals"):
+		total_dolls = news.totals[0]
+		total_sold = news.totals[1]
+		total_earned = news.totals[2]
+		missions_done = news.totals[3]
+		goal_done = news.totals[4]
+	if news.has("missions"):
+		missions.assign(news.missions)
+	if news.has("drawer"):
+		drawer = []
+		drawer.assign(news.drawer)
+	_income_factor = -1.0
+	if news.has("trays"):
+		for key: String in news.trays:
+			if tray(key) != news.trays[key]:
+				trays[key] = news.trays[key]
+				tray_changed.emit(key)
+	if news.has("money"):
+		money_changed.emit()
+	for id: String in levels:
+		if old_levels.get(id, 0) != levels[id]:
+			upgraded.emit(id)
+	for doll in collected.size():
+		var before := old_collected[doll]
+		if collected[doll] <= before:
+			continue
+		for step in Data.ALBUM_STEPS.size():
+			if before < Data.ALBUM_STEPS[step] and collected[doll] >= Data.ALBUM_STEPS[step]:
+				album_reached.emit(doll, step)
+		doll_won.emit(doll, Data.DOLLS[doll].kind)
+	if news.has("missions"):
+		missions_changed.emit()
+	for i in drawer.size():
+		if old_drawer[i] != drawer[i]:
+			drawer_changed.emit(i)
+	if goal_done and not had_goal:
+		goal_reached.emit()
+
+
+## 사람마다 따로 갖는 것. 가방은 방 주인이 직접 센다.
+func personal() -> Dictionary:
+	return {"bill": bill, "coins": coins, "exchange_left": exchange_left, "exchange_ready": exchange_ready, "learned": learned}
+
+
+## 손님의 기록. 처음 온 손님이면 빈 지갑과 빈손으로 시작한다.
+func guest(id: String) -> Dictionary:
+	var record: Dictionary = guests.get(id, {})
+	# 다시 넣어 가장 최근에 온 손님이 맨 뒤에 있게 한다.
+	guests.erase(id)
+	guests[id] = record
+	while guests.size() > MAX_GUESTS:
+		guests.erase(guests.keys()[0])
+	record.merge({"name": "", "bill": 0, "coins": 0, "exchange_left": 0, "exchange_ready": 0, "bag": [], "learned": []})
+	return record
+
+
+## 손님이 보낸 지폐와 크레딧을 기록에 적는다.
+static func update_guest(record: Dictionary, news: Dictionary) -> void:
+	for key: String in ["bill", "coins", "exchange_left", "exchange_ready"]:
+		if news.get(key) is int:
+			record[key] = clampi(news[key], 0, 1_000_000_000)
+	if news.get("learned") is Array:
+		record.learned = news.learned.filter(func(step: Variant) -> bool: return step is String and step.length() < 20).slice(0, 30)
+
+
+## 다른 사람의 가게로 들어간다. 설정과 이미 해 본 일은 내 것을 그대로 쓴다.
+func visit(data: Dictionary) -> void:
+	var kept := settings.duplicate()
+	var known := learned.duplicate()
+	from_dict(data)
+	settings = kept
+	for step in known:
+		learn(step)
+	visiting = true
+
+
+## 내 가게로 돌아온다.
+func go_home() -> void:
+	visiting = false
+	started = false
+	players = 1
+	var kept := settings.duplicate()
+	if not load_game():
+		reset()
+	settings = kept
 
 
 # ------------------------------------------------------------------ 저장
@@ -441,7 +628,7 @@ func to_dict() -> Dictionary:
 		"exchange_left": exchange_left, "exchange_ready": exchange_ready, "learned": learned,
 		"collected": _collected_by_id(), "total_dolls": total_dolls, "total_sold": total_sold, "total_earned": total_earned,
 		"play_seconds": play_seconds, "goal_done": goal_done, "trays": trays, "machines": machine_states,
-		"missions": missions, "missions_done": missions_done, "drawer": drawer, "settings": settings,
+		"missions": missions, "missions_done": missions_done, "drawer": drawer, "settings": settings, "guests": guests,
 	}
 
 
@@ -487,9 +674,21 @@ func from_dict(data: Dictionary) -> void:
 	var saved_settings: Dictionary = data.get("settings", {})
 	for key: String in settings:
 		settings[key] = saved_settings.get(key, settings[key])
+	_load_guests(data.get("guests", {}))
 	_income_factor = -1.0
 	fill_missions()
 	_finish_missions()
+
+
+func _load_guests(saved: Dictionary) -> void:
+	for id: String in saved:
+		var record := guest(id)
+		var old: Dictionary = saved[id]
+		record.name = str(old.get("name", ""))
+		for key: String in ["bill", "coins", "exchange_left", "exchange_ready"]:
+			record[key] = int(old.get(key, 0))
+		record.bag = _valid_dolls(old.get("bag", []))
+		record.learned = old.get("learned", [])
 
 
 ## 예전 버전의 저장 내용을 지금 형식으로 바꾼다. 원래 내용은 건드리지 않는다.
@@ -563,7 +762,7 @@ static func _valid_dolls(list: Array) -> Array:
 
 func save_game() -> void:
 	_autosave = 0.0
-	if not saving_enabled:
+	if not saving_enabled or visiting:
 		return
 	saving.emit()
 	# 쓰는 도중 꺼져도 기존 저장이 남도록 임시 파일을 만든 뒤 바꾼다.

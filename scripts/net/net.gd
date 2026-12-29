@@ -1,0 +1,857 @@
+extends Node
+## 함께하기(멀티 플레이)의 연결과, 방 주인과 손님이 주고받는 모든 내용을 맡는 오토로드(Net).
+## 진짜 상태는 방 주인의 게임에 있다. 손님은 하고 싶은 일을 방 주인에게 부탁(ask_*)하고, 바뀐 상태를 받아 보여 준다.
+## 스타와 업그레이드, 인형 수, 미션, 서랍장은 함께 쓰고, 지폐와 크레딧, 가방은 사람마다 따로 갖는다.
+
+## 함께하는 사람이나 방의 상태가 바뀌었다.
+signal room_changed
+## 손님으로 들어왔다. data에는 방 주인의 가게가 담겨 있다.
+signal entered(data: Dictionary)
+## 손님으로 있던 방에서 나왔다. 스스로 나왔으면 reason이 비어 있다.
+signal left(reason: String)
+## 참가하지 못했다.
+signal refused(reason: String)
+signal person_came(person_name: String)
+signal person_gone(person_name: String)
+## 기계를 쓰겠다고 한 결과.
+signal claimed(key: String, ok: bool)
+## 다른 사람이 업그레이드를 샀다.
+signal bought(id: String, by: int)
+
+enum Role { ALONE, HOST, GUEST }
+
+const MAX_PEOPLE := 4
+const PORT := 24750
+## 다른 프로그램이 쓰고 있으면 2씩 건너뛰며 찾아보는 횟수. 바로 다음 번호는 방 찾기에 쓴다.
+const PORT_TRIES := 3
+const SYNC_SECONDS := 0.05
+const PERSONAL_SECONDS := 0.5
+const JOIN_SECONDS := 6.0
+## 헤어질 때 마지막 소식이 전해지기를 기다리는 시간(1/1000초).
+const PART_MSEC := 600
+const NAME_LENGTH := 8
+const HOST_ID := 1
+const LONG := 1000
+
+var role := Role.ALONE
+var joining := false
+## 함께하는 사람: 번호 → {"name", "color"}. 방 주인은 늘 1번이다.
+var people := {}
+## 기계를 쓰는 중인 사람: 기계 이름 → 번호.
+var occupants := {}
+var port := PORT
+## 방을 열 때 처음 써 보는 번호와, 손님을 받는 네트워크 주소("*"는 전부). 검사할 때만 바꾼다.
+var first_port := PORT
+var bind_ip := "*"
+## 사람과 기계를 화면에 보여 주는 곳.
+var stage: Together
+var lobby: Lobby
+## 내 이름과 마지막으로 들어간 주소. id는 다시 왔을 때 나를 알아보게 하는 임의의 글자다.
+var profile := {"id": "", "name": "", "address": ""}
+var profile_path := "user://profile.json"
+## 방 주인에게 달라고 했지만 아직 받지 못한 인형 수.
+var asked := 0
+
+## 방 주인만 쓰는 값. 손님의 기록 이름과, 문을 두드린 뒤 들어오기를 기다리는 손님.
+var _members := {}
+var _waiting := {}
+var _sent := {}
+var _sync_wait := 0.0
+var _buyer := HOST_ID
+## 방을 닫거나 나가면서 마지막 소식을 주고받는 중인지.
+var _parting := false
+## 손님만 쓰는 값.
+var _personal := 0
+var _personal_wait := 0.0
+var _join_wait := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	load_profile()
+	people = {HOST_ID: {"name": profile.name, "color": 0}}
+	lobby = Lobby.new()
+	add_child(lobby)
+	var api := multiplayer as SceneMultiplayer
+	api.auth_callback = _on_auth
+	api.auth_timeout = JOIN_SECONDS
+	api.server_relay = false
+	api.peer_authenticating.connect(_on_knock)
+	api.peer_authentication_failed.connect(func(id: int) -> void:
+		_waiting.erase(id)
+		if joining:
+			_give_up("방에 들어가지 못했어요."))
+	multiplayer.peer_connected.connect(_on_arrived)
+	multiplayer.peer_disconnected.connect(_on_gone)
+	multiplayer.connection_failed.connect(func() -> void: _give_up("방을 찾지 못했어요. 주소를 확인해 주세요."))
+	multiplayer.server_disconnected.connect(func() -> void: _leave("방 주인과 연결이 끊겼어요.", false))
+	Game.upgraded.connect(func(id: String) -> void:
+		if role == Role.HOST:
+			_tell(_bought, [id, _buyer])
+			if _buyer != HOST_ID:
+				bought.emit(id, _buyer))
+	Game.mission_done.connect(func(index: int, reward: float) -> void:
+		if role == Role.HOST:
+			_tell(_mission, [index, reward]))
+
+
+func _process(delta: float) -> void:
+	if joining:
+		_join_wait -= delta
+		if _join_wait <= 0.0:
+			_give_up("방을 찾지 못했어요. 주소를 확인해 주세요.")
+	elif role == Role.HOST:
+		_sync_wait -= delta
+		if _sync_wait <= 0.0:
+			sync()
+	elif role == Role.GUEST:
+		_personal_wait -= delta
+		if _personal_wait <= 0.0:
+			send_personal()
+
+
+func is_guest() -> bool:
+	return role == Role.GUEST
+
+
+func is_online() -> bool:
+	return role != Role.ALONE
+
+
+func my_id() -> int:
+	return multiplayer.get_unique_id() if role == Role.GUEST else HOST_ID
+
+
+func name_of(id: int) -> String:
+	return people[id].name if people.has(id) else "친구"
+
+
+func color_of(id: int) -> Color:
+	return Avatar.COLORS[people[id].color if people.has(id) else 0]
+
+
+func my_color() -> int:
+	return people[my_id()].color if people.has(my_id()) else 0
+
+
+## 다른 사람이 쓰고 있는 기계인지 알려 준다.
+func is_taken(key: String) -> bool:
+	return occupants.has(key) and occupants[key] != my_id()
+
+
+## 이 기계를 내 게임에서 직접 움직이는지. 아무도 쓰지 않는 기계는 방 주인이 움직인다.
+func runs(key: String) -> bool:
+	return occupants.get(key, HOST_ID) == my_id()
+
+
+# ------------------------------------------------------------------ 이름과 주소
+func load_profile() -> void:
+	profile = {"id": "", "name": "", "address": ""}
+	if FileAccess.file_exists(profile_path):
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(profile_path)) == OK and json.data is Dictionary:
+			for key: String in profile:
+				profile[key] = str(json.data.get(key, "")).left(64)
+	profile.name = clean_name(profile.name)
+	if profile.id.is_empty():
+		profile.id = Crypto.new().generate_random_bytes(8).hex_encode()
+		profile.name = clean_name(Data.DOLLS.pick_random().name)
+
+
+func save_profile() -> void:
+	var file := FileAccess.open(profile_path, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(profile))
+
+
+## 방에 들어가 있지 않을 때만 바꿀 수 있다.
+func set_my_name(text: String) -> void:
+	if role == Role.ALONE:
+		profile.name = clean_name(text)
+		people[HOST_ID].name = profile.name
+
+
+static func clean_name(text: String) -> String:
+	var plain := ""
+	for letter in text.strip_edges().left(NAME_LENGTH * 2):
+		if letter.unicode_at(0) >= 32:
+			plain += letter
+	plain = plain.left(NAME_LENGTH).strip_edges()
+	return plain if plain else "친구"
+
+
+static func version() -> String:
+	return ProjectSettings.get_setting("application/config/version")
+
+
+# ------------------------------------------------------------------ 방 열기, 참가하기
+## 방을 연다. 실패하면 까닭을, 성공하면 빈 글을 돌려준다.
+func open_room() -> String:
+	if role != Role.ALONE or joining:
+		return "이미 함께하고 있어요."
+	for i in PORT_TRIES:
+		var peer := ENetMultiplayerPeer.new()
+		peer.set_bind_ip(bind_ip)
+		# 자리가 다 찼을 때도 까닭을 알려 줄 수 있게 연결은 조금 더 받는다.
+		if peer.create_server(first_port + i * 2, MAX_PEOPLE + 1) == OK:
+			port = first_port + i * 2
+			multiplayer.multiplayer_peer = peer
+			role = Role.HOST
+			save_profile()
+			_sent.clear()
+			lobby.answer(port)
+			_people_changed()
+			return ""
+	return "방을 열지 못했어요. 게임을 껐다 켜고 다시 해 보세요."
+
+
+## 주소는 "192.168.0.5"나 "192.168.0.5:24752"처럼 적는다.
+func join(address: String) -> void:
+	if role != Role.ALONE or joining:
+		return
+	var place := address.strip_edges()
+	var number := PORT
+	# IPv6 주소에는 쌍점이 여러 개 들어간다.
+	if place.count(":") == 1 and place.get_slice(":", 1).is_valid_int():
+		number = int(place.get_slice(":", 1))
+		place = place.get_slice(":", 0)
+	var peer := ENetMultiplayerPeer.new()
+	if place.is_empty() or number < 1 or number > 65535 or peer.create_client(place, number) != OK:
+		refused.emit("주소를 확인해 주세요.")
+		return
+	profile.address = address.strip_edges()
+	save_profile()
+	joining = true
+	_join_wait = JOIN_SECONDS
+	multiplayer.multiplayer_peer = peer
+	room_changed.emit()
+
+
+func cancel_join() -> void:
+	if joining:
+		_give_up("")
+
+
+func _give_up(reason: String) -> void:
+	if not joining:
+		return
+	joining = false
+	_hang_up()
+	room_changed.emit()
+	refused.emit(reason)
+
+
+## 방을 닫거나 방에서 나간다.
+func close() -> void:
+	cancel_join()
+	if role == Role.HOST:
+		# 손님이 쓰던 기계와 지갑을 돌려받을 때까지 잠깐 기다린다.
+		multiplayer.multiplayer_peer.refuse_new_connections = true
+		_tell(_closing, [])
+		_parting = true
+		_wait_for(func() -> bool: return _members.is_empty())
+		for id: int in _members.keys():
+			_forget(id)
+		lobby.stop()
+		_hang_up()
+		_parting = false
+		role = Role.ALONE
+		_people_changed()
+	elif role == Role.GUEST:
+		_leave("")
+
+
+func _leave(reason: String, reachable := true) -> void:
+	if role != Role.GUEST or _parting:
+		return
+	if reachable:
+		# 바로 끊으면 마지막에 보낸 것이 버려지므로, 방 주인이 다 받고 끊어 줄 때까지 잠깐 기다린다.
+		if stage:
+			stage.release_all()
+		send_personal()
+		_bye.rpc_id(HOST_ID)
+		_parting = true
+		_wait_for(func() -> bool: return multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED)
+		_parting = false
+	_hang_up()
+	role = Role.ALONE
+	people = {HOST_ID: {"name": profile.name, "color": 0}}
+	occupants.clear()
+	asked = 0
+	left.emit(reason)
+	room_changed.emit()
+
+
+func _wait_for(done: Callable) -> void:
+	var limit := Time.get_ticks_msec() + PART_MSEC
+	while not done.call() and Time.get_ticks_msec() < limit:
+		(multiplayer as SceneMultiplayer).poll()
+		OS.delay_msec(3)
+
+
+func _hang_up() -> void:
+	var peer := multiplayer.multiplayer_peer
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if peer:
+		peer.close()
+
+
+# ------------------------------------------------------------------ 문 두드리기
+func _on_knock(id: int) -> void:
+	if joining:
+		var hello := {"game": "grip-grow", "version": version(), "id": profile.id, "name": profile.name}
+		(multiplayer as SceneMultiplayer).send_auth(id, JSON.stringify(hello).to_utf8_buffer())
+
+
+func _on_auth(id: int, data: PackedByteArray) -> void:
+	var api := multiplayer as SceneMultiplayer
+	var json := JSON.new()
+	var ok := data.size() < LONG and json.parse(data.get_string_from_utf8()) == OK and json.data is Dictionary
+	if joining:
+		var why: String = str(json.data.get("why", "")) if ok else "방에 들어가지 못했어요."
+		if why.is_empty():
+			api.complete_auth(id)
+		else:
+			_give_up.call_deferred(why)
+		return
+	if role != Role.HOST or _waiting.has(id) or people.has(id):
+		return
+	var reason := _refusal(json.data) if ok else "알 수 없는 손님이에요."
+	api.send_auth(id, JSON.stringify({"why": reason}).to_utf8_buffer())
+	if reason:
+		# 까닭이 전해질 시간을 준 뒤 연결을 끊는다.
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			if role == Role.HOST and api.get_authenticating_peers().has(id):
+				api.disconnect_peer(id))
+		return
+	_waiting[id] = {"id": _guest_id(str(json.data.get("id", "")).left(32)), "name": clean_name(str(json.data.get("name", "")))}
+	api.complete_auth(id)
+
+
+func _refusal(hello: Dictionary) -> String:
+	if hello.get("game") != "grip-grow":
+		return "알 수 없는 손님이에요."
+	if hello.get("version") != version():
+		return "게임 버전이 서로 달라요. 방 주인은 %s 버전이에요." % version()
+	if people.size() + _waiting.size() >= MAX_PEOPLE:
+		return "방이 가득 찼어요. 최대 %d명까지 함께할 수 있어요." % MAX_PEOPLE
+	return ""
+
+
+## 한 컴퓨터에서 게임을 여러 개 켜면 같은 id로 들어오므로 뒤에 번호를 붙여 구분한다.
+func _guest_id(id: String) -> String:
+	var used := _members.values() + _waiting.values().map(func(guest: Dictionary) -> String: return guest.id)
+	var unique := id
+	var count := 2
+	while used.has(unique):
+		unique = "%s-%d" % [id, count]
+		count += 1
+	return unique
+
+
+func _on_arrived(id: int) -> void:
+	if role != Role.HOST or not _waiting.has(id):
+		return
+	var info: Dictionary = _waiting[id]
+	_waiting.erase(id)
+	_members[id] = info.id
+	Game.guest(info.id).name = info.name
+	var color := 0
+	while people.values().any(func(person: Dictionary) -> bool: return person.color == color):
+		color += 1
+	people[id] = {"name": info.name, "color": color}
+	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
+	if line:
+		line.set_timeout(32, 5000, 12000)
+	_people_changed()
+	# 기계의 상태는 저장할 때처럼 한곳에 모아 보낸다.
+	Game.saving.emit()
+	var shop := Game.to_dict()
+	for key: String in ["settings", "guests", "learned"]:
+		shop.erase(key)
+	shop.merge(Game.guest(info.id), true)
+	_welcome.rpc_id(id, {"game": shop, "people": people, "occupants": occupants, "belts": stage.belt_items() if stage else {}})
+	person_came.emit(info.name)
+
+
+func _on_gone(id: int) -> void:
+	_waiting.erase(id)
+	if role != Role.HOST or not _members.has(id):
+		return
+	var who := name_of(id)
+	_forget(id)
+	_people_changed()
+	person_gone.emit(who)
+
+
+## 떠난 손님이 쓰던 기계를 방 주인이 이어받는다.
+func _forget(id: int) -> void:
+	for key: String in occupants.keys():
+		if occupants[key] == id:
+			occupants.erase(key)
+			if stage:
+				stage.take_over(key, {})
+	_members.erase(id)
+	people.erase(id)
+	_occupants_changed()
+
+
+func _people_changed() -> void:
+	Game.players = people.size()
+	if role == Role.HOST:
+		_tell(_people, [people])
+	room_changed.emit()
+
+
+func _occupants_changed() -> void:
+	if role == Role.HOST:
+		_tell(_occupied, [occupants])
+
+
+## 들어온 모든 손님에게 보낸다. 바뀐 상태를 먼저 보내서 소식과 숫자가 어긋나지 않게 한다.
+func _tell(call: Callable, values: Array) -> void:
+	if role != Role.HOST or _members.is_empty() or _parting:
+		return
+	sync()
+	for id: int in _members:
+		callv("rpc_id", [id, call.get_method()] + values)
+
+
+# ------------------------------------------------------------------ 공유하는 상태
+## 지난번에 보낸 뒤로 바뀐 것만 보낸다.
+func sync() -> void:
+	_sync_wait = SYNC_SECONDS
+	if role != Role.HOST or _members.is_empty() or _parting:
+		return
+	var all := Game.shared()
+	var news := {}
+	for key: String in all:
+		var mark := hash(all[key])
+		if _sent.get(key) != mark:
+			_sent[key] = mark
+			news[key] = all[key]
+	if news.is_empty():
+		return
+	for id: int in _members:
+		_shared.rpc_id(id, news)
+
+
+func send_personal() -> void:
+	_personal_wait = PERSONAL_SECONDS
+	if role != Role.GUEST or not Game.visiting:
+		return
+	var mine := Game.personal()
+	var mark := hash(mine)
+	if mark != _personal:
+		_personal = mark
+		_keep.rpc_id(HOST_ID, mine)
+
+
+# ------------------------------------------------------------------ 하고 싶은 일
+func ask_buy(id: String) -> void:
+	_buy.rpc_id(HOST_ID, id, Game.level(id))
+
+
+func ask_cell(index: int, field: String, value: int) -> void:
+	_cell.rpc_id(HOST_ID, index, field, value)
+
+
+## 기계 앞에 나온 인형을 달라고 한다.
+func ask_doll(key: String) -> void:
+	asked += 1
+	_take.rpc_id(HOST_ID, key)
+
+
+func ask_sell(doll: int, from: Vector3, hurry: float) -> void:
+	_sell.rpc_id(HOST_ID, doll, from, hurry)
+
+
+## 기계를 쓰겠다고 한다. 결과는 claimed로 알려 준다.
+func claim(key: String) -> void:
+	if role == Role.GUEST:
+		if stage and stage.is_mine(key):
+			claimed.emit(key, true)
+		else:
+			_claim.rpc_id(HOST_ID, key)
+		return
+	if is_taken(key):
+		claimed.emit(key, false)
+		return
+	if not occupants.has(key):
+		occupants[key] = HOST_ID
+		_occupants_changed()
+	claimed.emit(key, true)
+
+
+## 다 쓴 기계를 내놓는다. state는 손님이 방 주인에게 넘기는 기계의 상태다.
+func release(key: String, state: Dictionary) -> void:
+	occupants.erase(key)
+	if role == Role.GUEST:
+		_release.rpc_id(HOST_ID, key, state)
+	else:
+		_occupants_changed()
+
+
+## 기계에서 인형이 나왔다. 스타와 인형 수는 방 주인이 센다.
+func win(key: String, doll: int) -> void:
+	if role == Role.GUEST:
+		_win.rpc_id(HOST_ID, key, doll)
+	else:
+		_count_win(key, doll, 0 if key.begins_with("auto_") else HOST_ID)
+
+
+func _count_win(key: String, doll: int, by: int) -> void:
+	Game.win_doll(doll)
+	Game.add_to_tray(key, doll)
+	_tell(_won, [key, doll, by])
+	if by != HOST_ID and stage:
+		stage.show_win(key, doll, by)
+
+
+func tell_sale(doll: int, from: Vector3, price: float, hurry: float, by: int) -> void:
+	_tell(_sold, [doll, from, price, hurry, by])
+
+
+func tell_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
+	_tell(_belt, [belt, doll, from, distance])
+
+
+func send_pose(place: Vector2, yaw: float, working: bool) -> void:
+	if role == Role.GUEST:
+		_pose.rpc_id(HOST_ID, place, yaw, working)
+	elif role == Role.HOST:
+		for id: int in _members:
+			_friend_pose.rpc_id(id, HOST_ID, place, yaw, working)
+
+
+func send_look(look: Dictionary) -> void:
+	if role == Role.GUEST:
+		_look.rpc_id(HOST_ID, look)
+	elif role == Role.HOST:
+		_tell(_friend_look, [HOST_ID, look])
+
+
+func send_machine(key: String, data: PackedByteArray) -> void:
+	if role == Role.GUEST:
+		_machine.rpc_id(HOST_ID, key, data)
+	else:
+		_pass_machine(key, data, HOST_ID)
+
+
+func _pass_machine(key: String, data: PackedByteArray, from: int) -> void:
+	for id: int in _members:
+		if id != from:
+			_friend_machine.rpc_id(id, key, data)
+
+
+## 가게를 새로 만들면 기계도 모두 새것이 되므로 아무도 쓰지 않는 상태로 되돌린다.
+## 손님은 내가 쓰던 기계만 잊는다. 나머지는 방 주인이 알려 준다.
+func forget_machines() -> void:
+	asked = 0
+	for key: String in occupants.keys():
+		if role != Role.GUEST or occupants[key] == my_id():
+			occupants.erase(key)
+	_occupants_changed()
+
+
+## 가게를 새로 만든 뒤 모든 기계의 모습을 다시 달라고 한다.
+func ask_machines() -> void:
+	if role == Role.GUEST:
+		_want_machines.rpc_id(HOST_ID)
+
+
+# ------------------------------------------------------------------ 손님이 방 주인에게
+func _asker() -> int:
+	var id := multiplayer.get_remote_sender_id()
+	return id if role == Role.HOST and _members.has(id) else 0
+
+
+func _record(id: int) -> Dictionary:
+	return Game.guest(_members[id])
+
+
+static func _is_doll(doll: int) -> bool:
+	return doll >= 0 and doll < Data.DOLLS.size()
+
+
+## 가게 안의 위치로 바꾼다.
+static func _inside(at: Vector3) -> Vector3:
+	return at.clamp(Vector3(-20, 0, -10), Vector3(20, 4, 10)) if at.is_finite() else Vector3.ZERO
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _keep(news: Dictionary) -> void:
+	var id := _asker()
+	if id:
+		Game.update_guest(_record(id), news)
+
+
+## 손님이 나가겠다고 했다. 앞서 보낸 것은 이미 다 받았으므로 연결을 끊어도 된다.
+@rpc("any_peer", "call_remote", "reliable")
+func _bye() -> void:
+	var id := _asker()
+	if id:
+		_on_gone(id)
+		(multiplayer as SceneMultiplayer).disconnect_peer(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _buy(upgrade: String, level: int) -> void:
+	var id := _asker()
+	# 두 사람이 동시에 사도 한 단계만 사지게 본 단계가 그대로일 때만 산다.
+	if id == 0 or not Game.levels.has(upgrade) or Game.level(upgrade) != level:
+		return
+	_buyer = id
+	Game.buy(upgrade)
+	_buyer = HOST_ID
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _cell(index: int, field: String, value: int) -> void:
+	if _asker() == 0:
+		return
+	if field.is_empty() and index >= 0 and index < Game.DRAWER_CELLS:
+		Game.clear_cell(index)
+	elif Game.is_cell_value(index, field, value):
+		Game.set_cell(index, field, value)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _take(key: String) -> void:
+	var id := _asker()
+	if id == 0:
+		return
+	var bag: Array = _record(id).bag
+	var doll := -1
+	if bag.size() < Game.bag_size() and Game.trays.has(key) and not key.begins_with("belt"):
+		doll = Game.take_from_tray(key)
+	if doll >= 0:
+		bag.append(doll)
+		sync()
+	_given.rpc_id(id, key, doll)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _sell(doll: int, from: Vector3, hurry: float) -> void:
+	var id := _asker()
+	if id == 0:
+		return
+	var bag: Array = _record(id).bag
+	var place := bag.rfind(doll)
+	if place < 0:
+		return
+	bag.remove_at(place)
+	from = _inside(from)
+	hurry = clampf(hurry, 0.0, 1.0) if is_finite(hurry) else 0.0
+	var price := Game.sell(doll)
+	if stage:
+		stage.show_sale(doll, from, price, hurry, id)
+	tell_sale(doll, from, price, hurry, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _win(key: String, doll: int) -> void:
+	var id := _asker()
+	if id and _is_doll(doll) and stage and stage.has_machine(key):
+		_count_win(key, doll, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _claim(key: String) -> void:
+	var id := _asker()
+	if id == 0:
+		return
+	if occupants.has(key) or stage == null or not stage.has_machine(key) or key.begins_with("auto_"):
+		_claimed.rpc_id(id, key, false, {})
+		return
+	occupants[key] = id
+	_claimed.rpc_id(id, key, true, stage.hand_over(key))
+	_occupants_changed()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _release(key: String, state: Dictionary) -> void:
+	var id := _asker()
+	if id == 0 or occupants.get(key) != id:
+		return
+	occupants.erase(key)
+	if stage:
+		stage.take_over(key, state if _is_plain(state, 0) else {})
+	_occupants_changed()
+
+
+## 숫자와 글자, 그것을 담은 목록으로만 이루어졌는지 확인한다.
+static func _is_plain(value: Variant, depth: int) -> bool:
+	if value is int or value is bool or (value is String and value.length() < 20):
+		return true
+	if value is float:
+		return is_finite(value)
+	if depth > 2:
+		return false
+	if value is Array:
+		return value.size() <= Machine.SLOTS and value.all(func(item: Variant) -> bool: return _is_plain(item, depth + 1))
+	if value is Dictionary:
+		return value.size() <= 16 and value.keys().all(func(key: Variant) -> bool: return key is String and _is_plain(value[key], depth + 1))
+	return false
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _want_machines() -> void:
+	if _asker() and stage:
+		stage.send_everything()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _look(look: Dictionary) -> void:
+	var id := _asker()
+	if id == 0 or not _is_plain(look, 0):
+		return
+	if stage:
+		stage.show_look(id, look)
+	for other: int in _members:
+		if other != id:
+			_friend_look.rpc_id(other, id, look)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _pose(place: Vector2, yaw: float, working: bool) -> void:
+	var id := _asker()
+	if id == 0 or not place.is_finite() or not is_finite(yaw):
+		return
+	place = place.clamp(Vector2(-20, -10), Vector2(20, 10))
+	if stage:
+		stage.show_pose(id, place, yaw, working)
+	for other: int in _members:
+		if other != id:
+			_friend_pose.rpc_id(other, id, place, yaw, working)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func _machine(key: String, data: PackedByteArray) -> void:
+	var id := _asker()
+	if id == 0 or occupants.get(key) != id or data.size() > 4096:
+		return
+	if stage:
+		stage.show_machine(key, data)
+	_pass_machine(key, data, id)
+
+
+# ------------------------------------------------------------------ 방 주인이 손님에게
+@rpc("authority", "call_remote", "reliable")
+func _welcome(data: Dictionary) -> void:
+	if not joining:
+		return
+	joining = false
+	role = Role.GUEST
+	people = data.people
+	occupants = data.occupants
+	asked = 0
+	_personal = 0
+	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(HOST_ID)
+	if line:
+		line.set_timeout(32, 5000, 12000)
+	entered.emit(data)
+	room_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _closing() -> void:
+	_leave.call_deferred("방 주인이 방을 닫았어요.")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _people(list: Dictionary) -> void:
+	if role != Role.GUEST:
+		return
+	var before := people
+	people = list
+	Game.players = people.size()
+	for id: int in people:
+		if not before.has(id):
+			person_came.emit(people[id].name)
+	for id: int in before:
+		if not people.has(id):
+			person_gone.emit(before[id].name)
+	room_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _occupied(list: Dictionary) -> void:
+	if role == Role.GUEST:
+		occupants = list
+
+
+@rpc("authority", "call_remote", "reliable")
+func _shared(news: Dictionary) -> void:
+	if role == Role.GUEST and Game.visiting:
+		Game.apply_shared(news)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _bought(id: String, by: int) -> void:
+	if role == Role.GUEST and by != my_id():
+		bought.emit(id, by)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _mission(index: int, reward: float) -> void:
+	if role == Role.GUEST:
+		Game.mission_done.emit(index, reward)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _given(key: String, doll: int) -> void:
+	asked = maxi(0, asked - 1)
+	if role != Role.GUEST or doll < 0:
+		return
+	Game.bag.append(doll)
+	Game.bag_changed.emit()
+	if stage:
+		stage.show_given(key, doll)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _claimed(key: String, ok: bool, state: Dictionary) -> void:
+	if role != Role.GUEST:
+		return
+	if ok:
+		occupants[key] = my_id()
+		if stage:
+			stage.take_over(key, state)
+	claimed.emit(key, ok)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _won(key: String, doll: int, by: int) -> void:
+	if role == Role.GUEST and by != my_id() and stage:
+		stage.show_win(key, doll, by)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sold(doll: int, from: Vector3, price: float, hurry: float, by: int) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_sale(doll, from, price, hurry, by)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_belt(belt, doll, from, distance)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _friend_look(id: int, look: Dictionary) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_look(id, look)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _friend_pose(id: int, place: Vector2, yaw: float, working: bool) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_pose(id, place, yaw, working)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func _friend_machine(key: String, data: PackedByteArray) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_machine(key, data)

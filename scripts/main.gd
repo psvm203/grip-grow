@@ -22,6 +22,9 @@ const WITHDRAW_TIME := 1.0
 const EYE := 1.5
 const LOOK_SPEED := 0.0022
 const LOOK_LIMIT := 1.35
+const START := Vector3(-11.5, 0, 4.8)
+## 함께 시작할 때 서로 겹치지 않게 비켜서는 거리.
+const START_GAPS: Array[float] = [0.0, 1.1, -1.1, 2.2]
 
 var mode := Mode.TITLE
 var player: Player
@@ -37,6 +40,7 @@ var current: Machine
 var atm_show: AtmShow
 var exchange_show: ExchangeShow
 var counter_show: CounterShow
+var together: Together
 
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
@@ -99,6 +103,8 @@ func _ready() -> void:
 	camera.add_child(_hands)
 	hud = Hud.new()
 	add_child(hud)
+	together = Together.new(self)
+	add_child(together)
 	build_world()
 	hud.start_pressed.connect(start_game)
 	hud.restart_pressed.connect(_restart)
@@ -108,6 +114,10 @@ func _ready() -> void:
 	hud.drawer.closed.connect(leave)
 	hud.drawer.cell_changed.connect(func(index: int) -> void: cabinet.select(index))
 	Game.upgraded.connect(_on_upgraded)
+	Net.claimed.connect(_on_claimed)
+	Net.entered.connect(_on_entered)
+	Net.left.connect(_on_left)
+	Net.room_changed.connect(_place_extras)
 	if Game.settings.fullscreen and DisplayServer.get_name() != "headless":
 		SettingsWindow.apply_fullscreen()
 	hud.show_title(FileAccess.file_exists(Game.save_path))
@@ -117,6 +127,7 @@ func _ready() -> void:
 
 
 func start_game() -> void:
+	Game.started = true
 	hud.hide_title()
 	mode = Mode.WALK
 	_change_view(1.1)
@@ -127,9 +138,7 @@ func start_game() -> void:
 func _restart() -> void:
 	hud.transition("새로운 시작!", func() -> void:
 		leave()
-		if world:
-			world.free()
-			world = null
+		_clear_world()
 		Game.erase_save()
 		build_world()
 		hud.refresh_all()
@@ -137,14 +146,101 @@ func _restart() -> void:
 			start_game())
 
 
+# ------------------------------------------------------------------ 함께하기
+## 친구의 가게에 들어간다. 내 가게는 저장해 두었다가 나올 때 다시 연다.
+func _on_entered(data: Dictionary) -> void:
+	leave()
+	hud.close_windows()
+	if Game.started:
+		Game.save_game()
+	_clear_world()
+	Game.visit(data.game)
+	Game.players = Net.people.size()
+	build_world()
+	for key: String in data.belts:
+		if belts().has(key):
+			(belts()[key] as Conveyor).set_items(data.belts[key])
+	hud.refresh_all()
+	start_game()
+	Net.ask_machines()
+	hud.transition("%s 님의 가게에 왔어요!" % Net.name_of(Net.HOST_ID), Callable(), true)
+
+
+## 친구의 가게에서 나와 내 가게의 제목 화면으로 돌아간다.
+func _on_left(reason: String) -> void:
+	if Game.quitting:
+		# 게임을 끄는 중이면 놀러 가 있는 동안 바꾼 설정만 내 저장에 남긴다.
+		process_mode = Node.PROCESS_MODE_DISABLED
+		_clear_world()
+		Game.go_home()
+		if FileAccess.file_exists(Game.save_path):
+			Game.save_game()
+		return
+	leave()
+	hud.close_windows()
+	_clear_world()
+	Game.go_home()
+	build_world()
+	hud.refresh_all()
+	mode = Mode.TITLE
+	hud.show_title(FileAccess.file_exists(Game.save_path), reason)
+	_view_blend = 1.0
+	_update_frozen()
+	hud.transition("내 가게로 돌아왔어요", Callable(), true)
+
+
+## 여럿이 되면 전에 추가로 설치해 둔 기계를 다시 놓는다. 혼자가 되어도 가게를 새로 만들 때까지는 치우지 않는다.
+func _place_extras() -> void:
+	for key: String in FRONT_SLOTS:
+		if _is_installed(key) and Game.has_machine(machine_kind(key)) and not machines.has(key):
+			_place_machine(key)
+	_place_conveyor()
+
+
+## 다른 사람에게 보여 줄 내 위치: [위치, 바라보는 방향, 기계를 조작하는 중인지]
+func pose() -> Array:
+	if current:
+		var at := (stations[current.key] as Station).pad_position()
+		return [Vector2(at.x, at.z), current.global_rotation.y, true]
+	var place := player.global_position
+	return [Vector2(snappedf(place.x, 0.001), snappedf(place.z, 0.001)), snappedf(look_yaw, 0.01), false]
+
+
+## 다른 사람에게 보여 줄 내 가방과 손.
+func look() -> Dictionary:
+	return {"dolls": Array(Game.bag_top()), "note": _note if Game.bill > 0 and Game.level("card") == 0 else 0}
+
+
+func belts() -> Dictionary:
+	var result := {}
+	for belt: Conveyor in [conveyor, front_conveyor]:
+		if belt:
+			result[belt.key] = belt
+	return result
+
+
+func lift_at(at: Vector3) -> float:
+	return Conveyor.HEIGHT if _over_belt(at) else 0.0
+
+
 # ------------------------------------------------------------------ 가게 만들기
-func build_world() -> void:
-	if world:
-		world.free()
+func _clear_world() -> void:
+	for machine: Machine in machines.values():
+		machine.hand_in()
 	machines.clear()
 	stations.clear()
 	conveyor = null
 	front_conveyor = null
+	cabinet = null
+	if world:
+		world.free()
+		world = null
+
+
+func build_world() -> void:
+	_clear_world()
+	Net.forget_machines()
+	_gather_leftovers()
 	_last_machine = "claw"
 	world = Node3D.new()
 	# 가게의 물건은 화면을 그릴 때마다 움직인다. 물리 주기로 움직이는 기계와 주인공만 따로 보간한다.
@@ -165,13 +261,25 @@ func build_world() -> void:
 	_place_conveyor()
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-	player.position = Vector3(-11.5, 0, 4.8)
+	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, 0)
 	world.add_child(player)
 	turn_view(0.8, -0.05)
 	_guide = Toys.make("machines/pin_arrow", 2.6)
 	(_guide as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(_guide as MeshInstance3D).set_instance_shader_parameter("glow", 0.35)
 	world.add_child(_guide)
+
+
+## 혼자일 때는 놓지 않는 추가 기계 앞에 인형이 남아 있으면 처음 기계로 옮긴다.
+func _gather_leftovers() -> void:
+	for key: String in FRONT_SLOTS:
+		if not _is_installed(key) and not Game.tray(key).is_empty():
+			Game.tray(machine_kind(key)).append_array(Game.tray(key))
+			Game.trays.erase(key)
+	var belt: Array = Game.trays.get("belt_front", [])
+	if not belt.is_empty() and not FRONT_SLOTS.keys().any(_is_installed):
+		Game.tray("belt").append_array(belt)
+		Game.trays.erase("belt_front")
 
 
 ## ATM, 크레딧 교환기, 판매대의 연출을 붙인다.
@@ -282,6 +390,7 @@ func _place_machine(key: String) -> void:
 	var machine := Machine.create(kind, auto)
 	machine.key = key
 	machine.hue = HUES.get(key, 0.0)
+	machine.mirror = not Net.runs(key)
 	station.add_child(machine)
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
@@ -361,8 +470,12 @@ func _on_machine_sound(sound: String, machine: Machine) -> void:
 	elif sound == "win" and mode != Mode.TITLE:
 		Sfx.play(sound, -14.0)
 	if sound == "win":
-		var at := machine.to_global(Machine.TRAY_AT + Vector3(0, 0.3, 0.1))
-		Effects.burst(world, at, Color("fff0a8"), 14, "sparkle", 2.2)
+		celebrate(machine)
+
+
+## 인형이 나온 기계 앞에 반짝이를 뿌린다.
+func celebrate(machine: Machine) -> void:
+	Effects.burst(world, machine.to_global(Machine.TRAY_AT + Vector3(0, 0.3, 0.1)), Color("fff0a8"), 14, "sparkle", 2.2)
 
 
 # ------------------------------------------------------------------ 입력
@@ -372,7 +485,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		SettingsWindow.apply_fullscreen()
 		return
 	if mode == Mode.TITLE:
-		if event.is_action_pressed("action"):
+		if hud.open_window():
+			if event.is_action_pressed("back"):
+				hud.close_windows()
+		elif event.is_action_pressed("action"):
 			start_game()
 		return
 	if event is InputEventMouseMotion:
@@ -399,6 +515,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.open_album()
 		elif event.is_action_pressed("menu_settings"):
 			hud.open_settings()
+		elif event.is_action_pressed("menu_together"):
+			hud.open_together()
 	if hud.open_window():
 		return
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
@@ -434,14 +552,30 @@ func _interact() -> void:
 		if machine.auto:
 			hud.toast("로봇이 알아서 뽑고 있어요", Ui.SOFT)
 			return
-		current = machine
-		current.set_played(true)
-		_last_machine = machine.key
-		mode = Mode.MACHINE
-		_change_view()
-		hud.show_machine(machine)
-		Sfx.play("click")
+		Net.claim(near.kind)
 	_update_frozen()
+
+
+## 기계를 써도 되면 바로 조작을 시작한다. 그사이 다른 일을 하고 있으면 together가 기계를 다시 내놓는다.
+func _on_claimed(key: String, ok: bool) -> void:
+	if not machines.has(key) or mode != Mode.WALK or hud.open_window():
+		return
+	if not ok:
+		Sfx.play("deny")
+		hud.toast(_taken_text(key), Ui.SOFT)
+		return
+	current = machines[key]
+	current.set_played(true)
+	_last_machine = key
+	mode = Mode.MACHINE
+	_change_view()
+	hud.show_machine(current)
+	Sfx.play("click")
+	_update_frozen()
+
+
+func _taken_text(key: String) -> String:
+	return "%s 님이 뽑는 중이에요" % Net.name_of(Net.occupants.get(key, 0))
 
 
 func leave() -> void:
@@ -549,7 +683,7 @@ func _process(delta: float) -> void:
 	_feed_conveyor()
 	_flush_sales(delta)
 	_update_guide(near)
-	player.lift = Conveyor.HEIGHT if _over_belt(player.global_position) else 0.0
+	player.lift = lift_at(player.global_position)
 	if current:
 		hud.update_machine(current)
 	hud.stars_on_the_way = counter_show.pending
@@ -642,21 +776,30 @@ func _run_counter(near: Station, delta: float) -> void:
 		return
 	_sell_wait = clampf(1.4 / Game.bag.size(), 0.05, 0.22)
 	var from := _hands.load_place()
-	var doll: int = Game.bag[-1]
-	var price := Game.sell_from_bag()
+	var hurry := 1.0 - _sell_wait / 0.22
+	var doll := Game.take_from_bag()
 	Sfx.play("pickup")
 	Game.learn("counter")
-	_show_sale(doll, from, price, 1.0 - _sell_wait / 0.22, true)
+	if Net.is_guest():
+		# 방 주인이 값을 치르면 함께하는 모두의 화면에 판매하는 모습이 나온다.
+		Net.ask_sell(doll, from, hurry)
+		return
+	var price := Game.sell(doll)
+	show_sale(doll, from, price, hurry, true)
+	Net.tell_sale(doll, from, price, hurry, Net.HOST_ID)
 
 
 ## 컨베이어로 도착한 인형을 판다.
 func _sell(doll: int, at: Vector3) -> void:
+	if Net.is_guest():
+		return
 	var price := Game.sell(doll)
-	_show_sale(doll, at, price, 0.6, false)
+	show_sale(doll, at, price, 0.6, false)
+	Net.tell_sale(doll, at, price, 0.6, 0)
 
 
 ## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다.
-func _show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
+func show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
 	if counter_show.has_room() and camera.global_position.distance_to(from) < 15.0:
 		counter_show.sell(doll, from, price, hurry, to_player)
 		return
@@ -693,11 +836,20 @@ func _run_pickup(near: Station, delta: float) -> void:
 	if conveyor or near == null or not machines.has(near.kind) or _pick_wait > 0.0:
 		return
 	var machine: Machine = machines[near.kind]
-	if Game.tray(machine.key).is_empty() or Game.bag.size() >= Game.bag_size():
+	# 손님은 달라고 한 인형이 도착하기 전에 다음 인형을 부탁할 수 있다.
+	if Game.tray(machine.key).size() <= Net.asked or Game.bag.size() + Net.asked >= Game.bag_size():
 		return
 	_pick_wait = 0.09
-	var doll := machine.take_from_tray()
+	if Net.is_guest():
+		Net.ask_doll(machine.key)
+		return
+	var doll := Game.take_from_tray(machine.key)
 	Game.take_to_bag(doll)
+	show_pickup(machine, doll)
+
+
+## 기계 앞의 인형을 챙기는 모습.
+func show_pickup(machine: Machine, doll: int) -> void:
 	Game.learn("pickup")
 	Sfx.play("pickup")
 	if mode == Mode.WALK:
@@ -705,7 +857,7 @@ func _run_pickup(near: Station, delta: float) -> void:
 
 
 func _feed_conveyor() -> void:
-	if conveyor == null:
+	if conveyor == null or Net.is_guest():
 		return
 	for key: String in machines:
 		var machine: Machine = machines[key]
@@ -715,7 +867,9 @@ func _feed_conveyor() -> void:
 		var belt := front_conveyor if FRONT_SLOTS.has(key) else conveyor
 		var entry := belt.entry_for(at.x)
 		if belt.is_free(entry):
-			belt.put(machine.take_from_tray(), at, entry)
+			var doll := Game.take_from_tray(key)
+			belt.put(doll, at, entry)
+			Net.tell_belt(belt.key, doll, at, entry)
 
 
 ## 다음에 갈 곳: [설비, 안내 문구, 할 일의 이름]
@@ -736,6 +890,10 @@ func _next_goal() -> Array:
 		for kind in Data.KINDS:
 			if machines.has(kind) and not Game.knows(kind):
 				machine = kind
+		# 다른 사람이 쓰는 중이면 비어 있는 같은 종류의 기계를 알려 준다.
+		for key: String in machines:
+			if Net.is_taken(machine) and machine_kind(key) == machine_kind(machine) and not (machines[key] as Machine).auto and not Net.is_taken(key):
+				machine = key
 		return [machine, "%s 앞에서 클릭하세요" % Data.MACHINES[machine_kind(machine)].name, machine_kind(machine)]
 	if Game.bill > 0:
 		return ["exchange", "크레딧 교환기에 지폐를 넣으세요", "exchange"]
@@ -758,8 +916,12 @@ func _update_guide(near: Station) -> void:
 	var ready := false
 	if mode == Mode.WALK and hud.open_window() == null:
 		if near and machines.has(near.kind) and _faces(near):
-			ready = not (machines[near.kind] as Machine).auto
-			hint = "클릭해서 %s 시작" % Data.MACHINES[(machines[near.kind] as Machine).kind].name if ready else "로봇이 자동으로 뽑고 있어요"
+			var machine: Machine = machines[near.kind]
+			ready = not machine.auto and not Net.is_taken(near.kind)
+			if ready:
+				hint = "클릭해서 %s 시작" % Data.MACHINES[machine.kind].name
+			else:
+				hint = "로봇이 자동으로 뽑고 있어요" if machine.auto else _taken_text(near.kind)
 		elif near and near.kind == "drawer" and _faces(near):
 			ready = true
 			hint = "클릭해서 서랍장 꾸미기"
@@ -771,7 +933,7 @@ func _update_guide(near: Station) -> void:
 	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
 	if working and near.progress >= 0.0:
 		hint = ""
-	hud.set_hint(hint, atan2(way.x, -way.z) if _guide.visible and not ready else NAN)
+	hud.set_hint(hint, atan2(way.x, -way.z) if _guide.visible and hint == goal[1] else NAN)
 	hud.set_aimed(ready)
 	hud.point_upgrades(shopping and mode == Mode.WALK)
 	hud.set_work(near.note if working else "", near.progress if working else -1.0, near.icon if working else "")

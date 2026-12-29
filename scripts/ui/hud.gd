@@ -10,6 +10,7 @@ signal window_changed
 var upgrades: UpgradeWindow
 var album: AlbumWindow
 var settings: SettingsWindow
+var together: TogetherWindow
 var drawer: DrawerPanel
 var ending: Ending
 
@@ -28,6 +29,7 @@ var _money: Label
 var _shown_money := 0.0
 var _coins: Label
 var _coin_chip: PanelContainer
+var _people: VBoxContainer
 var _goal: Label
 var _percent: Label
 var _goal_bar: ProgressBar
@@ -54,6 +56,7 @@ var _fade: ColorRect
 var _fade_label: Label
 var _dot_wait := 0.0
 var _pop_tween: Tween
+var _fade_tween: Tween
 
 
 func _ready() -> void:
@@ -82,6 +85,13 @@ func _ready() -> void:
 		window.closed.connect(func() -> void: window_changed.emit())
 	_build_toasts()
 	_build_title()
+	# 제목 화면에서도 열 수 있게 제목보다 위에 둔다.
+	together = TogetherWindow.new()
+	_root.add_child(together)
+	together.closed.connect(func() -> void: window_changed.emit())
+	together.room_opened.connect(func() -> void:
+		if title_open():
+			start_pressed.emit())
 	ending = Ending.new()
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
@@ -93,6 +103,10 @@ func _ready() -> void:
 	Game.mission_done.connect(_on_mission_done)
 	Game.album_reached.connect(_on_album)
 	Game.goal_reached.connect(_on_goal)
+	Net.room_changed.connect(_on_room)
+	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
+	Net.person_gone.connect(func(who: String) -> void: toast("%s 님이 나갔어요" % who, Ui.SOFT, "ui_friends"))
+	Net.bought.connect(_on_friend_bought)
 	refresh_all()
 
 
@@ -143,6 +157,31 @@ func _build_wallet() -> void:
 	line.add_child(Ui.icon("ui_credit", 38))
 	_coins = Ui.label("", 24)
 	line.add_child(_coins)
+	_people = Ui.column(6)
+	column.add_child(_people)
+
+
+## 함께하는 사람을 색과 이름으로 보여 준다. 혼자일 때는 숨긴다.
+func _on_room() -> void:
+	Ui.clear(_people)
+	if Net.people.size() > 1:
+		for id: int in Net.people:
+			var chip := Ui.panel(Color(1, 0.98, 0.965, 0.92), 18, 6, 4)
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			var line := Ui.row(8)
+			chip.add_child(line)
+			line.add_child(Ui.dot(Net.color_of(id)))
+			line.add_child(Ui.label(Net.name_of(id) + ("(나)" if id == Net.my_id() else "") + " ", 20))
+			_people.add_child(chip)
+	# 여럿일 때만 살 수 있는 업그레이드가 나타나거나 사라진다.
+	if upgrades.visible:
+		upgrades.refresh()
+
+
+func _on_friend_bought(id: String, by: int) -> void:
+	if id != "shop":
+		toast("%s 님이 %s 샀어요" % [Net.name_of(by), Data.with_eul(Data.title(id, Game.level(id) - 1))], Color("b07ad0"), Data.picture(id, Game.level(id) - 1))
 
 
 func _build_goal() -> void:
@@ -213,7 +252,7 @@ func _build_menu() -> void:
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(_menu)
-	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings]]:
+	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together]]:
 		var button := Ui.button("%s" % item[0], item[3], 20)
 		button.icon = Ui.texture(item[1])
 		button.expand_icon = true
@@ -386,13 +425,19 @@ func _build_title() -> void:
 	name_rows.add_child(Ui.outlined(Ui.label("인형을 뽑아 가게를 키워요", 34, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 14))
 
 
-func show_title(has_save: bool) -> void:
+## notice는 친구의 방에서 나온 까닭처럼 제목 화면에서 알려 줄 말이다.
+func show_title(has_save: bool, notice := "") -> void:
 	_play.visible = false
 	_toasts.visible = false
 	_title.visible = true
 	var rows := _title.get_child(0)
 	for child in rows.get_children():
 		child.queue_free()
+	if notice:
+		var note := Ui.panel(Color(1, 0.985, 0.97, 0.97), 24, 14, 10)
+		note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		note.add_child(Ui.label(notice, 26))
+		rows.add_child(note)
 	var start := Ui.button("이어서 하기" if has_save else "시작하기", Ui.PINK, 36)
 	start.custom_minimum_size = Vector2(340, 88)
 	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -405,6 +450,12 @@ func show_title(has_save: bool) -> void:
 		info.add_child(Ui.outlined(Ui.label("%s · 인형 %s개 ·" % [Data.SHOPS[Game.level("shop")], Data.comma(Game.total_dolls)], 24), Color.WHITE, 10))
 		info.add_child(Ui.icon("ui_star", 30))
 		info.add_child(Ui.outlined(Ui.label(Data.short(Game.money), 24), Color.WHITE, 10))
+	var friends := Ui.button("함께하기", Ui.MINT, 26)
+	friends.custom_minimum_size = Vector2(340, 62)
+	friends.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	friends.pressed.connect(open_together)
+	rows.add_child(friends)
+	if has_save:
 		var fresh := Ui.button("새로하기", Ui.LILAC, 26)
 		fresh.custom_minimum_size = Vector2(340, 62)
 		fresh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -447,13 +498,22 @@ func _build_fade() -> void:
 	_fade.add_child(_fade_label)
 
 
-## 화면을 덮은 동안 action을 실행하고 다시 보여 준다.
-func transition(text: String, action: Callable) -> void:
+## 화면을 덮은 동안 action을 실행하고 다시 보여 준다. at_once가 참이면 곧바로 덮는다.
+func transition(text: String, action: Callable, at_once := false) -> void:
 	_fade_label.text = text
 	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _fade_tween and _fade_tween.is_valid():
+		# 앞의 전환이 하려던 일은 마저 한다.
+		_fade_tween.custom_step(10.0)
+		_fade_tween.kill()
 	var tween := create_tween()
-	tween.tween_property(_fade, "modulate:a", 1.0, 0.35)
-	tween.tween_callback(action)
+	_fade_tween = tween
+	if at_once:
+		_fade.modulate.a = 1.0
+	else:
+		tween.tween_property(_fade, "modulate:a", 1.0, 0.35)
+	if action.is_valid():
+		tween.tween_callback(action)
 	tween.tween_interval(1.1)
 	tween.tween_property(_fade, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(func() -> void: _fade.mouse_filter = Control.MOUSE_FILTER_IGNORE)
@@ -577,14 +637,14 @@ func _on_album(doll: int, step: int) -> void:
 
 # ------------------------------------------------------------------ 창
 func open_window() -> GameWindow:
-	for window: GameWindow in [upgrades, album, settings, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, ending]:
 		if window.visible:
 			return window
 	return null
 
 
 func close_windows() -> void:
-	for window: GameWindow in [upgrades, album, settings, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, ending]:
 		window.close()
 
 
@@ -606,3 +666,7 @@ func open_album() -> void:
 
 func open_settings() -> void:
 	_toggle(settings)
+
+
+func open_together() -> void:
+	_toggle(together)

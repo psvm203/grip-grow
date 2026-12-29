@@ -32,6 +32,9 @@ var _ring: Node3D
 var _arrow: MeshInstance3D
 var _zone: MeshInstance3D
 var _arrow_kick := 0.0
+## 누른 횟수(0~255에서 돈다)와, 따라 보여 줄 때 고리가 앞서거나 뒤처진 각도.
+var _presses := -1
+var _lag := 0.0
 
 
 func _build() -> void:
@@ -115,10 +118,7 @@ func _apply_levels() -> void:
 
 
 func _step(delta: float) -> void:
-	_time += delta
-	_arrow_kick = move_toward(_arrow_kick, 0.0, delta * 4.0)
-	angle = wrapf(angle + ring_speed() * delta, -PI, PI)
-	_ring.rotation.y = angle
+	_turn(delta)
 	if _in_attempt:
 		_cool -= delta
 		if _cool <= 0.0 and not pins.any(func(pin: Pin) -> bool: return pin.falling):
@@ -126,6 +126,17 @@ func _step(delta: float) -> void:
 			finish_attempt()
 	elif input_fire and pay():
 		_press()
+	_draw(delta)
+
+
+func _turn(delta: float) -> void:
+	_time += delta
+	_arrow_kick = move_toward(_arrow_kick, 0.0, delta * 4.0)
+	angle = wrapf(angle + ring_speed() * delta, -PI, PI)
+	_ring.rotation.y = angle
+
+
+func _draw(delta: float) -> void:
 	for pin in pins:
 		_step_pin(pin, delta)
 	_arrow.position = Vector3(0, RING_Y + 0.24 - _arrow_kick * 0.06, CENTER_Z + RING + 0.03)
@@ -135,6 +146,7 @@ func _step(delta: float) -> void:
 ## 화살표에 가까운 빨래집게를 골라 벌린다. 얼마나 맞았는지는 소리와 벌어진 모양으로 알 수 있다.
 func _press() -> void:
 	_in_attempt = true
+	_presses = (_presses + 1) % 256
 	_cool = 0.8
 	_arrow_kick = 1.0
 	var order: Array[Dictionary] = []
@@ -170,6 +182,8 @@ func _step_pin(pin: Pin, delta: float) -> void:
 	for i in 2:
 		pin.halves[i].rotation.z = (0.08 + pin.shown * 0.42) * (1.0 if i == 0 else -1.0)
 	if pin.doll < 0:
+		if mirror:
+			return
 		pin.wait -= delta
 		if pin.wait <= 0.0:
 			_hang(pin, Game.roll_doll(kind), 0.0)
@@ -184,7 +198,8 @@ func _step_pin(pin: Pin, delta: float) -> void:
 			pin.doll = -1
 			pin.wait = 0.9
 			pin.toy.visible = false
-			release(doll)
+			if not mirror:
+				release(doll)
 			return
 	# 매달린 인형은 도는 동안 살짝 흔들린다.
 	var sway := sin(_time * 2.4 + pin.node.rotation.y * 3.0) * 0.06
@@ -220,6 +235,98 @@ func _load_state(state: Dictionary) -> void:
 		if doll >= 0 and doll < Data.DOLLS.size():
 			_hang(pins[i], doll, saved[i][1])
 	angle = state.get("angle", angle)
+
+
+# ------------------------------------------------------------------ 함께하기
+func _follow(delta: float) -> void:
+	_turn(delta)
+	# 조금씩 어긋난 고리의 각도를 눈에 띄지 않게 맞춘다.
+	var fix := _lag * minf(1.0, delta * 6.0)
+	_lag -= fix
+	angle = wrapf(angle + fix, -PI, PI)
+	_draw(delta)
+
+
+## 고리는 보이던 각도에서 이어서 돈다. 그래야 누르려던 때에 맞춰 누를 수 있다.
+func _resume(state: Dictionary) -> void:
+	_lag = 0.0
+	_in_attempt = false
+	if state.is_empty():
+		return
+	var now := angle
+	for pin in pins:
+		pin.falling = false
+		pin.doll = -1
+		pin.toy.visible = false
+	_load_state(state)
+	angle = now
+
+
+func hand_over() -> Dictionary:
+	_in_attempt = false
+	_lag = 0.0
+	_presses = -1
+	return super()
+
+
+func _dropping() -> Array[int]:
+	var dolls: Array[int] = []
+	for pin in pins:
+		if pin.falling:
+			dolls.append(pin.doll)
+	return dolls
+
+
+## 각도와 시간, 누른 횟수, 빨래집게마다 인형 종류(없으면 255)와 벌어진 정도(떨어지는 중이면 255)를 보낸다.
+func write_net(_full: bool) -> PackedByteArray:
+	var out := StreamPeerBuffer.new()
+	out.put_half(angle)
+	out.put_float(_time)
+	out.put_u8(maxi(0, _presses))
+	for pin in pins:
+		out.put_u8(pin.doll if pin.doll >= 0 else 255)
+		out.put_u8(255 if pin.falling else roundi(clampf(pin.open, 0.0, 1.0) * 254.0))
+	return out.data_array
+
+
+func read_net(data: PackedByteArray) -> void:
+	if data.size() != 7 + pins.size() * 2:
+		return
+	var feed := StreamPeerBuffer.new()
+	feed.data_array = data
+	var now := feed.get_half()
+	var time := feed.get_float()
+	if not is_finite(now) or not is_finite(time):
+		return
+	_lag = wrapf(now - angle, -PI, PI)
+	if absf(time - _time) > 0.1:
+		_time = time
+	var presses := feed.get_u8()
+	if _presses >= 0 and presses != _presses:
+		_arrow_kick = 1.0
+	_presses = presses
+	for pin in pins:
+		var doll := feed.get_u8()
+		var open := feed.get_u8()
+		if doll >= Data.DOLLS.size():
+			# 떨어지던 인형은 끝까지 떨어지게 둔다.
+			if not pin.falling:
+				pin.doll = -1
+				pin.toy.visible = false
+			continue
+		if pin.doll < 0 and open == 255:
+			# 여기서는 이미 다 떨어진 인형이다.
+			continue
+		if pin.doll != doll:
+			_hang(pin, doll, 0.0)
+			pin.falling = false
+			pin.fall_y = 0.0
+			pin.pop = 0.0
+		pin.open = open / 254.0 if open < 255 else 1.0
+		if open == 255 and not pin.falling:
+			pin.falling = true
+			pin.fall_speed = 0.0
+			pin.fall_y = 0.0
 
 
 func view() -> Transform3D:
