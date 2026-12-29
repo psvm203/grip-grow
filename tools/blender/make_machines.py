@@ -2,7 +2,7 @@
 
 blender --background --factory-startup --python tools/blender/make_machines.py [-- 이름 ... 확인용.png]
 이름을 주면 그것만 만든다.
-내부 공간은 네 기계 모두 X ±1.0, Y(깊이) -0.8 ~ 0.9, Z 0.9 ~ 2.5 이다.
+내부 공간은 여섯 기계 모두 X ±1.0, Y(깊이) -0.8 ~ 0.9, Z 0.9 ~ 2.5 이다.
 """
 import os
 import sys
@@ -101,6 +101,79 @@ def gun_cabinet():
         ball((-1.05 + i * 0.3, -1.3, 2.42), (0.15, 0.03, 0.09), color, seg=10)
     prism(star_outline(0.17, 0.085), 0.06, "#ffe28a", pos=(0.2, -0.95, 0.42), bevel=0.02)
     prism(star_outline(0.09, 0.045), 0.06, "#ffe28a", pos=(0.47, -0.95, 0.34), bevel=0.012)
+
+
+def _clouds(spots, color, y=0.935):
+    for x, z, size in spots:
+        for dx, dz, r in ((0, 0, 0.09), (-0.1, -0.02, 0.065), (0.1, -0.02, 0.07)):
+            ball((x + dx * size, y, z + dz * size), (r * size, 0.02, r * size * 0.8), color, seg=12)
+
+
+# 윷판 계단의 높이와 깊이. 게임의 YutMachine.ROW_Y, ROW_Z와 같다(깊이는 부호가 반대).
+YUT_ROWS = ((0.99, -0.2), (1.27, 0.1), (1.57, 0.4), (1.91, 0.68))
+
+
+def yut_cabinet():
+    cabinet("#ffdf9c", WHITE, "#f0a94a", "#fff6e2")
+    outlet(-0.66, "#f0a94a")
+    coin_slot(0.86)
+    box((0.1, -1.06, 0.88), (1.5, 0.36, 0.12), WHITE, 0.05, rot=(14, 0, 0))
+    # 윷을 던지는 멍석
+    box((0, -0.56, 0.925), (1.7, 0.48, 0.012), "#f3dcae", 0.005)
+    for i in range(3):
+        box((0, -0.41 - i * 0.15, 0.9285), (1.7, 0.012, 0.01), "#e6c78d", 0.003)
+    # 한 줄로 이어진 55칸을 접어 올린 계단. 칸은 앞쪽 비탈에 붙는다.
+    for i, (top, depth) in enumerate(YUT_ROWS):
+        back = 0.93
+        face_low = depth - 0.055
+        outline = [(face_low, 0.9), (face_low, top - 0.09), (depth + 0.012, top), (back, top), (back, 0.9)]
+        prism(outline, 2.04, ("#ffeac0", "#ffe3ae")[i % 2], rot=(0, 0, 90), bevel=0.008)
+    # 보름달과 구름, 청사초롱
+    cyl((-0.62, 0.935, 2.2), 0.17, 0.02, "#fff2b0", rot=(90, 0, 0), bevel=0.006, seg=32)
+    _clouds(((-0.42, 2.1, 1.0), (-0.84, 2.28, 0.8)), "#ffffff", 0.915)
+    for x in (-0.9, -0.34):
+        tube([(x, 0.7, 2.46), (x, 0.7, 2.4)], 0.006, "#8a6a58", sides=5)
+        cyl((x, 0.7, 2.335), 0.05, 0.075, "#ff8f94", bevel=0.012, gloss=True, seg=18)
+        cyl((x, 0.7, 2.26), 0.05, 0.075, "#8fb4f0", bevel=0.012, gloss=True, seg=18)
+        cyl((x, 0.7, 2.385), 0.032, 0.025, "#ffd35c", bevel=0.005, gloss=True, seg=14)
+        cyl((x, 0.7, 2.212), 0.032, 0.02, "#ffd35c", bevel=0.005, gloss=True, seg=14)
+    for x, turn in ((0.05, -14), (0.2, 4), (0.36, 20)):
+        box((x, -0.95, 0.42), (0.085, 0.05, 0.42), WHITE, 0.024, rot=(0, turn, 0))
+        for z in (-0.1, 0, 0.1):
+            box((x + math.sin(math.radians(turn)) * z, -0.978, 0.42 + z), (0.04, 0.01, 0.014), "#e8a14a", 0.003, rot=(0, turn + 45, 0))
+
+
+# 농구 관중석의 높이와 깊이. 게임의 HoopMachine.STAND와 같다.
+STANDS = ((1.04, 0.5), (1.22, 0.7))
+
+
+def hoop_cabinet():
+    cabinet("#ffbf9f", WHITE, "#f5835a", "#fff1e6")
+    outlet(-0.66, "#f5835a")
+    coin_slot(0.86)
+    box((0.1, -1.06, 0.87), (1.5, 0.4, 0.1), "#ffe0a3", 0.04)
+    # 코트 바닥과 흰 선
+    box((0, -0.18, 0.925), (2.02, 1.24, 0.014), "#f6c994", 0.005)
+    for i in range(7):
+        box((-0.87 + i * 0.29, -0.18, 0.9285), (0.008, 1.24, 0.01), "#e9b67c", 0.002)
+    points = [(math.cos(a) * 0.55, 0.42 - math.sin(a) * 0.78, 0.934) for a in (i / 24 * math.pi for i in range(25))]
+    tube(points, 0.011, WHITE, sides=6)
+    ring((0, -0.5, 0.934), 0.2, 0.011, WHITE, sides=6)
+    # 관중석
+    for i, (top, depth) in enumerate(STANDS):
+        box((0, (depth - 0.09 + 0.94) / 2, (top + 0.9) / 2), (2.04, 0.94 - depth + 0.09, top - 0.9), ("#c9e4ff", "#b3d6fb")[i], 0.02)
+        box((0, depth - 0.085, top - 0.012), (2.04, 0.02, 0.03), WHITE, 0.008)
+    # 골대가 미끄러지는 가로대
+    for z in (1.72, 1.92):
+        cyl((0, 0.88, z), 0.022, 2.06, METAL, rot=(0, 90, 0), gloss=True, seg=12)
+    ball((0.16, -0.95, 0.42), (0.17, 0.05, 0.17), "#ff9a5c", seg=22)
+    # 농구공의 줄
+    for side in (-1, 0, 1):
+        points = [(0.16 + side * 0.06 + side * 0.055 * k * k, -0.95 - 0.052 * math.sqrt(max(0.0, 1 - 0.55 * k * k)), 0.42 + 0.145 * k) for k in (i / 6 - 1 for i in range(13))]
+        tube(points, 0.007, "#8a4f3a", sides=6)
+    tube([(0.16 + 0.165 * k, -0.95 - 0.052 * math.sqrt(1 - 0.75 * k * k), 0.42) for k in (i / 6 - 1 for i in range(13))], 0.007, "#8a4f3a", sides=6)
+    for x, z, r in ((0.45, 0.32, 0.075), (0.5, 0.52, 0.05)):
+        prism(star_outline(r, r * 0.5), 0.05, WHITE, pos=(x, -0.95, z), bevel=0.01)
 
 
 # ---------------------------------------------------------------- 움직이는 부품
@@ -216,6 +289,127 @@ def auto_robot():
     ball((0, 0, 0.77), (0.045,) * 3, "#ff7f8f", gloss=True, seg=10)
 
 
+# ---------------------------------------------------------------- 윷놀이 부품
+def yut_stick():
+    """윷가락. X축으로 눕고, 등(둥근 쪽)이 아래, 배(평평한 쪽)가 위다. 길이 0.3."""
+    count = 14
+    outline = [(-math.cos(i / count * math.pi) * 0.036, 0.008 - math.sin(i / count * math.pi) * 0.036) for i in range(count + 1)]
+    prism(outline, 0.3, "#c98f5e", rot=(0, 0, 90), bevel=0.006)
+    box((0, 0, 0.0095), (0.286, 0.06, 0.006), "#fff0cc", 0.002)
+    for x in (-0.09, 0, 0.09):
+        for turn in (45, -45):
+            box((x, 0, 0.0125), (0.044, 0.009, 0.004), "#b9703f", 0.001, rot=(0, 0, turn))
+
+
+def _horse(sad):
+    """윷판의 말. 발밑이 원점이고 키가 1이다."""
+    body, mane, base = "#8fc4f7", "#5f8fd8", "#ffd35c"
+    cyl((0, 0, 0.07), 0.3, 0.14, base, top=0.27, bevel=0.04, gloss=True, seg=26)
+    ball((0, 0, 0.3), (0.25, 0.23, 0.24), body, seg=20)
+    center, radii = (0, -0.03, 0.62), (0.3, 0.28, 0.27)
+    ball(center, radii, body, seg=22)
+    ball((0, -0.24, 0.53), (0.15, 0.12, 0.11), "#d9ecff", seg=16)
+    for side in (-1, 1):
+        cyl((side * 0.15, 0, 0.89), 0.06, 0.16, body, rot=(0, side * 10, 0), top=0.015, bevel=0.015, seg=12)
+        ball((side * 0.05, -0.35, 0.555), (0.014, 0.01, 0.018), "#7f9ec4", gloss=True, seg=8)
+    for i in range(5):
+        a = math.radians(-5 + i * 30)
+        ball((0, 0.02 + math.sin(a) * 0.27, 0.64 + math.cos(a) * 0.27), (0.07, 0.08, 0.08), mane, seg=10)
+    if not sad:
+        face(center, radii, spread=0.14, height=0.05, eye=0.042, mouth=None)
+        arc((0, -0.36, 0.5), 0.04, 0.008, INK, 205, 335)
+        return
+    for side in (-1, 1):
+        x, y, z = surface(center, radii, side * 0.14, 0.05, 0.01)
+        tube([(x + side * 0.045, y + 0.02, z + 0.045), (x - side * 0.035, y - 0.012, z), (x + side * 0.045, y + 0.02, z - 0.045)], 0.013, INK, gloss=True, sides=6)
+        ball((x + side * 0.05, y, z - 0.11), (0.035, 0.022, 0.05), "#7cc8ff", gloss=True, seg=10)
+    ball((0, -0.355, 0.49), (0.045, 0.02, 0.035), "#b8405e", gloss=True, seg=12)
+
+
+def yut_horse():
+    _horse(False)
+
+
+def yut_horse_sad():
+    _horse(True)
+
+
+def yut_tile():
+    """보통 칸. XZ 평면에 서고 앞(-Y)을 본다. 게임에서 색을 입힌다."""
+    box((0, 0, 0), (0.114, 0.018, 0.082), "#ffffff", 0.008, gloss=True)
+
+
+def yut_tile_bang():
+    """꽝 칸"""
+    box((0, 0, 0), (0.118, 0.024, 0.086), "#ff7f8f", 0.01, gloss=True)
+    box((0, -0.011, 0), (0.1, 0.006, 0.068), "#ff9aa6", 0.002, gloss=True)
+
+
+def yut_tile_flower():
+    """꽝을 지운 칸"""
+    box((0, 0, 0), (0.118, 0.02, 0.086), "#bfeac4", 0.009, gloss=True)
+    for i in range(5):
+        a = i / 5 * math.tau
+        ball((math.sin(a) * 0.019, -0.012, math.cos(a) * 0.019), (0.014, 0.006, 0.014), "#ffffff", seg=10)
+    ball((0, -0.016, 0), (0.011, 0.006, 0.011), "#ffd35c", gloss=True, seg=10)
+
+
+def stop_button():
+    """누르면 내려가는 단추. 원점은 받침 바닥."""
+    cyl((0, 0, 0.035), 0.12, 0.06, "#ff6f7f", top=0.112, bevel=0.022, gloss=True, seg=32)
+
+
+def stop_base():
+    cyl((0, 0, 0.012), 0.15, 0.034, "#ffd35c", top=0.142, bevel=0.01, gloss=True, seg=32)
+    cyl((0, 0, 0.03), 0.128, 0.006, "#c98a2e", bevel=0.002, seg=32)
+
+
+# ---------------------------------------------------------------- 농구 부품
+def hoop_board():
+    """백보드. 원점은 앞면에서 림 높이인 곳."""
+    box((0, 0.018, 0.17), (0.56, 0.036, 0.42), WHITE, 0.016, gloss=True)
+    for x, z, w, h in ((0, 0.37, 0.56, 0.022), (0, -0.03, 0.56, 0.022), (-0.27, 0.17, 0.022, 0.42), (0.27, 0.17, 0.022, 0.42)):
+        box((x, 0.012, z), (w, 0.04, h), "#f5835a", 0.008, gloss=True)
+    for x, z, w, h in ((0, 0.19, 0.2, 0.014), (0, 0.05, 0.2, 0.014), (-0.095, 0.12, 0.014, 0.15), (0.095, 0.12, 0.014, 0.15)):
+        box((x, -0.002, z), (w, 0.01, h), "#ff9a7a", 0.003)
+    box((0, 0.13, 0.17), (0.16, 0.2, 0.1), "#f5835a", 0.03)
+    for z in (0.1, 0.3):
+        box((0, 0.27, z), (0.22, 0.09, 0.08), METAL, 0.025, gloss=True)
+    box((0, 0.27, 0.2), (0.14, 0.06, 0.2), METAL, 0.02, gloss=True)
+    # 인형이 앉는 자리
+    box((0, 0.03, 0.4), (0.3, 0.15, 0.03), "#ffd35c", 0.013, gloss=True)
+
+
+def hoop_rim():
+    """림과 그물. 원점은 림 가운데, 반지름 0.15. 게임에서 크기를 바꾼다."""
+    ring((0, 0, 0), 0.15, 0.012, "#ff6f52", gloss=True, seg=36, sides=10)
+    count = 12
+    levels = [(0, 0.15), (-0.06, 0.128), (-0.12, 0.108), (-0.18, 0.1)]
+    for way in (-1, 1):
+        for i in range(count):
+            points = []
+            for k, (z, r) in enumerate(levels):
+                a = (i + way * k * 0.5) / count * math.tau
+                points.append((math.cos(a) * r, math.sin(a) * r, z))
+            tube(points, 0.0045, "#ffffff", sides=5)
+    ring((0, 0, -0.18), 0.1, 0.005, "#ffffff", seg=24, sides=5)
+
+
+def basketball():
+    """농구공. 반지름 0.075."""
+    ball((0, 0, 0), (0.075,) * 3, "#ff9a55", seg=26)
+    for rot in ((0, 0, 0), (90, 0, 0), (0, 90, 0)):
+        ring((0, 0, 0), 0.0745, 0.0028, "#8a4f3a", rot=rot, seg=30, sides=5)
+
+
+def hoop_spring():
+    """공을 튕겨 올리는 용수철 받침. 원점은 바닥, 높이 0.1."""
+    points = [(math.cos(i * 0.6) * 0.045, math.sin(i * 0.6) * 0.045, 0.012 + i * 0.0021) for i in range(34)]
+    tube(points, 0.008, METAL, gloss=True, sides=6)
+    cyl((0, 0, 0.09), 0.07, 0.02, "#ffd35c", bevel=0.007, gloss=True, seg=24)
+    cyl((0, 0, 0.008), 0.08, 0.016, "#f5835a", bevel=0.005, gloss=True, seg=24)
+
+
 # ---------------------------------------------------------------- 가게 설비
 def atm():
     """지폐는 얼굴 아래 출구(0, -0.5, 1.13)로 나온다."""
@@ -308,9 +502,11 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, star,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star,
     claw_hub, claw_hub_sad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
+    yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,
+    hoop_board, hoop_rim, basketball, hoop_spring,
 ]
 
 if __name__ == "__main__":

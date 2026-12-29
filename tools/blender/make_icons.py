@@ -119,6 +119,10 @@ def ui_cork():
     part(M.cork, (0, 0, 0.5), (62, 0, 28), 12)
 
 
+def ui_ball():
+    part(M.basketball, (0, 0, 0.5), (20, 25, 0), 6)
+
+
 def _add(cabinet, color="#6fcf9a"):
     """기계 한 대 더."""
     part(cabinet, (0, 0, 0), scale=0.4)
@@ -140,6 +144,14 @@ def up_clip_add():
 
 def up_gun_add():
     _add(M.gun_cabinet)
+
+
+def up_yut_add():
+    _add(M.yut_cabinet)
+
+
+def up_hoop_add():
+    _add(M.hoop_cabinet)
 
 
 def up_card():
@@ -206,6 +218,14 @@ def up_auto_gun():
     _auto(lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85))
 
 
+def up_auto_yut():
+    _auto(lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
+
+
+def up_auto_hoop():
+    _auto(lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
+
+
 def pin(pos, scale, tilt=0, spread=14):
     x, y, z = pos
     for s in (-1, 1):
@@ -243,6 +263,14 @@ def up_clip_wait():
 
 def up_gun_wait():
     _clock("#c0aef5")
+
+
+def up_yut_wait():
+    _clock("#ffcf7a")
+
+
+def up_hoop_wait():
+    _clock("#ffab8a")
 
 
 def up_claw_aim():
@@ -392,6 +420,63 @@ def up_gun_bounce():
     points = [(math.cos(i * 0.5) * 0.22, math.sin(i * 0.5) * 0.22, 0.05 + i * 0.011) for i in range(52)]
     tube(points, 0.04, METAL, gloss=True)
     part(M.cork, (0, 0, 0.88), (0, 25, 0), 6)
+
+
+def up_yut_speed():
+    part(M.yut_horse, (0.12, 0, 0.0), (0, 14, 32), 1.0)
+    lines(((-0.32, 0.3, 0.34), (-0.26, 0.58, 0.4), (-0.2, 0.86, 0.3)))
+
+
+def up_yut_clear():
+    part(M.yut_tile_bang, (-0.18, 0.15, 0.72), (0, -12, 0), 5.6)
+    part(M.yut_tile_flower, (0.14, -0.12, 0.3), (0, 7, 0), 6.6)
+
+
+def up_yut_shield():
+    half = [(0, 0.5), (0.2, 0.42), (0.42, 0.38), (0.4, 0.02), (0.26, -0.3), (0, -0.52)]
+    outline = [*half, *[(-x, z) for x, z in reversed(half[1:-1])]]
+    prism(outline, 0.16, "#ffd35c", pos=(0, 0, 0.55), bevel=0.045, all_edges=True, gloss=True)
+    prism([(x * 0.76, z * 0.76) for x, z in outline], 0.12, "#8fd0ff", pos=(0, -0.06, 0.55), bevel=0.03, all_edges=True, gloss=True)
+    star_at((0, -0.14, 0.58), 0.42, smile=False)
+
+
+def up_hoop_size():
+    part(M.hoop_rim, (0, 0, 0.62), (24, 0, 0), 3.3)
+    part(M.basketball, (0.0, 0.02, 0.98), (20, 25, 0), 2.6)
+
+
+def up_hoop_slow():
+    part(M.hoop_board, (0, 0.1, 0.42), scale=1.45)
+    part(M.hoop_rim, (0, -0.2, 0.45), (14, 0, 0), 1.45)
+    for side in (-1, 1):
+        straight_arrow((side * 0.34, -0.2, 0.02), side * 90, "#8ed694", 0.75)
+
+
+def up_hoop_count():
+    for x, z in ((-0.27, 0.27), (0.27, 0.27), (0, 0.72)):
+        part(M.basketball, (x, 0, z), (20, 25, 0), 3.5)
+
+
+def up_hoop_reload():
+    points = [(math.cos(math.radians(a)) * 0.36, 0, 0.5 + math.sin(math.radians(a)) * 0.36) for a in range(60, 345, 15)]
+    tube(points, 0.075, "#f5835a")
+    straight_arrow((0.36, 0, 0.55), 5, "#f5835a", 0.9)
+    part(M.basketball, (0, -0.05, 0.5), (20, 25, 0), 2.6)
+
+
+def up_hoop_magnet():
+    part(M.magnet, (0, 0, 0.32), (0, 180, 0), 2.9)
+    part(M.basketball, (0, -0.08, 0.92), (20, 25, 0), 2.4)
+    for side in (-1, 1):
+        tube([(side * 0.3, 0, 0.86), (side * 0.34, 0, 1.02)], 0.022, "#9fd3ff")
+
+
+def up_hoop_fire():
+    for size, color, y in ((1.0, "#ff8a4a", 0.1), (0.76, "#ffb03f", 0.02), (0.5, "#ffe07a", -0.05)):
+        flame = [(0, 0.72), (0.12, 0.42), (0.26, 0.52), (0.34, 0.2), (0.4, -0.08), (0.28, -0.36), (0, -0.46),
+                 (-0.28, -0.36), (-0.4, -0.08), (-0.36, 0.18), (-0.22, 0.4), (-0.13, 0.3)]
+        prism([(x * size, z * size) for x, z in flame], 0.12, color, pos=(0, y, 0.52 - (1 - size) * 0.3), bevel=0.04, all_edges=True)
+    part(M.basketball, (0, -0.2, 0.34), (20, 25, 0), 3.0)
 
 
 def up_shop():

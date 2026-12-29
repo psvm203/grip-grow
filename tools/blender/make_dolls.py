@@ -1,6 +1,7 @@
-"""인형 32종을 만든다.
+"""인형 48종을 만든다.
 
-blender --background --factory-startup --python tools/blender/make_dolls.py [-- 확인용.png]
+blender --background --factory-startup --python tools/blender/make_dolls.py [-- 이름 ... 확인용.png]
+이름을 주면 그것만 만든다.
 """
 import os
 import sys
@@ -590,19 +591,371 @@ def alien():
     prism(star_outline(0.06, 0.03), 0.03, "#ffd35c", pos=(0, -0.185, 0.3), bevel=0.006, gloss=True)
 
 
+# ---------------------------------------------------------------- 윷놀이: 윷판과 옛이야기 친구들
+def pig():
+    """도"""
+    pink, pale = "#ffc0cd", "#ffdfe5"
+    sitting(pink, pale, "#ffaebf")
+    for side in (-1, 1):
+        cyl((side * 0.22, -0.05, 0.93), 0.12, 0.17, pink, rot=(28, side * 24, 0), top=0.02, bevel=0.025, seg=14)
+        ball((side * 0.225, -0.115, 0.92), (0.055, 0.02, 0.06), "#ff9fb4", rot=(28, side * 24, 0), seg=10)
+    face(HEAD, HEAD_R, spread=0.17, height=0.03, mouth=None)
+    ball((0, -0.34, 0.6), (0.125, 0.09, 0.09), "#ffa3b6", seg=18)
+    for side in (-1, 1):
+        ball((side * 0.043, -0.425, 0.605), (0.02, 0.012, 0.03), "#c96a80", gloss=True, seg=8)
+        arc((side * 0.024, -0.34, 0.495), 0.024, 0.007, INK, 190, 350)
+    points = [(math.sin(i * 0.9) * 0.05, 0.26 + i * 0.02, 0.24 + math.cos(i * 0.9) * 0.05) for i in range(10)]
+    tube(points, 0.022, "#ffa3b6")
+
+
+def sapsal():
+    """개. 눈을 덮을 만큼 털이 긴 삽살개."""
+    fur, light = "#ddc8a6", "#f3e6cd"
+    sitting(fur, light, light)
+    for side in (-1, 1):
+        for i, (x, z, size) in enumerate(((0.33, 0.78, 0.11), (0.37, 0.65, 0.12), (0.35, 0.51, 0.11))):
+            ball((side * x, 0.0, z), (size, size * 0.8, size * 1.3), fur if i < 2 else light, rot=(0, side * -12, 0), seg=12)
+    snout(light, -0.1, (0.15, 0.12, 0.1))
+    face(HEAD, HEAD_R, spread=0.15, height=-0.01, eye=0.05, mouth=None)
+    for x, z, lean in ((-0.21, 0.13, 22), (-0.11, 0.17, 10), (0.0, 0.19, 0), (0.11, 0.17, -10), (0.21, 0.13, -22)):
+        px, py, pz = surface(HEAD, HEAD_R, x, z)
+        ball((px, py, pz), (0.075, 0.05, 0.15), light, rot=(12, lean, 0), seg=12)
+    for i in range(5):
+        a = math.radians(-60 + i * 30)
+        ball((math.sin(a) * 0.17, 0.02, 0.9 + math.cos(a) * 0.05), (0.1, 0.12, 0.09), fur, seg=12)
+    ball((0, -0.45, 0.62), (0.05, 0.035, 0.036), INK, gloss=True, seg=10)
+    for side in (-1, 1):
+        arc((side * 0.028, -0.445, 0.565), 0.028, 0.007, INK, 190, 350)
+    ball((0, -0.44, 0.53), (0.03, 0.015, 0.035), "#ff8fa3", gloss=True, seg=8)
+    tube([(0.05, 0.24, 0.2), (0.16, 0.36, 0.34), (0.1, 0.32, 0.5)], 0.1, light, taper=lambda t: 0.8 + 0.5 * math.sin(t * 2.8))
+
+
+def sheep():
+    """걸"""
+    wool, skin = "#fffaf0", "#ffe0c8"
+    ball((0, 0.02, 0.28), (0.27, 0.24, 0.27), wool, seg=18)
+    for i in range(14):
+        a = i / 14 * math.tau
+        ball((math.cos(a) * 0.26, 0.02 + math.sin(a) * 0.23, 0.26 + 0.1 * (-1) ** i), (0.1, 0.1, 0.1), wool, seg=10)
+    for side in (-1, 1):
+        ball((side * 0.16, -0.2, 0.06), (0.08, 0.13, 0.06), "#e9b898", seg=12)
+        ball((side * 0.24, -0.16, 0.3), (0.06, 0.07, 0.11), skin, rot=(-25, side * -28, 0), seg=12)
+        ball((side * 0.37, -0.02, 0.7), (0.13, 0.05, 0.065), skin, rot=(0, side * 24, 0), seg=12)
+    center, radii = (0, -0.04, 0.65), (0.31, 0.29, 0.28)
+    ball(center, radii, skin, seg=22)
+    face(center, radii, spread=0.13, height=-0.01, nose="#ff9fae")
+    for i in range(9):
+        a = i / 9 * math.tau
+        ball((math.cos(a) * 0.2, math.sin(a) * 0.17, 0.89), (0.12, 0.11, 0.1), wool, seg=10)
+    ball((0, -0.02, 0.96), (0.17, 0.16, 0.12), wool, seg=14)
+    for i in range(7):
+        a = math.radians(-20 + i / 6 * 220)
+        ball((math.cos(a) * 0.3, 0.1, 0.65 + math.sin(a) * 0.26), (0.11, 0.12, 0.11), wool, seg=10)
+
+
+def calf():
+    """윷. 방울을 단 누렁송아지."""
+    gold, cream = "#eab676", "#fff1d8"
+    sitting(gold, cream, "#8a6a58")
+    snout(cream, -0.11, (0.2, 0.12, 0.12))
+    face(HEAD, HEAD_R, spread=0.18, height=0.05, mouth=None)
+    for side in (-1, 1):
+        ball((side * 0.07, -0.465, 0.58), (0.018, 0.01, 0.024), "#b98a72", gloss=True, seg=8)
+        ball((side * 0.38, 0.02, 0.8), (0.14, 0.05, 0.075), gold, rot=(0, side * 18, 0), seg=12)
+        ball((side * 0.385, -0.02, 0.8), (0.09, 0.03, 0.045), "#ffc2b4", rot=(0, side * 18, 0), seg=10)
+        tube([(side * 0.14, 0, 0.93), (side * 0.2, 0, 1.03), (side * 0.17, 0, 1.11)], 0.04, "#fff0cf", gloss=True, taper=lambda t: 1 - t * 0.6)
+    arc((0, -0.455, 0.53), 0.05, 0.008, INK, 205, 335)
+    for x, z in ((-0.05, 0.28), (0.05, 0.3), (0.0, 0.25)):
+        ball(surface(HEAD, HEAD_R, x, z), (0.06, 0.06, 0.08), "#d69c58", seg=10)
+    ring((0, 0.0, 0.42), 0.21, 0.03, "#e8637a")
+    ball((0, -0.25, 0.36), (0.06, 0.055, 0.06), "#ffd35c", gloss=True, seg=12)
+    ball((0, -0.3, 0.34), (0.014, 0.01, 0.02), "#a67a20", gloss=True, seg=6)
+    tube([(0, 0.24, 0.2), (0.1, 0.36, 0.26), (0.14, 0.4, 0.12)], 0.028, gold)
+    ball((0.145, 0.41, 0.09), (0.045, 0.045, 0.06), "#8a6a58", seg=10)
+
+
+def pony():
+    """모. 갈기를 땋은 조랑말."""
+    coat, mane, cream = "#c69a7c", "#7a5a52", "#fbe9d6"
+    sitting(coat, cream, mane)
+    ears_pointed(coat, "#ffc2b4", x=0.17, z=0.98, w=0.07, h=0.18, lean=8)
+    ball((0, -0.24, 0.57), (0.2, 0.2, 0.16), cream, seg=18)
+    face(HEAD, HEAD_R, spread=0.18, height=0.07, mouth=None)
+    for side in (-1, 1):
+        ball((side * 0.065, -0.425, 0.6), (0.018, 0.012, 0.024), "#b98a72", gloss=True, seg=8)
+    arc((0, -0.435, 0.53), 0.05, 0.008, INK, 205, 335)
+    prism([(0, 0.16), (0.05, 0.02), (0, -0.09), (-0.05, 0.02)], 0.03, cream, pos=(0, -0.325, 0.84), rot=(-28, 0, 0), bevel=0.012)
+    for i in range(7):
+        a = math.radians(-8 + i * 25)
+        ball((0.03 * (-1) ** i, 0.02 + math.sin(a) * 0.31, 0.68 + math.cos(a) * 0.33), (0.085, 0.09, 0.09), mane, seg=12)
+    ball((0.05, -0.17, 0.98), (0.09, 0.1, 0.07), mane, rot=(20, 25, 0), seg=12)
+    for i in range(3):
+        ball((0.02 * i, 0.27 + i * 0.07, 0.3 - i * 0.07), (0.07, 0.08, 0.08), mane, seg=10)
+    ring((0, 0.0, 0.42), 0.215, 0.032, "#7fc4a8")
+    prism(heart_outline(0.07), 0.04, "#ff8fa3", pos=(0, -0.24, 0.37), bevel=0.012, gloss=True)
+
+
+def tiger():
+    """갓을 쓴 민화 속 호랑이."""
+    orange, white, dark = "#ffb766", "#fff8ea", "#4d4558"
+    sitting(orange, white, white)
+    ears_round(orange, white, x=0.27, z=0.86, r=0.1)
+    for side in (-1, 1):
+        x, y, z = surface(HEAD, HEAD_R, side * 0.2, -0.13)
+        ball((x, y + 0.06, z), (0.15, 0.1, 0.12), white, seg=14)
+        for dz, turn in ((0.0, 0), (-0.09, 14)):
+            px, py, pz = surface(HEAD, HEAD_R, side * 0.32, dz)
+            ball((px, py, pz), (0.055, 0.03, 0.017), dark, rot=(0, side * turn, side * 60), seg=8)
+        for dz in (0.24, 0.34):
+            ball((side * 0.255, -0.03, dz), (0.03, 0.09, 0.018), dark, seg=8)
+    snout(white, -0.09, (0.14, 0.11, 0.09))
+    face(HEAD, HEAD_R, spread=0.16, height=0.04, mouth=None)
+    ball((0, -0.45, 0.615), (0.045, 0.03, 0.032), "#ff8f9f", gloss=True, seg=10)
+    for side in (-1, 1):
+        arc((side * 0.028, -0.445, 0.565), 0.028, 0.007, INK, 190, 350)
+        tube([(side * 0.1, -0.42, 0.58), (side * 0.27, -0.44, 0.6)], 0.006, dark, sides=5)
+    for z, width in ((0.17, 0.055), (0.22, 0.035)):
+        px, py, pz = surface(HEAD, HEAD_R, 0, z)
+        ball((px, py, pz), (width, 0.02, 0.014), dark, seg=8)
+    # 갓
+    cyl((0, 0, 0.955), 0.4, 0.025, dark, bevel=0.01, gloss=True, seg=36)
+    cyl((0, 0, 1.06), 0.17, 0.2, dark, top=0.145, bevel=0.02, gloss=True, seg=28)
+    ring((0, 0, 0.99), 0.172, 0.014, "#8a7fa0", gloss=True)
+    for side in (-1, 1):
+        for i in range(4):
+            ball((side * (0.33 - i * 0.012), -0.17 - i * 0.012, 0.88 - i * 0.075), (0.022,) * 3, ("#e8637a", "#ffd35c")[i % 2], gloss=True, seg=8)
+    tube([(0.1, 0.22, 0.12), (0.32, 0.3, 0.14), (0.42, 0.22, 0.3), (0.38, 0.16, 0.46)], 0.05, orange)
+    ball((0.375, 0.15, 0.5), (0.055, 0.055, 0.07), dark, seg=10)
+
+
+def phoenix():
+    """봉황"""
+    red, gold = "#ff8f7f", "#ffd35c"
+    ball((0, 0.02, 0.32), (0.29, 0.28, 0.3), red, seg=22)
+    ball((0, -0.09, 0.3), (0.21, 0.2, 0.23), "#fff0c0", seg=16)
+    center, radii = (0, -0.05, 0.72), (0.28, 0.26, 0.26)
+    ball(center, radii, red, seg=22)
+    face(center, radii, spread=0.13, height=0.01, eye=0.042, mouth=None)
+    cyl((0, -0.34, 0.68), 0.05, 0.12, gold, rot=(98, 0, 0), top=0.008, bevel=0.012, gloss=True, seg=12)
+    for i, (x, lean, c) in enumerate(((-0.08, -22, "#8fd8ff"), (0, 0, gold), (0.08, 22, "#a9ecc0"))):
+        tube([(x, -0.03, 0.95), (x * 1.8, -0.02, 1.07), (x * 2.6, 0.02, 1.13)], 0.03, c, gloss=True, taper=lambda t: 0.7 + t * 0.6)
+        ball((x * 2.7, 0.02, 1.15), (0.05, 0.04, 0.05), c, gloss=True, seg=10)
+    colors = ("#cdb2ff", "#ff9fc4", "#ffb35c", gold, "#a9ecc0", "#8fd8ff", "#9fb4ff")
+    for i, c in enumerate(colors):
+        a = math.radians(-78 + i * 26)
+        tip = (math.sin(a) * 0.62, 0.34, 0.55 + math.cos(a) * 0.5)
+        tube([(math.sin(a) * 0.08, 0.2, 0.32), (math.sin(a) * 0.36, 0.33, 0.45 + math.cos(a) * 0.24), tip], 0.075, c, taper=lambda t: 0.6 + t * 0.5)
+        ball(tip, (0.12, 0.06, 0.14), c, rot=(0, math.degrees(a), 0), seg=12)
+        ball((tip[0], tip[1] - 0.05, tip[2]), (0.055, 0.03, 0.065), "#fffaf0", rot=(0, math.degrees(a), 0), gloss=True, seg=10)
+    for side in (-1, 1):
+        for i, c in enumerate((red, "#ffb35c", gold)):
+            ball((side * (0.3 + i * 0.03), 0.02, 0.4 - i * 0.09), (0.055, 0.12, 0.13 - i * 0.02), c, rot=(12, side * -24, 0), seg=12)
+        ball((side * 0.11, -0.18, 0.04), (0.08, 0.12, 0.045), gold, rot=(0, 0, side * 14), gloss=True, seg=12)
+
+
+def haetae():
+    """별빛을 두른 해태"""
+    night, light, gold = "#8f8be6", "#e4deff", "#ffe07a"
+    sitting(night, light, "#b9b3ff")
+    snout(light, -0.09, (0.19, 0.12, 0.11))
+    face(HEAD, HEAD_R, spread=0.17, height=0.05, mouth=None, blush_color="#ff9fe0")
+    ball((0, -0.455, 0.635), (0.06, 0.035, 0.038), "#5a5490", gloss=True, seg=10)
+    for side in (-1, 1):
+        arc((side * 0.035, -0.445, 0.575), 0.035, 0.008, INK, 190, 350)
+        ball((side * 0.05, -0.44, 0.528), (0.014, 0.012, 0.024), "#ffffff", gloss=True, seg=6)
+    # 돌돌 말린 갈기
+    for i in range(9):
+        a = math.radians(-40 + i / 8 * 260)
+        x, z = math.cos(a) * 0.36, 0.68 + math.sin(a) * 0.33
+        ball((x, 0.06, z), (0.105, 0.1, 0.105), gold if i % 2 else "#ffc4e4", seg=12)
+        ring((x, -0.04, z), 0.045, 0.016, "#fff6d0", rot=(90, 0, 0), gloss=True, seg=12, sides=6)
+    cyl((0, -0.1, 1.05), 0.06, 0.2, gold, rot=(10, 0, 0), top=0.02, bevel=0.012, gloss=True, seg=12)
+    ring((0, 0, 0.42), 0.225, 0.035, "#ff8fb4", gloss=True)
+    ball((0, -0.26, 0.36), (0.065,) * 3, gold, gloss=True, seg=12)
+    for x, z, r in ((-0.17, 0.3, 0.035), (0.18, 0.24, 0.045), (0.12, 0.36, 0.025)):
+        px, py, pz = surface((0, 0.02, 0.27), (0.27, 0.24, 0.29), x, z - 0.27)
+        prism(star_outline(r, r * 0.5), 0.02, "#fff2a0", pos=(px, py, pz), rot=(0, 0, math.degrees(x * 3)), bevel=0.004, gloss=True)
+    tube([(0, 0.24, 0.2), (0.12, 0.38, 0.32), (0.04, 0.36, 0.5)], 0.07, night)
+    ball((0.03, 0.35, 0.55), (0.1, 0.09, 0.12), gold, seg=12)
+    points = [(math.cos(a) * 0.55, math.sin(a) * 0.46, 0.4 + math.cos(a) * 0.1) for a in (i / 28 * math.tau for i in range(28))]
+    tube(points, 0.016, "#ffffff", closed=True, gloss=True, sides=6)
+    for i, c in enumerate(("#ffe07a", "#9fe8ff", "#ffb3d1")):
+        a = i * 2.1 + 3.8
+        ball((math.cos(a) * 0.55, math.sin(a) * 0.46, 0.4 + math.cos(a) * 0.1), (0.045,) * 3, c, gloss=True, seg=10)
+
+
+# ---------------------------------------------------------------- 농구: 운동장 친구들
+BALL_AT, BALL_R = (0, 0, 0.5), (0.4, 0.4, 0.4)
+
+
+def _seam(points, color, thick=0.016, out=1.005):
+    """공의 겉면을 따라 도는 줄. points는 공 가운데에서 본 방향이다."""
+    result = []
+    for x, y, z in points:
+        size = math.sqrt(x * x + y * y + z * z)
+        result.append((x / size * 0.4 * out, y / size * 0.4 * out, 0.5 + z / size * 0.4 * out))
+    return tube(result, thick, color, closed=True, sides=6)
+
+
+def _wave(turn=0.0, count=48):
+    """테니스공과 야구공의 구불구불한 이음선."""
+    points = []
+    for i in range(count):
+        t = i / count * math.tau
+        x, y, z = math.cos(t) + 0.33 * math.cos(3 * t), math.sin(t) - 0.33 * math.sin(3 * t), 0.94 * math.sin(2 * t)
+        c, s = math.cos(turn), math.sin(turn)
+        points.append((x * c - y * s, x * s + y * c, z))
+    return points
+
+
+def tennis():
+    ball(BALL_AT, BALL_R, "#dcef84", seg=28)
+    _seam(_wave(math.radians(45)), "#ffffff", 0.02)
+    face(BALL_AT, BALL_R, spread=0.14, height=0.0, mouth="smile")
+    ring((0, 0.0, 0.76), 0.3, 0.035, "#ff9fb5", rot=(8, 0, 0), scale=(1.02, 1.02, 1))
+    little_limbs("#c9e06a", x=0.4, arm_z=0.4)
+
+
+def baseball():
+    ball(BALL_AT, BALL_R, "#fffaf2", seg=28)
+    for side in (-1, 1):
+        # 양옆의 빨간 실밥
+        points = [(side * 0.31, -math.cos(a) * 0.255, 0.5 + math.sin(a) * 0.255) for a in (i / 26 * math.tau for i in range(26))]
+        tube(points, 0.01, "#ff8f94", closed=True, sides=5)
+        for i in range(14):
+            a = i / 14 * math.tau
+            ball((side * 0.312, -math.cos(a) * 0.255, 0.5 + math.sin(a) * 0.255), (0.035, 0.012, 0.012), "#ff7f86", rot=(0, side * 40, 0), seg=6)
+    face(BALL_AT, BALL_R, spread=0.13, height=-0.03, mouth="w", mouth_drop=0.09)
+    # 야구 모자
+    ball((0, 0.03, 0.76), (0.31, 0.31, 0.2), "#7fb4f0", seg=22)
+    ball((0, -0.29, 0.76), (0.22, 0.2, 0.03), "#5f98e0", rot=(-8, 0, 0), seg=18)
+    ball((0, 0.03, 0.96), (0.035, 0.035, 0.025), "#ffffff", seg=8)
+    prism(star_outline(0.075, 0.037), 0.03, "#ffe28a", pos=(0, -0.265, 0.86), rot=(-38, 0, 0), bevel=0.008, gloss=True)
+    little_limbs("#f3e8dc", x=0.4, arm_z=0.38)
+
+
+def soccer():
+    ball(BALL_AT, BALL_R, "#ffffff", seg=28)
+    navy = "#6d6a94"
+    golden = (1 + math.sqrt(5)) / 2
+    tilt = Matrix.Rotation(math.radians(31.7), 3, "X")
+    for a in (-1, 1):
+        for b in (-golden, golden):
+            for point in ((0, a, b), (a, b, 0), (b, 0, a)):
+                way = (tilt @ Vector(point)).normalized()
+                # 얼굴 자리는 비운다.
+                if way.y < -0.75 and abs(way.x) < 0.5 and way.z < 0.6:
+                    continue
+                spot = Vector(BALL_AT) + way * 0.388
+                turn = way.to_track_quat("Z", "Y").to_euler()
+                cyl(tuple(spot), 0.135, 0.035, navy, rot=tuple(math.degrees(v) for v in turn), top=0.125, bevel=0.01, seg=5)
+    face(BALL_AT, BALL_R, spread=0.14, height=0.0, mouth="open")
+    little_limbs(navy, x=0.4, arm_z=0.38)
+
+
+def rugby():
+    brown, cream = "#cf8d63", "#fff4e2"
+    ball((0, 0, 0.5), (0.35, 0.34, 0.47), brown, seg=28)
+    for z in (-0.3, 0.3):
+        r = 0.35 * math.sqrt(1 - (z / 0.47) ** 2)
+        ring((0, 0, 0.5 + z), r, 0.024, cream, scale=(1, 0.97, 1), seg=28)
+    face((0, 0, 0.5), (0.35, 0.34, 0.47), spread=0.13, height=-0.02, mouth="smile")
+    tube([(0, -0.29, 0.75), (0, -0.215, 0.87)], 0.012, cream, sides=6)
+    for i in range(4):
+        z = 0.76 + i * 0.035
+        x, y, zz = surface((0, 0, 0.5), (0.35, 0.34, 0.47), 0, z - 0.5)
+        tube([(-0.05, y - 0.004, zz), (0.05, y - 0.004, zz)], 0.011, cream, sides=6)
+    # 머리띠
+    ring((0, 0.0, 0.68), 0.325, 0.03, "#7fcfb0", scale=(1, 0.97, 1), seg=28)
+    little_limbs("#b97a52", x=0.36, arm_z=0.38)
+
+
+def bowling():
+    white, red = "#fffaf4", "#ff7f8f"
+    ball((0, 0, 0.33), (0.3, 0.29, 0.34), white, seg=26)
+    cyl((0, 0, 0.72), 0.2, 0.32, white, top=0.13, bevel=0.03, seg=26)
+    ball((0, 0, 0.95), (0.19, 0.185, 0.2), white, seg=22)
+    for z, r in ((0.72, 0.172), (0.79, 0.158)):
+        ring((0, 0, z), r, 0.02, red, seg=26, gloss=True)
+    face((0, 0, 0.42), (0.295, 0.285, 0.4), spread=0.12, height=0.02, mouth="w", mouth_drop=0.08)
+    cyl((0, -0.02, 1.14), 0.12, 0.06, "#ffd35c", top=0.135, bevel=0.01, gloss=True)
+    for i in range(5):
+        a = i / 5 * math.tau
+        cyl((math.cos(a) * 0.115, -0.02 + math.sin(a) * 0.115, 1.2), 0.036, 0.09, "#ffd35c", top=0.004, gloss=True, seg=8)
+    little_limbs("#ffe9e2", x=0.3, arm_z=0.42, foot_x=0.13)
+
+
+def trophy():
+    gold, deep = "#ffd45e", "#e9ac3a"
+    cyl((0, 0, 0.09), 0.26, 0.16, "#b88a6a", top=0.22, bevel=0.03, seg=28)
+    box((0, -0.24, 0.09), (0.2, 0.03, 0.08), "#fff3c4", 0.012, gloss=True)
+    cyl((0, 0, 0.24), 0.13, 0.16, deep, top=0.06, bevel=0.015, gloss=True)
+    ball((0, 0, 0.62), (0.34, 0.32, 0.33), gold, gloss=True, seg=28)
+    cyl((0, 0, 0.82), 0.33, 0.26, gold, top=0.37, bevel=0.03, gloss=True, seg=30)
+    ring((0, 0, 0.94), 0.36, 0.035, "#ffe9a0", gloss=True, seg=30)
+    ball((0, 0, 0.93), (0.33, 0.33, 0.05), "#d99a35", seg=22)
+    face((0, 0, 0.66), (0.345, 0.33, 0.6), spread=0.13, height=0.02, mouth="smile", mouth_drop=0.09)
+    for side in (-1, 1):
+        ring((side * 0.4, 0, 0.7), 0.15, 0.04, gold, rot=(90, 0, 0), scale=(0.9, 1.1, 1), gloss=True)
+    prism(star_outline(0.17, 0.09), 0.09, "#fff0b0", pos=(0, 0, 1.08), bevel=0.03, gloss=True, all_edges=True)
+    for side in (-1, 1):
+        ball((side * 0.12, -0.24, 0.03), (0.09, 0.12, 0.05), "#ffe9a0", seg=12)
+
+
+def wing_shoe():
+    """날개 달린 운동화"""
+    red, white = "#ff8fa8", "#fffaf6"
+    box((0, -0.06, 0.09), (0.46, 0.92, 0.16), white, 0.08, seg=4)
+    box((0, -0.06, 0.06), (0.48, 0.94, 0.05), "#8fd8ff", 0.024)
+    ball((0, -0.27, 0.27), (0.24, 0.29, 0.22), red, seg=22)
+    ball((0, 0.12, 0.38), (0.23, 0.28, 0.32), red, seg=22)
+    cyl((0, 0.17, 0.62), 0.2, 0.2, white, top=0.215, bevel=0.05, seg=24)
+    ball((0, 0.17, 0.7), (0.16, 0.16, 0.03), "#d9728c", seg=16)
+    ball((0, -0.44, 0.2), (0.21, 0.15, 0.14), white, seg=18)
+    face((0, -0.27, 0.3), (0.25, 0.3, 0.24), spread=0.1, height=0.0, eye=0.04, mouth="w", mouth_drop=0.07)
+    for i in range(3):
+        y, z = -0.16 + i * 0.05, 0.47 + i * 0.065
+        tube([(-0.12, y, z), (0, y - 0.03, z + 0.02), (0.12, y, z)], 0.02, white, sides=7)
+    for side in (-1, 1):
+        for i, (dy, dz, length) in enumerate(((0.0, 0.16, 0.24), (0.05, 0.04, 0.2), (0.07, -0.07, 0.15))):
+            ball((side * (0.27 + i * 0.008), 0.24 + dy, 0.45 + dz), (0.045, length, 0.075), "#ffe9a0" if i == 0 else white, rot=(38 - i * 12, 0, side * -22), seg=12)
+        prism(star_outline(0.08, 0.04), 0.03, "#ffd35c", pos=(side * 0.225, 0.02, 0.33), rot=(0, 0, 90), bevel=0.008, gloss=True)
+
+
+def saturn():
+    """고리를 두른 토성"""
+    body, band = "#ffcf9f", "#ffb98a"
+    ball(BALL_AT, BALL_R, body, seg=28)
+    for z, r in ((0.2, 0.05), (-0.22, 0.045)):
+        ring((0, 0, 0.5 + z), math.sqrt(0.16 - z * z) - 0.012, r * 0.55, band, seg=28)
+    face(BALL_AT, BALL_R, spread=0.14, height=0.04, mouth="w", mouth_drop=0.1, blush_color="#ff9fc4")
+    for radius, thick, c in ((0.6, 0.04, "#c9b3ff"), (0.52, 0.03, "#ffe9a0")):
+        points = [(math.cos(a) * radius, math.sin(a) * radius * 0.92, 0.44 + math.sin(a) * 0.2 + math.cos(a) * 0.06) for a in (i / 40 * math.tau for i in range(40))]
+        tube(points, thick, c, closed=True, gloss=True, sides=8)
+    for x, z, r in ((0.3, 0.96, 0.085), (-0.42, 0.9, 0.06)):
+        prism(star_outline(r, r * 0.52), 0.04, "#ffe07a", pos=(x, -0.05, z), rot=(0, x * 60, 0), bevel=0.01, gloss=True)
+    ball((0.52, -0.28, 0.45), (0.065,) * 3, "#9fe8ff", gloss=True, seg=12)
+    ball((-0.12, 0.0, 0.95), (0.12, 0.12, 0.07), "#fff0d8", seg=12)
+    little_limbs("#ffb98a", x=0.36, y=-0.2, arm_z=0.24)
+
+
 DOLLS = [
     rabbit, bear, cat, shiba, panda, fox, unicorn, moon_rabbit,
     bread, strawberry, pudding, donut, ice_cream, cake, macaron, star_candy,
     octopus, crab, penguin, jellyfish, turtle, whale, seahorse, star_whale,
     duck, frog, ghost, cactus, dino, robot, dragon, alien,
+    pig, sapsal, sheep, calf, pony, tiger, phoenix, haetae,
+    tennis, baseball, soccer, rugby, bowling, trophy, wing_shoe, saturn,
 ]
 
 if __name__ == "__main__":
     reset()
     results = []
+    names, sheet = chosen()
     for maker in DOLLS:
+        if names and maker.__name__ not in names:
+            continue
         maker()
         results.append(finish(maker.__name__, "dolls", normalize=1.0))
-    extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if extra:
-        contact_sheet(results, extra[0])
+    if sheet:
+        contact_sheet(results, sheet)
