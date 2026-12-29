@@ -5,6 +5,7 @@ extends RefCounted
 static var _meshes := {}
 static var _soft: ShaderMaterial
 static var _glass: StandardMaterial3D
+static var _pastel := {}
 
 
 static func soft() -> ShaderMaterial:
@@ -18,9 +19,9 @@ static func glass() -> StandardMaterial3D:
 	if _glass == null:
 		_glass = StandardMaterial3D.new()
 		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.albedo_color = Color(0.86, 0.95, 1.0, 0.1)
-		_glass.roughness = 0.08
-		_glass.metallic_specular = 0.7
+		_glass.albedo_color = Color(0.86, 0.95, 1.0, 0.08)
+		_glass.roughness = 0.35
+		_glass.metallic_specular = 0.12
 		_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_glass.shadow_to_opacity = false
 	return _glass
@@ -52,7 +53,22 @@ static func set_doll(node: MeshInstance3D, index: int) -> void:
 	node.mesh = mesh("dolls/" + Data.DOLLS[index].id)
 
 
-## 색이 하나인 둥근 상자. 코드로 만드는 단순한 부품에 쓴다.
+## Kenney 모델에 파스텔 재질을 입힌다.
+static func soften(root: Node) -> void:
+	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i in node.mesh.get_surface_count():
+			var original := node.mesh.surface_get_material(i) as BaseMaterial3D
+			if original == null or original.albedo_texture == null:
+				continue
+			if not _pastel.has(original.albedo_texture):
+				var material := ShaderMaterial.new()
+				material.shader = load("res://shaders/pastel.gdshader")
+				material.set_shader_parameter("colormap", original.albedo_texture)
+				_pastel[original.albedo_texture] = material
+			node.set_surface_override_material(i, _pastel[original.albedo_texture])
+
+
+## 색이 하나인 상자. 코드로 만드는 단순한 부품에 쓴다.
 static func box(size: Vector3, color: Color, roughness := 0.8) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var shape := BoxMesh.new()

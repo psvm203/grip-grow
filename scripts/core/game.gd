@@ -99,6 +99,11 @@ func level(id: String) -> int:
 	return levels[id]
 
 
+## 단계마다 일정한 비율로 변하는 업그레이드의 현재 배율.
+func boost(id: String) -> float:
+	return pow(Data.BOOST[id], levels[id])
+
+
 func cost(id: String) -> float:
 	return Data.upgrade_cost(id, level(id))
 
@@ -119,16 +124,16 @@ func has_any_auto() -> bool:
 func lock_reason(id: String) -> String:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not has_machine(item.kind):
-		return "%s(으)로 이전하면 열려요" % Data.SHOPS[Data.MACHINES[item.kind].shop]
+		return "%s 이전하면 열려요" % Data.with_ro(Data.SHOPS[Data.MACHINES[item.kind].shop])
 	if item.has("any_auto") and not has_any_auto():
-		return "자동 기계를 먼저 설치하세요"
+		return "자동 기계를 먼저\n설치하세요"
 	if item.has("need"):
 		var missing: Array[String] = []
 		for other: String in item.need:
 			if not is_max(other):
 				missing.append(Data.upgrade(other).name)
 		if not missing.is_empty():
-			return "%s 업그레이드를 끝내야 해요" % "·".join(missing)
+			return "%s\n업그레이드를 먼저 끝내세요" % "·".join(missing)
 	return ""
 
 
@@ -289,6 +294,8 @@ func tray(key: String) -> Array:
 
 # ------------------------------------------------------------------ 미션
 const MISSION_SLOTS := 3
+## 미션에 필요한 인형 값 대비 보상의 비율.
+const MISSION_REWARD := 0.25
 
 
 func fill_missions() -> void:
@@ -314,10 +321,10 @@ func _new_mission() -> Dictionary:
 	var dolls := 0.0
 	match type.get_slice("_", 0):
 		"win", "sell":
-			amount = roundf(randf_range(3.0, 5.0) * scale)
+			amount = roundf(randf_range(5.0, 9.0) * scale)
 			dolls = amount
 		"earn":
-			dolls = roundf(randf_range(3.0, 5.0) * scale)
+			dolls = roundf(randf_range(5.0, 9.0) * scale)
 			amount = Data.nice(dolls * mean_price())
 		"grade":
 			var grade := int(type.get_slice("_", 1))
@@ -325,9 +332,9 @@ func _new_mission() -> Dictionary:
 			var chance := 0.0
 			for i in range(grade, chances.size()):
 				chance += chances[i]
-			amount = maxf(1.0, roundf(randf_range(3.0, 5.0) * scale * chance))
-			dolls = clampf(amount / chance, 3.0, 8.0 * scale)
-	return {"type": type, "goal": amount, "now": 0.0, "reward": Data.nice(maxf(500.0, dolls * mean_price() * 0.6))}
+			amount = maxf(1.0, roundf(randf_range(6.0, 11.0) * scale * chance))
+			dolls = clampf(amount / chance, 5.0, 14.0 * scale)
+	return {"type": type, "goal": amount, "now": 0.0, "reward": Data.nice(maxf(500.0, dolls * mean_price() * MISSION_REWARD))}
 
 
 static func mission_text(mission: Dictionary) -> String:
@@ -341,7 +348,7 @@ static func mission_text(mission: Dictionary) -> String:
 		return "인형 %d개 뽑기" % int(goal)
 	var tail := type.get_slice("_", 1)
 	if type.begins_with("win_"):
-		return "%s로 인형 %d개 뽑기" % [Data.MACHINES[tail].name, int(goal)]
+		return "%s 인형 %d개 뽑기" % [Data.with_ro(Data.MACHINES[tail].name), int(goal)]
 	var grade := int(tail)
 	return "%s 등급%s 인형 %d개 뽑기" % [Data.GRADES[grade], "" if grade == Data.GRADES.size() - 1 else " 이상", int(goal)]
 
