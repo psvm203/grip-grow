@@ -1,6 +1,6 @@
 extends Node
 ## 모델을 그려 assets/icons에 그림으로 저장한다. 화면이 필요하므로 --headless 없이 실행한다.
-##   godot --path . res://dev/render_icons.tscn
+##   godot --path . res://dev/render_icons.tscn [-- ui_star up_coin]   이름을 주면 그것만 그린다.
 
 const SIZE := 192
 
@@ -28,12 +28,15 @@ func _ready() -> void:
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	viewport.add_child(camera)
+	var only := OS.get_cmdline_user_args()
 	var saved := 0
 	for folder: Array in [["dolls", "doll_"], ["icons", ""], ["decor", ""]]:
 		for file in DirAccess.get_files_at("res://assets/models/" + folder[0]):
 			if not file.ends_with(".glb"):
 				continue
 			var name_only := file.get_basename()
+			if not only.is_empty() and not only.has(name_only):
+				continue
 			var node := Toys.make("%s/%s" % [folder[0], name_only])
 			viewport.add_child(node)
 			var turn := -0.38 if folder[0] == "dolls" else -0.3

@@ -102,15 +102,32 @@ def gun_cabinet():
 
 
 # ---------------------------------------------------------------- 움직이는 부품
-def claw_hub():
+def claw_hub(sad=False):
     cyl((0, 0, 0.17), 0.13, 0.2, "#ff9fbd", bevel=0.05)
     cyl((0, 0, 0.05), 0.105, 0.08, METAL, bevel=0.03, gloss=True)
     cyl((0, 0, 0.31), 0.045, 0.1, METAL, bevel=0.015, gloss=True)
     ring((0, 0, 0.17), 0.13, 0.014, WHITE, sides=6)
+    if sad:
+        _sad_face()
+        return
     for side in (-1, 1):
         ball((side * 0.045, -0.125, 0.19), (0.015, 0.01, 0.02), INK, gloss=True, seg=8)
         ball((side * 0.08, -0.108, 0.155), (0.02, 0.01, 0.012), "#ff6f94", seg=8)
     arc((0, -0.13, 0.17), 0.02, 0.004, INK, 205, 335)
+
+
+def _sad_face():
+    """눈을 질끈 감고(> <) 눈물을 흘리는 얼굴."""
+    for side in (-1, 1):
+        inner, outer = side * 0.03, side * 0.066
+        tube([(outer, -0.122, 0.232), (inner, -0.137, 0.214), (outer, -0.122, 0.196)], 0.0055, INK, gloss=True, sides=6)
+        ball((side * 0.074, -0.118, 0.158), (0.013, 0.009, 0.019), "#7cc8ff", gloss=True, seg=10)
+        ball((side * 0.074, -0.117, 0.177), (0.006, 0.005, 0.011), "#7cc8ff", gloss=True, seg=8)
+    ball((0, -0.128, 0.138), (0.024, 0.01, 0.017), "#b8405e", gloss=True, seg=12)
+
+
+def claw_hub_sad():
+    claw_hub(sad=True)
 
 
 def claw_finger():
@@ -268,7 +285,7 @@ def drawer():
 
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer,
-    claw_hub, claw_finger, claw_trolley, magnet, rod, rod_carriage, pin_half, pin_spring,
+    claw_hub, claw_hub_sad, claw_finger, claw_trolley, magnet, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
 ]
 

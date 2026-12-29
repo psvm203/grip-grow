@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bq46e4at7iddf"
-path="res://.godot/imported/ui_lock.glb-449856d4e637715a59af645ecf27cecd.scn"
+uid="uid://ce5cc0uyavew1"
+path="res://.godot/imported/up_claw_add.glb-2d0775577e51825fdd98f03ce9a21060.scn"
 
 [deps]
 
-source_file="res://assets/models/icons/ui_lock.glb"
-dest_files=["res://.godot/imported/ui_lock.glb-449856d4e637715a59af645ecf27cecd.scn"]
+source_file="res://assets/models/icons/up_claw_add.glb"
+dest_files=["res://.godot/imported/up_claw_add.glb-2d0775577e51825fdd98f03ce9a21060.scn"]
 
 [params]
 

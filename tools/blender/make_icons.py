@@ -63,11 +63,12 @@ def up_exchange():
     part(M.exchanger)
 
 
-def coin_at(pos, r=0.4, rot=(90, 0, 0), color=GOLD):
+def coin_at(pos, r=0.4, rot=(90, 0, 0), color=METAL, inside="#f4f6fd", mark="#ff9fbd"):
+    """은색 동전(크레딧). 별 모양은 스타에만 쓴다."""
     first = len(lib._parts)
     cyl((0, 0, 0), r, r * 0.28, color, bevel=r * 0.07, gloss=True, seg=32)
-    cyl((0, 0, r * 0.13), r * 0.74, r * 0.06, "#ffe48a", bevel=r * 0.02, gloss=True, seg=32)
-    prism(star_outline(r * 0.45, r * 0.22), r * 0.1, GOLD, pos=(0, 0, r * 0.17), rot=(-90, 0, 0), bevel=r * 0.02, gloss=True)
+    cyl((0, 0, r * 0.13), r * 0.74, r * 0.06, inside, bevel=r * 0.02, gloss=True, seg=32)
+    prism(heart_outline(r * 0.4), r * 0.1, mark, pos=(0, 0, r * 0.17), rot=(-90, 0, 0), bevel=r * 0.02, gloss=True)
     matrix = lib._matrix(pos, rot)
     for obj in lib._parts[first:]:
         obj.data.transform(matrix)
@@ -75,7 +76,28 @@ def coin_at(pos, r=0.4, rot=(90, 0, 0), color=GOLD):
 
 def up_coin():
     coin_at((0.12, 0, 0.45), 0.45, (72, 0, 0))
-    coin_at((-0.3, -0.25, 0.25), 0.27, (70, 0, -14), "#dfe4f2")
+    coin_at((-0.3, -0.25, 0.25), 0.27, (70, 0, -14), "#e8b48c", "#f8d9bf")
+
+
+def star_at(pos, size=1.0, smile=True):
+    x, y, z = pos
+    prism(star_outline(0.55 * size, 0.33 * size), 0.26 * size, GOLD, pos=pos, bevel=0.085 * size, all_edges=True, gloss=True)
+    if smile:
+        face((x, y, z), (0.6 * size, 0.135 * size, 0.6 * size), spread=0.12 * size, height=0.0, eye=0.042 * size, mouth="smile", mouth_drop=0.1 * size)
+
+
+def ui_star():
+    star_at((0, 0, 0.5))
+
+
+def ui_credit():
+    coin_at((0, 0, 0.45), 0.45, (80, 0, 0))
+
+
+def up_claw_add():
+    part(M.claw_cabinet, (0, 0, 0), scale=0.4)
+    for size in ((0.46, 0.2, 0.17), (0.17, 0.2, 0.46)):
+        box((0.42, -0.62, 0.3), size, "#6fcf9a", 0.06, gloss=True)
 
 
 def up_card():
@@ -103,7 +125,7 @@ def up_price():
     outline = [(-0.32, -0.45), (0.32, -0.45), (0.32, 0.25), (0.14, 0.45), (-0.14, 0.45), (-0.32, 0.25)]
     prism(outline, 0.12, "#ff9fb5", pos=(0, 0, 0.5), rot=(0, 16, 0), bevel=0.04, all_edges=True)
     ring((0.08, -0.06, 0.8), 0.06, 0.025, WHITE, rot=(90, 0, 0))
-    coin_at((-0.03, -0.1, 0.4), 0.21, (90, 0, 0))
+    star_at((-0.03, -0.1, 0.4), 0.42, smile=False)
     tube([(0.09, -0.02, 0.84), (0.2, 0, 1.0), (0.32, 0, 0.98)], 0.018, WHITE)
 
 
@@ -348,13 +370,6 @@ def ui_goal():
 
 def ui_drawer():
     part(M.drawer)
-
-
-def ui_lock():
-    box((0, 0, 0.32), (0.66, 0.3, 0.54), "#c9bfd6", 0.1)
-    arc((0, 0, 0.58), 0.21, 0.055, "#a99fc4", 0, 180, count=12)
-    ball((0, -0.15, 0.36), (0.07, 0.04, 0.07), INK, gloss=True)
-    box((0, -0.15, 0.27), (0.05, 0.05, 0.14), INK, 0.02, gloss=True)
 
 
 ICONS = [value for name, value in list(globals().items()) if name.startswith(("up_", "ui_")) and callable(value)]
