@@ -63,28 +63,19 @@ def up_exchange():
     part(M.exchanger)
 
 
-def coin_at(pos, r=0.4, rot=(90, 0, 0), color=METAL, inside="#f4f6fd", mark="#ff9fbd"):
-    """은색 동전(크레딧). 별 모양은 스타에만 쓴다."""
-    first = len(lib._parts)
-    cyl((0, 0, 0), r, r * 0.28, color, bevel=r * 0.07, gloss=True, seg=32)
-    cyl((0, 0, r * 0.13), r * 0.74, r * 0.06, inside, bevel=r * 0.02, gloss=True, seg=32)
-    prism(heart_outline(r * 0.4), r * 0.1, mark, pos=(0, 0, r * 0.17), rot=(-90, 0, 0), bevel=r * 0.02, gloss=True)
-    matrix = lib._matrix(pos, rot)
-    for obj in lib._parts[first:]:
-        obj.data.transform(matrix)
-
-
-def up_coin():
-    coin_at((0.12, 0, 0.45), 0.45, (72, 0, 0))
-    coin_at((-0.3, -0.25, 0.25), 0.27, (70, 0, -14), "#e8b48c", "#f8d9bf")
+def up_bet():
+    """크레딧과 인형 값을 함께 두 배로: 빛나는 별 두 개와 위쪽 화살표."""
+    star_at((-0.22, 0.05, 0.62), 0.72, smile=False, color="#ffe28a")
+    star_at((0.12, -0.12, 0.42), 0.9)
+    straight_arrow((0.62, -0.12, 0.72), 0, "#ff86ac", 0.95)
 
 
 def ui_star():
     star_at((0, 0, 0.5))
 
 
-def ui_credit():
-    coin_at((0, 0, 0.45), 0.45, (80, 0, 0))
+def ui_cork():
+    part(M.cork, (0, 0, 0.5), (62, 0, 28), 12)
 
 
 def up_claw_add():
@@ -108,7 +99,7 @@ def mini_bear(pos, color):
     face(pos, (0.26, 0.24, 0.23), spread=0.1, eye=0.032, mouth_drop=0.07)
 
 
-def up_count():
+def up_claw_count():
     mini_bear((0, 0, 0.62), "#d8a878")
     mini_bear((-0.28, -0.12, 0.25), "#ffc2d4")
     mini_bear((0.28, -0.12, 0.25), "#b9dcf5")
@@ -174,14 +165,55 @@ def pin(pos, scale, tilt=0, spread=14):
     part(M.pin_spring, pos, (0, tilt, 0), scale)
 
 
-def up_auto_wait():
-    cyl((0, 0, 0.5), 0.46, 0.16, "#9fd3ff", rot=(90, 0, 0), bevel=0.06, seg=36)
+def _clock(color):
+    cyl((0, 0, 0.5), 0.46, 0.16, color, rot=(90, 0, 0), bevel=0.06, seg=36)
     cyl((0, -0.08, 0.5), 0.37, 0.05, WHITE, rot=(90, 0, 0), bevel=0.015, seg=36)
     tube([(0, -0.13, 0.5), (0, -0.13, 0.75)], 0.03, INK, gloss=True)
     tube([(0, -0.13, 0.5), (0.17, -0.13, 0.42)], 0.03, "#ff7f8f", gloss=True)
     for s in (-1, 1):
         ball((s * 0.3, 0, 0.93), (0.15, 0.1, 0.12), "#ffd76e", rot=(0, s * 35, 0))
         tube([(s * 0.27, 0, 0.12), (s * 0.36, 0, 0.0)], 0.045, "#ffd76e")
+
+
+def up_claw_wait():
+    _clock("#ff9fbd")
+
+
+def up_push_wait():
+    _clock("#8ed9bb")
+
+
+def up_clip_wait():
+    _clock("#9fd3ff")
+
+
+def up_gun_wait():
+    _clock("#c0aef5")
+
+
+def up_claw_aim():
+    """바닥의 예상 위치 고리와 그 위의 집게."""
+    part(M.claw_hub, (0, 0, 0.62), scale=1.3)
+    for a in (90, -90):
+        part(M.claw_finger, (0, 0, 0.72), (6, 0, a), 1.15)
+    ring((0, 0, 0.05), 0.42, 0.05, "#ff6f94", gloss=True)
+    ring((0, 0, 0.05), 0.2, 0.04, "#ffb3cb", gloss=True)
+
+
+def _lines(color):
+    """앞뒤로 줄지어 선 인형."""
+    box((0, 0.1, 0.04), (1.0, 1.0, 0.08), color, 0.03)
+    for y, shade in ((0.42, "#b9dcf5"), (0.08, "#ffd3b0"), (-0.26, "#ffc2d4")):
+        for x in (-0.26, 0.26):
+            part(lambda: mini_bear((0, 0, 0.22), shade), (x, y, 0.08), scale=0.85)
+
+
+def up_push_lines():
+    _lines("#5cc6a0")
+
+
+def up_gun_lines():
+    _lines("#9c82ea")
 
 
 def up_claw_h():
@@ -248,10 +280,11 @@ def up_push_force():
 
 
 def up_push_head():
-    box((0, -0.1, 0.45), (1.0, 0.16, 0.4), "#ff9a76", 0.07)
-    tube([(0, 0, 0.45), (0, 0.8, 0.45)], 0.07, METAL, gloss=True)
-    straight_arrow((-0.24, -0.24, 0.45), -90, WHITE, 0.55)
-    straight_arrow((0.24, -0.24, 0.45), 90, WHITE, 0.55)
+    """가는 봉과 굵은 봉."""
+    for x, y, z, r in ((-0.36, -0.25, 0.22, 0.11), (0.14, 0, 0.52, 0.34)):
+        cyl((x, y - 0.1, z), r, 0.2, "#ff9a76", rot=(90, 0, 0), bevel=0.05, seg=36)
+        cyl((x, y + 0.05, z), r * 0.9, 0.12, WHITE, rot=(90, 0, 0), bevel=0.02, seg=36)
+        cyl((x, y + 0.45, z), r * 0.45, 0.8, METAL, rot=(90, 0, 0), gloss=True, seg=20)
 
 
 def up_push_slick():
@@ -343,12 +376,6 @@ def ui_settings():
         a = i / 8 * math.tau
         box((math.sin(a) * 0.36, 0, 0.5 + math.cos(a) * 0.36), (0.17, 0.19, 0.2), "#a99fc4", 0.045, rot=(0, math.degrees(a), 0))
     cyl((0, -0.06, 0.5), 0.15, 0.16, WHITE, rot=(90, 0, 0), bevel=0.03, seg=24)
-
-
-def ui_bill():
-    box((0.04, 0.1, 0.4), (1.1, 0.05, 0.58), "#8fd6ad", 0.024, rot=(0, 9, 0))
-    box((0, 0, 0.36), (1.1, 0.05, 0.58), "#b5ebcb", 0.024, rot=(0, -5, 0))
-    coin_at((0, -0.05, 0.36), 0.17, (90, 0, 0))
 
 
 def ui_goal():

@@ -145,6 +145,7 @@ def claw_trolley():
 
 
 def magnet():
+    """자석 집게 아이콘에만 쓴다."""
     points = [(math.cos(a) * 0.11, 0, math.sin(a) * 0.11) for a in (math.radians(180 + i * 18) for i in range(11))]
     points = [(x, y, -z) for x, y, z in points]
     tube([(-0.11, 0, -0.1), *points, (0.11, 0, -0.1)], 0.036, "#ff6f7f", gloss=True, sides=10)
@@ -153,12 +154,16 @@ def magnet():
 
 
 def rod():
-    """원점은 봉 머리 앞면. 봉은 +Y(인형 쪽)를 향해 뻗으므로 몸통은 -Y로 이어진다."""
-    ball((0, -0.045, 0), (0.09, 0.05, 0.09), "#ff9a76", seg=18)
-    cyl((0, -0.08, 0), 0.075, 0.05, WHITE, rot=(90, 0, 0), bevel=0.015)
-    cyl((0, -0.75, 0), 0.028, 1.32, METAL, rot=(90, 0, 0), gloss=True, seg=12)
+    """원점은 봉 끝의 앞면. 봉은 +Y(인형 쪽)를 향해 뻗으므로 몸통은 -Y로 이어진다."""
+    cyl((0, -0.72, 0), 0.026, 1.38, METAL, rot=(90, 0, 0), gloss=True, seg=16)
     for i in range(5):
-        ring((0, -0.2 - i * 0.22, 0), 0.03, 0.01, "#ff9a76", rot=(90, 0, 0), sides=5, seg=12)
+        ring((0, -0.24 - i * 0.22, 0), 0.026, 0.008, "#ff9a76", rot=(90, 0, 0), sides=5, seg=14)
+
+
+def rod_tip():
+    """봉 끝. 반지름 0.1로 만들고 게임에서 굵기에 맞춰 줄인다."""
+    cyl((0, -0.035, 0), 0.1, 0.07, "#ff9a76", rot=(90, 0, 0), bevel=0.022, seg=32)
+    cyl((0, -0.085, 0), 0.088, 0.04, WHITE, rot=(90, 0, 0), bevel=0.012, seg=32)
 
 
 def rod_carriage():
@@ -268,18 +273,6 @@ def exchanger():
             cyl((x, -0.475, 0.33 + row * 0.085), 0.062, 0.03, METAL, rot=(84, 0, 9 * (i % 3 - 1)), bevel=0.008, gloss=True, seg=20)
 
 
-def credit():
-    """교환기에서 떨어지는 동전. 눕힌 상태가 기준이고 양면에 하트가 있다."""
-    cyl((0, 0, 0), 0.07, 0.02, METAL, bevel=0.005, gloss=True, seg=24)
-    for side in (-1, 1):
-        cyl((0, 0, side * 0.0095), 0.054, 0.004, "#f4f6fd", bevel=0.001, gloss=True, seg=24)
-        prism(heart_outline(0.03), 0.005, "#ff9fbd", pos=(0, 0, side * 0.012), rot=(-90 * side, 0, 0), bevel=0.001, gloss=True)
-    # 납작한 면이 햇빛을 정면으로 반사해 하얗게 번지지 않도록 광택을 줄인다.
-    for part in lib._parts:
-        for item in part.data.color_attributes["Col"].data:
-            item.color[3] = 0.45
-
-
 def star():
     """판매대에서 튀어나오는 스타."""
     star_at((0, 0, 0))
@@ -321,8 +314,8 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, credit, star,
-    claw_hub, claw_hub_sad, claw_finger, claw_trolley, magnet, rod, rod_carriage, pin_half, pin_spring,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer, star,
+    claw_hub, claw_hub_sad, claw_finger, claw_trolley, rod, rod_tip, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
 ]
 
