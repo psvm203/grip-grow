@@ -1,0 +1,370 @@
+"""업그레이드와 메뉴 아이콘으로 그릴 모델을 만든다. 그림은 Godot의 dev/render_icons.tscn이 그린다.
+
+blender --background --factory-startup --python tools/blender/make_icons.py [-- 확인용.png]
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lib
+from lib import *  # noqa: F403
+import make_machines as M
+import make_props as P
+
+WHITE = "#fffaf6"
+METAL = "#dfe4f2"
+GOLD = "#ffd04f"
+
+
+def part(maker, pos=(0, 0, 0), rot=(0, 0, 0), scale=1.0, **kwargs):
+    """다른 파일의 모델을 옮기거나 돌려서 함께 쓴다."""
+    first = len(lib._parts)
+    maker(**kwargs)
+    matrix = lib._matrix(pos, rot, scale)
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
+
+
+def lines(points, color="#9fd3ff"):
+    for x, z, length in points:
+        tube([(x, 0, z), (x - length, 0, z)], 0.035, color)
+
+
+def straight_arrow(pos, angle, color, size=1.0):
+    outline = [(0, 0.32), (0.24, 0.05), (0.1, 0.05), (0.1, -0.28), (-0.1, -0.28), (-0.1, 0.05), (-0.24, 0.05)]
+    prism([(x * size, z * size) for x, z in outline], 0.14, color, pos=pos, rot=(0, angle, 0), bevel=0.035, all_edges=True, gloss=True)
+
+
+def up_speed():
+    part(P.shoe_2, (0.1, 0, 0.6), (0, 0, 65), 3.0)
+    lines(((-0.35, 0.05, 0.4), (-0.42, 0.25, 0.3), (-0.3, -0.15, 0.3)))
+
+
+def up_bag():
+    part(P.bag_3, (0, 0, 0), (0, 0, 180))
+
+
+def up_conveyor():
+    box((0, 0, 0.1), (1.3, 0.5, 0.2), "#9c94b8", 0.09)
+    for i in range(5):
+        cyl((-0.5 + i * 0.25, -0.24, 0.1), 0.07, 0.06, METAL, rot=(90, 0, 0), bevel=0.015)
+    ball((-0.15, 0, 0.42), (0.24, 0.22, 0.23), "#ffe3ea")
+    for s in (-1, 1):
+        ball((-0.15 + s * 0.1, 0, 0.7), (0.06, 0.05, 0.16), "#ffe3ea", rot=(0, s * 10, 0))
+    face((-0.15, 0, 0.42), (0.24, 0.22, 0.23), spread=0.09, eye=0.03, mouth_drop=0.06)
+    straight_arrow((0.42, 0, 0.45), 90, "#7fcf9a", 0.8)
+
+
+def up_atm():
+    part(M.atm)
+
+
+def up_exchange():
+    part(M.exchanger)
+
+
+def coin_at(pos, r=0.4, rot=(90, 0, 0), color=GOLD):
+    first = len(lib._parts)
+    cyl((0, 0, 0), r, r * 0.28, color, bevel=r * 0.07, gloss=True, seg=32)
+    cyl((0, 0, r * 0.13), r * 0.74, r * 0.06, "#ffe48a", bevel=r * 0.02, gloss=True, seg=32)
+    prism(star_outline(r * 0.45, r * 0.22), r * 0.1, GOLD, pos=(0, 0, r * 0.17), rot=(-90, 0, 0), bevel=r * 0.02, gloss=True)
+    matrix = lib._matrix(pos, rot)
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
+
+
+def up_coin():
+    coin_at((0.12, 0, 0.45), 0.45, (72, 0, 0))
+    coin_at((-0.3, -0.25, 0.25), 0.27, (70, 0, -14), "#dfe4f2")
+
+
+def up_card():
+    box((0, 0, 0.35), (1.1, 0.06, 0.7), "#9c82ea", 0.028, rot=(0, -10, 0), gloss=True)
+    box((0.02, -0.035, 0.49), (1.1, 0.02, 0.12), "#5a5674", 0.004, rot=(0, -10, 0))
+    box((-0.3, -0.04, 0.23), (0.2, 0.03, 0.15), GOLD, 0.012, rot=(0, -10, 0), gloss=True)
+    prism(heart_outline(0.1), 0.03, "#ff9fbd", pos=(0.33, -0.04, 0.17), rot=(0, -10, 0), bevel=0.008, gloss=True)
+
+
+def mini_bear(pos, color):
+    x, y, z = pos
+    ball((x, y, z), (0.26, 0.24, 0.23), color)
+    for s in (-1, 1):
+        ball((x + s * 0.18, y, z + 0.18), (0.09, 0.06, 0.09), color)
+    face(pos, (0.26, 0.24, 0.23), spread=0.1, eye=0.032, mouth_drop=0.07)
+
+
+def up_count():
+    mini_bear((0, 0, 0.62), "#d8a878")
+    mini_bear((-0.28, -0.12, 0.25), "#ffc2d4")
+    mini_bear((0.28, -0.12, 0.25), "#b9dcf5")
+
+
+def up_price():
+    outline = [(-0.32, -0.45), (0.32, -0.45), (0.32, 0.25), (0.14, 0.45), (-0.14, 0.45), (-0.32, 0.25)]
+    prism(outline, 0.12, "#ff9fb5", pos=(0, 0, 0.5), rot=(0, 16, 0), bevel=0.04, all_edges=True)
+    ring((0.08, -0.06, 0.8), 0.06, 0.025, WHITE, rot=(90, 0, 0))
+    coin_at((-0.03, -0.1, 0.4), 0.21, (90, 0, 0))
+    tube([(0.09, -0.02, 0.84), (0.2, 0, 1.0), (0.32, 0, 0.98)], 0.018, WHITE)
+
+
+def up_luck():
+    for i in range(4):
+        a = math.radians(45 + i * 90)
+        prism(heart_outline(0.25), 0.14, ("#8ed694", "#a5e3a0")[i % 2], pos=(math.sin(a) * 0.27, 0, 0.6 + math.cos(a) * 0.27),
+              rot=(0, 45 + i * 90, 0), bevel=0.04)
+    tube([(0, 0.02, 0.55), (0.06, 0.02, 0.25), (0.2, 0.02, 0.02)], 0.04, "#6fbf7c")
+
+
+def _auto(extra):
+    part(M.auto_robot, (-0.05, 0.1, 0), (0, 0, 0), 1.0)
+    extra()
+
+
+def up_auto_claw():
+    _auto(lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
+                   [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]))
+
+
+def short_rod():
+    """아이콘용으로 짧고 굵게 만든 봉. 오른쪽을 향한다."""
+    ball((0.3, 0, 0), (0.14, 0.22, 0.22), "#ff9a76", seg=20)
+    cyl((0.19, 0, 0), 0.17, 0.09, WHITE, rot=(0, 90, 0), bevel=0.03)
+    cyl((-0.2, 0, 0), 0.075, 0.75, METAL, rot=(0, 90, 0), gloss=True, bevel=0.02)
+    for x in (-0.05, -0.27, -0.49):
+        ring((x, 0, 0), 0.08, 0.025, "#ff9a76", rot=(0, 90, 0), sides=6, seg=16)
+
+
+def up_auto_push():
+    _auto(lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
+
+
+def up_auto_clip():
+    _auto(lambda: pin((0.34, -0.3, 0.2), 1.9, 10))
+
+
+def up_auto_gun():
+    _auto(lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85))
+
+
+def pin(pos, scale, tilt=0, spread=14):
+    x, y, z = pos
+    for s in (-1, 1):
+        first = len(lib._parts)
+        M.pin_half()
+        matrix = lib._matrix(pos, (0, tilt, 0)) @ lib._matrix((0, 0, 0), (0, -s * spread, 0), (scale * s, scale, scale))
+        for obj in lib._parts[first:]:
+            obj.data.transform(matrix)
+            if s < 0:
+                obj.data.flip_normals()
+    part(M.pin_spring, pos, (0, tilt, 0), scale)
+
+
+def up_auto_wait():
+    cyl((0, 0, 0.5), 0.46, 0.16, "#9fd3ff", rot=(90, 0, 0), bevel=0.06, seg=36)
+    cyl((0, -0.08, 0.5), 0.37, 0.05, WHITE, rot=(90, 0, 0), bevel=0.015, seg=36)
+    tube([(0, -0.13, 0.5), (0, -0.13, 0.75)], 0.03, INK, gloss=True)
+    tube([(0, -0.13, 0.5), (0.17, -0.13, 0.42)], 0.03, "#ff7f8f", gloss=True)
+    for s in (-1, 1):
+        ball((s * 0.3, 0, 0.93), (0.15, 0.1, 0.12), "#ffd76e", rot=(0, s * 35, 0))
+        tube([(s * 0.27, 0, 0.12), (s * 0.36, 0, 0.0)], 0.045, "#ffd76e")
+
+
+def up_claw_h():
+    part(M.claw_trolley, (0, 0, 0.55), scale=1.4)
+    part(M.claw_hub, (0, 0, 0.05), scale=1.1)
+    straight_arrow((-0.45, -0.1, 0.28), -90, "#ff86ac", 0.75)
+    straight_arrow((0.45, -0.1, 0.28), 90, "#ff86ac", 0.75)
+
+
+def up_claw_v():
+    part(M.claw_hub, (-0.2, 0, 0.4), scale=1.4)
+    for a in (90, -90):
+        part(M.claw_finger, (-0.2, 0, 0.5), (10, 0, a), 1.2)
+    straight_arrow((0.38, -0.1, 0.72), 0, "#ff86ac", 0.8)
+    straight_arrow((0.38, -0.1, 0.24), 180, "#ff86ac", 0.8)
+
+
+def full_claw(count, scale=1.5, grip=0):
+    part(M.claw_hub, (0, 0, 0.5), scale=scale)
+    for i in range(count):
+        part(M.claw_finger, (0, 0, 0.62), (grip, 0, i / count * 360 + 25), scale)
+
+
+def up_claw_keep():
+    full_claw(3)
+    prism(heart_outline(0.2), 0.12, "#ff7f94", pos=(0.0, -0.35, 0.22), bevel=0.035, gloss=True)
+
+
+def up_claw_legs():
+    full_claw(5, 1.6, -8)
+
+
+def up_claw_force():
+    tube([(-0.36, 0, 0.45), (0.36, 0, 0.45)], 0.06, METAL, gloss=True)
+    for s in (-1, 1):
+        cyl((s * 0.36, 0, 0.45), 0.3, 0.17, "#ff86ac", rot=(0, 90, 0), bevel=0.05, seg=28)
+        cyl((s * 0.53, 0, 0.45), 0.2, 0.15, "#ffb3cb", rot=(0, 90, 0), bevel=0.05, seg=28)
+
+
+def up_claw_size():
+    part(full_claw, (0.12, 0.1, 0), count=4)
+    part(full_claw, (-0.48, -0.35, 0.05), scale=0.42, count=3)
+
+
+def up_claw_magnet():
+    part(M.magnet, (0, 0, 0.4), (0, 160, 0), 3.0)
+    for x, z in ((-0.12, 1.0), (0.12, 1.08), (0.38, 0.98)):
+        prism(star_outline(0.075, 0.035), 0.04, GOLD, pos=(x, 0, z), bevel=0.01, gloss=True)
+
+
+def up_push_speed():
+    part(short_rod, (0.1, 0, 0.45))
+    lines(((-0.05, 0.75, 0.4), (-0.28, 0.63, 0.28), (-0.05, 0.17, 0.4)))
+
+
+def up_push_force():
+    ball((0, 0, 0.55), (0.36, 0.3, 0.32), "#ff8f7a", seg=22)
+    ball((-0.3, -0.12, 0.5), (0.13, 0.13, 0.2), "#ff8f7a", rot=(0, -15, 0))
+    box((0.02, 0, 0.17), (0.44, 0.4, 0.24), WHITE, 0.08)
+    box((0.02, 0, 0.25), (0.47, 0.43, 0.07), "#5cc6a0", 0.03)
+    for i in range(3):
+        a = math.radians(-40 + i * 40)
+        tube([(math.sin(a) * 0.46, 0, 0.55 + math.cos(a) * 0.42), (math.sin(a) * 0.6, 0, 0.55 + math.cos(a) * 0.56)], 0.03, GOLD)
+
+
+def up_push_head():
+    box((0, -0.1, 0.45), (1.0, 0.16, 0.4), "#ff9a76", 0.07)
+    tube([(0, 0, 0.45), (0, 0.8, 0.45)], 0.07, METAL, gloss=True)
+    straight_arrow((-0.24, -0.24, 0.45), -90, WHITE, 0.55)
+    straight_arrow((0.24, -0.24, 0.45), 90, WHITE, 0.55)
+
+
+def up_push_slick():
+    box((0, 0, 0.25), (0.86, 0.55, 0.34), "#a5e3cb", 0.14, rot=(0, -6, 0), gloss=True, seg=5)
+    box((0, -0.22, 0.27), (0.46, 0.15, 0.13), "#c9f2e2", 0.05, rot=(0, -6, 0), gloss=True)
+    for x, z, r in ((-0.3, 0.62, 0.14), (0.05, 0.72, 0.19), (0.34, 0.58, 0.11), (0.26, 0.86, 0.07)):
+        ball((x, -0.05, z), (r,) * 3, "#e3f6ff", gloss=True)
+
+
+def up_clip_arrow():
+    part(M.pin_arrow, (0, 0, 0.5), scale=3.2)
+
+
+def up_clip_loose():
+    pin((0, 0, 0.5), 3.4, 18, 26)
+
+
+def up_clip_multi():
+    for i, x in enumerate((-0.38, 0, 0.38)):
+        pin((x, -0.1 * (i % 2), 0.5), 2.6, (i - 1) * 14, 14)
+
+
+def up_gun_power():
+    part(M.gun, (0.45, 0, 0.5), (0, 0, -62), 1.2)
+    for a in (60, 90, 120):
+        r = math.radians(a)
+        tube([(0.52 + math.sin(r) * 0.1, 0, 0.5 + math.cos(r) * 0.1), (0.52 + math.sin(r) * 0.27, 0, 0.5 + math.cos(r) * 0.27)], 0.025, GOLD)
+
+
+def up_gun_size():
+    part(M.cork, (0.12, 0, 0.5), (60, 0, 30), 13)
+    part(M.cork, (-0.42, -0.2, 0.2), (60, 0, 30), 5)
+
+
+def up_gun_count():
+    for x, z in ((-0.28, 0.22), (0.28, 0.22), (0, 0.66)):
+        part(M.cork, (x, 0, z), (25, 0, 0), 7.5)
+
+
+def up_gun_reload():
+    points = [(math.cos(math.radians(a)) * 0.36, 0, 0.5 + math.sin(math.radians(a)) * 0.36) for a in range(60, 345, 15)]
+    tube(points, 0.075, "#9c82ea")
+    straight_arrow((0.36, 0, 0.55), 5, "#9c82ea", 0.9)
+    part(M.cork, (0, -0.05, 0.5), (60, 0, 25), 5)
+
+
+def up_gun_steady():
+    for r, c, y in ((0.46, "#ff8f9f", 0), (0.33, WHITE, -0.04), (0.2, "#ff8f9f", -0.08), (0.08, WHITE, -0.12)):
+        cyl((0, y, 0.5), r, 0.1, c, rot=(90, 0, 0), bevel=0.025, seg=32)
+
+
+def up_gun_bounce():
+    points = [(math.cos(i * 0.5) * 0.22, math.sin(i * 0.5) * 0.22, 0.05 + i * 0.011) for i in range(52)]
+    tube(points, 0.04, METAL, gloss=True)
+    part(M.cork, (0, 0, 0.88), (0, 25, 0), 6)
+
+
+def up_shop():
+    box((0, 0, 0.35), (1.0, 0.7, 0.7), "#fff0d8", 0.06)
+    box((0, 0, 0.05), (1.1, 0.8, 0.1), "#ffcf9a", 0.03)
+    box((-0.22, -0.34, 0.3), (0.28, 0.06, 0.46), "#a9d4ff", 0.03)
+    box((0.22, -0.34, 0.38), (0.36, 0.06, 0.3), "#c9f2e2", 0.03, gloss=True)
+    for i in range(6):
+        box((-0.46 + i * 0.184, -0.42, 0.7), (0.184, 0.34, 0.06), ("#ff9fb5", WHITE)[i % 2], 0.02, rot=(-25, 0, 0))
+    box((0, 0, 0.85), (1.04, 0.74, 0.24), "#ff9fb5", 0.08)
+    prism(star_outline(0.17, 0.09), 0.09, GOLD, pos=(0, -0.1, 1.08), bevel=0.03, gloss=True)
+
+
+def ui_album():
+    box((0, 0, 0.45), (0.76, 0.24, 0.9), "#b18cf0", 0.05)
+    box((0.03, -0.0, 0.45), (0.72, 0.17, 0.84), WHITE, 0.02)
+    box((0, -0.11, 0.45), (0.76, 0.05, 0.9), "#b18cf0", 0.024)
+    prism(heart_outline(0.2), 0.06, "#ffc2d4", pos=(0.03, -0.14, 0.46), bevel=0.02)
+    box((-0.31, -0.13, 0.45), (0.05, 0.04, 0.9), "#9c82ea", 0.015)
+
+
+def ui_mission():
+    box((0, 0, 0.48), (0.76, 0.08, 0.96), "#e0a870", 0.035)
+    box((0, -0.05, 0.45), (0.64, 0.03, 0.8), WHITE, 0.012)
+    box((0, -0.07, 0.94), (0.32, 0.09, 0.14), METAL, 0.04, gloss=True)
+    for i in range(3):
+        ball((-0.2, -0.08, 0.7 - i * 0.23), (0.055, 0.025, 0.055), ("#7fcf9a", "#7fcf9a", "#ffc2d4")[i])
+        tube([(-0.07, -0.075, 0.7 - i * 0.23), (0.24, -0.075, 0.7 - i * 0.23)], 0.025, "#c9bfd6")
+
+
+def ui_settings():
+    cyl((0, 0, 0.5), 0.33, 0.2, "#a99fc4", rot=(90, 0, 0), bevel=0.05, seg=32)
+    for i in range(8):
+        a = i / 8 * math.tau
+        box((math.sin(a) * 0.36, 0, 0.5 + math.cos(a) * 0.36), (0.17, 0.19, 0.2), "#a99fc4", 0.045, rot=(0, math.degrees(a), 0))
+    cyl((0, -0.06, 0.5), 0.15, 0.16, WHITE, rot=(90, 0, 0), bevel=0.03, seg=24)
+
+
+def ui_bill():
+    box((0.04, 0.1, 0.4), (1.1, 0.05, 0.58), "#8fd6ad", 0.024, rot=(0, 9, 0))
+    box((0, 0, 0.36), (1.1, 0.05, 0.58), "#b5ebcb", 0.024, rot=(0, -5, 0))
+    coin_at((0, -0.05, 0.36), 0.17, (90, 0, 0))
+
+
+def ui_goal():
+    cyl((0, 0, 0.07), 0.27, 0.14, "#c98d5b", bevel=0.03)
+    cyl((0, 0, 0.24), 0.07, 0.24, GOLD, top=0.1, gloss=True)
+    cyl((0, 0, 0.62), 0.16, 0.56, GOLD, top=0.36, bevel=0.03, gloss=True, seg=28)
+    ring((0, 0, 0.9), 0.36, 0.035, "#ffe48a", gloss=True)
+    for s in (-1, 1):
+        ring((s * 0.36, 0, 0.68), 0.14, 0.035, GOLD, rot=(90, 0, 0), gloss=True)
+    prism(heart_outline(0.13), 0.06, "#ff8fa8", pos=(0, -0.27, 0.66), rot=(-10, 0, 0), bevel=0.02, gloss=True)
+
+
+def ui_drawer():
+    part(M.drawer)
+
+
+def ui_lock():
+    box((0, 0, 0.32), (0.66, 0.3, 0.54), "#c9bfd6", 0.1)
+    arc((0, 0, 0.58), 0.21, 0.055, "#a99fc4", 0, 180, count=12)
+    ball((0, -0.15, 0.36), (0.07, 0.04, 0.07), INK, gloss=True)
+    box((0, -0.15, 0.27), (0.05, 0.05, 0.14), INK, 0.02, gloss=True)
+
+
+ICONS = [value for name, value in list(globals().items()) if name.startswith(("up_", "ui_")) and callable(value)]
+
+if __name__ == "__main__":
+    reset()
+    results = []
+    for maker in ICONS:
+        maker()
+        results.append(finish(maker.__name__, "icons", normalize=1.0))
+    extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if extra:
+        contact_sheet(results, extra[0], columns=11, spacing=1.4, size=(1800, 860))

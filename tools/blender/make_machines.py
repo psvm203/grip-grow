@@ -266,14 +266,10 @@ def drawer():
             ball((x, y, 0.05), (0.08, 0.08, 0.06), "#d9a672", seg=10)
 
 
-def belt_end():
-    box((0, 0, 0.09), (0.76, 0.3, 0.18), "#9c94b8", 0.07)
-
-
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, atm, exchanger, counter, drawer,
     claw_hub, claw_finger, claw_trolley, magnet, rod, rod_carriage, pin_half, pin_spring,
-    pin_arrow, gun, cork, joystick, auto_robot, belt_end,
+    pin_arrow, gun, cork, joystick, auto_robot,
 ]
 
 if __name__ == "__main__":
