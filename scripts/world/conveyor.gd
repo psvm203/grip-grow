@@ -8,14 +8,17 @@ const HEIGHT := 0.14
 const GAP := 0.32
 
 var points: PackedVector3Array = []
+## Game.trays에 벨트 위 인형을 저장하는 이름.
+var key := ""
 var total := 0.0
 
 var _items: Array[Dictionary] = []
 var _materials: Array[ShaderMaterial] = []
 
 
-func setup(path: PackedVector3Array) -> void:
+func setup(path: PackedVector3Array, save_key: String) -> void:
 	points = path
+	key = save_key
 	total = 0.0
 	for i in path.size() - 1:
 		var from := path[i]
@@ -40,15 +43,15 @@ func setup(path: PackedVector3Array) -> void:
 			rail.rotation.y = belt.rotation.y
 			add_child(rail)
 		total += length
-	for doll: int in Game.trays.get("belt", []):
+	for doll: int in Game.trays.get(key, []):
 		_add(doll, minf(total - 0.1, _items.size() * GAP))
-	Game.trays["belt"] = []
+	Game.trays[key] = []
 	Game.saving.connect(_store)
 	refresh()
 
 
 func _store() -> void:
-	Game.trays["belt"] = _items.map(func(item: Dictionary) -> int: return item.doll)
+	Game.trays[key] = _items.map(func(item: Dictionary) -> int: return item.doll)
 
 
 func _exit_tree() -> void:
@@ -76,6 +79,14 @@ func point_at(distance: float) -> Vector3:
 ## 첫 구간(기계 앞 직선) 위의 x 좌표를 벨트 거리로 바꾼다.
 func entry_for(x: float) -> float:
 	return clampf(x - points[0].x, 0.0, points[0].distance_to(points[1]))
+
+
+## 이 자리가 벨트 위인지 알려 준다.
+func covers(at: Vector3) -> bool:
+	for i in points.size() - 1:
+		if Geometry3D.get_closest_point_to_segment(at, points[i], points[i + 1]).distance_to(at) < 0.42:
+			return true
+	return false
 
 
 func is_free(distance: float) -> bool:

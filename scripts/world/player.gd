@@ -1,12 +1,14 @@
 class_name Player
 extends CharacterBody3D
-## 주인공. 신발과 가방은 업그레이드 단계에 맞춰 바뀐다.
+## 주인공. 1인칭이라 화면에는 그림자만 보이지만, 신발과 가방은 업그레이드 단계에 맞춰 바뀐다.
 
 const HIP := 0.31
 const TURN := 14.0
 
 var frozen := false
 var lift := 0.0
+## 바라보는 방향. 걷는 방향의 기준이 된다.
+var yaw := 0.0
 
 var _model: Node3D
 var _torso: Node3D
@@ -16,7 +18,6 @@ var _shoes: Array[MeshInstance3D] = []
 var _bag: MeshInstance3D
 var _board: MeshInstance3D
 var _load: Array[MeshInstance3D] = []
-var _flames: Array[GPUParticles3D] = []
 var _phase := 0.0
 var _step_sign := 1.0
 
@@ -50,7 +51,6 @@ func _ready() -> void:
 		shoe.material_override = Toys.soft()
 		leg.add_child(shoe)
 		_shoes.append(shoe)
-		_flames.append(_make_flame(leg))
 	_bag = MeshInstance3D.new()
 	_bag.material_override = Toys.soft()
 	_bag.position = Vector3(0, HIP + 0.22, -0.16)
@@ -61,6 +61,8 @@ func _ready() -> void:
 		var toy := Toys.doll(0, 0.3)
 		_torso.add_child(toy)
 		_load.append(toy)
+	for node: GeometryInstance3D in find_children("*", "MeshInstance3D", true, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	Game.upgraded.connect(func(_id: String) -> void: refresh())
 	Game.bag_changed.connect(refresh)
 	refresh()
@@ -72,37 +74,10 @@ func _part(part: String, at: Vector3) -> MeshInstance3D:
 	return node
 
 
-func _make_flame(leg: Node3D) -> GPUParticles3D:
-	var flame := GPUParticles3D.new()
-	flame.amount = 14
-	flame.lifetime = 0.35
-	flame.position = Vector3(0, -0.33, 0)
-	var process := ParticleProcessMaterial.new()
-	process.direction = Vector3(0, -1, 0)
-	process.spread = 12.0
-	process.initial_velocity_min = 1.0
-	process.initial_velocity_max = 1.8
-	process.gravity = Vector3.ZERO
-	process.scale_min = 0.5
-	process.scale_max = 1.0
-	var curve := CurveTexture.new()
-	curve.curve = Curve.new()
-	curve.curve.add_point(Vector2(0, 1))
-	curve.curve.add_point(Vector2(1, 0))
-	process.scale_curve = curve
-	process.color = Color("ffb0d9")
-	flame.process_material = process
-	flame.draw_pass_1 = Effects.sprite_mesh("res://assets/kenney/sprites/particle.png", 0.16)
-	flame.emitting = false
-	leg.add_child(flame)
-	return flame
-
-
 func refresh() -> void:
 	var shoes := Game.level("speed")
 	for i in 2:
 		_shoes[i].mesh = Toys.mesh("player/shoe_%d" % shoes) if shoes > 0 else null
-		_flames[i].emitting = shoes == 5
 	_board.visible = shoes == 4
 	var bag := Game.level("bag")
 	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 else null
@@ -128,19 +103,14 @@ func _physics_process(delta: float) -> void:
 	if not frozen:
 		direction = Input.get_vector("left", "right", "up", "down")
 	var speed := Data.WALK_SPEED[Game.level("speed")]
-	var target := Vector3(direction.x, 0, direction.y) * speed
+	var target := Basis(Vector3.UP, yaw) * Vector3(direction.x, 0, direction.y) * speed
 	velocity = velocity.lerp(target, 1.0 - exp(-delta * 12.0))
 	if velocity.length() < 0.05 and target == Vector3.ZERO:
 		velocity = Vector3.ZERO
 	move_and_slide()
 	position.y = 0.0
-	if direction.length() > 0.1:
-		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(direction.x, direction.y), minf(1.0, TURN * delta))
+	_model.rotation.y = lerp_angle(_model.rotation.y, yaw + PI, minf(1.0, TURN * delta))
 	_animate(delta, velocity.length(), speed)
-
-
-func face_toward(point: Vector3) -> void:
-	_model.rotation.y = atan2(point.x - global_position.x, point.z - global_position.z)
 
 
 func _animate(delta: float, moving: float, speed: float) -> void:

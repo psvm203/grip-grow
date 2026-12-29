@@ -60,7 +60,7 @@ static func float_text(parent: Node3D, at: Vector3, text: String, color: Color, 
 	label.scale = Vector3.ONE * 0.4
 	var tween := label.create_tween()
 	tween.tween_property(label, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(label, "global_position", at + Vector3(0, 0.9, 0), 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.parallel().tween_property(label, "global_position", at + Vector3(0, 0.45, 0), 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(label, "transparency", 1.0, 0.25)
 	tween.tween_callback(label.queue_free)
 
@@ -72,6 +72,6 @@ static func fly_doll(parent: Node3D, doll: int, from: Vector3, to: Vector3, time
 	toy.global_position = from
 	var tween := toy.create_tween()
 	tween.tween_method(func(t: float) -> void:
-		toy.global_position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 0.8, 0)
+		toy.global_position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 0.3, 0)
 		toy.rotation.y = t * TAU, 0.0, 1.0, time)
 	tween.tween_callback(toy.queue_free)
