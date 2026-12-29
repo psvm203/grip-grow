@@ -128,7 +128,7 @@ func _choose() -> void:
 func _done() -> bool:
 	match _goal:
 		"atm": return Game.bill > 0 or Game.level("card") > 0
-		"exchange": return Game.bill == 0
+		"exchange": return Game.bill + Game.exchange_left + Game.exchange_ready == 0
 		"counter": return Game.bag.is_empty()
 	if _goal.begins_with("auto_"):
 		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()

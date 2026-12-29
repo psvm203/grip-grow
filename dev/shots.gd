@@ -1,6 +1,6 @@
 extends Node
 ## 게임의 여러 장면을 찍어 그림으로 저장한다(화면 확인용). 실제 저장 파일은 건드리지 않는다.
-##   godot --path . res://dev/shots.tscn -- out=폴더 shop=0 only=walk,claw set=claw_aim:1
+##   godot --path . res://dev/shots.tscn -- out=폴더 shop=0 only=walk,claw set=claw_aim:1 players=2
 
 var out := "user://shots"
 var shop := 0
@@ -19,6 +19,7 @@ func _ready() -> void:
 			"only": only = value.split(",")
 			"level": progress = float(value)
 			"set": fixed = value.split(",")
+			"players": Game.players = int(value)
 	DirAccess.make_dir_recursive_absolute(out)
 	Game.save_path = "user://shots_save.json"
 	Game.erase_save()
@@ -87,6 +88,15 @@ func _ready() -> void:
 		for i in frames.size():
 			frames[i].resize(960, 540)
 			frames[i].save_jpg("%s/s%d_%s_%02d.jpg" % [out, shop, show[0], i], 0.9)
+	# 자리를 비운 사이 교환기 접시에 쌓인 크레딧
+	if _wants("tray"):
+		Game.exchange_ready = 0
+		Game.exchange_left = Data.ATM_BILL[Game.level("atm")]
+		main.player.global_position = main.stations.exchange.to_global(Vector3(0.8, 0, 3.4))
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations.exchange.global_rotation.y + 0.1, 0.0)
+		await _wait(4.5)
+		await _shot("tray")
 	main.turn_view(0.0, -0.1)
 	for kind in Data.KINDS:
 		if not Game.has_machine(kind) or not _wants(kind):
@@ -107,6 +117,14 @@ func _ready() -> void:
 				break
 		await _wait(0.5)
 		await _shot(kind + "_play")
+		if kind == "push" and _wants("push_reach"):
+			var pushing: PushMachine = main.current
+			pushing.state = PushMachine.State.EXTEND
+			while pushing.state == PushMachine.State.EXTEND:
+				await get_tree().physics_frame
+			await _shot("push_reach")
+			while pushing.busy():
+				await get_tree().physics_frame
 		if kind == "push" and _wants("push_turn"):
 			var push: PushMachine = main.current
 			for side: float in [-1.0, 1.0]:
@@ -142,7 +160,7 @@ func _ready() -> void:
 			await _wait(0.5)
 			await _shot(item[0])
 			item[1].close()
-	for tab: String in ["money", "claw", "push", "gun"]:
+	for tab: String in ["money", "doll", "claw", "push", "gun", "shop"]:
 		if _wants(tab + "_up"):
 			main.hud.upgrades.category = tab
 			main.hud.upgrades.open()
