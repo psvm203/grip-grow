@@ -1,0 +1,185 @@
+extends Node
+## 진행 속도 예측. 실제 가격과 공식을 쓰고, 기계 성능은 dev/balance.gd로 잰 값을 근사한 식을 쓴다.
+##   godot --headless --path . res://dev/economy.tscn -- skill=1.0 policy=cheap verbose=1
+## policy=best: 투자 대비 효과가 가장 큰 것부터 산다. policy=cheap: 싼 것부터 사면서 이전 자금을 모은다.
+
+const UPGRADE_SECONDS := 5.0
+## 사람이 헤매거나 쉬는 시간을 반영한 효율.
+const FOCUS := 0.85
+const DENSITY := {"claw": [1.0, 1.08, 1.2, 1.3], "push": [1.0, 1.2, 1.6, 2.0], "clip": [1.0, 1.05, 1.12, 1.2], "gun": [1.0, 1.05, 1.12, 1.2]}
+## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
+const FAR := {"claw": [15.7, 12.9, 16.7], "push": [21.0, 19.1, 11.6], "clip": [11.2, 6.8, 22.4], "gun": [26.9, 25.3, 8.2]}
+const ATM_TO_EXCHANGE := 10.2
+
+var skill := 1.0
+var policy := "best"
+var verbose := false
+var collected: Array[float] = []
+
+
+func _ready() -> void:
+	for text in OS.get_cmdline_user_args():
+		var value := text.get_slice("=", 1)
+		match text.get_slice("=", 0):
+			"skill": skill = float(value)
+			"policy": policy = value
+			"verbose": verbose = value == "1"
+	Game.saving_enabled = false
+	collected.resize(Data.DOLLS.size())
+	collected.fill(0.0)
+	_run()
+	get_tree().quit()
+
+
+func l(id: String) -> int:
+	return Game.level(id)
+
+
+## [시도당 시간, 시도당 개수]
+func machine_rate(kind: String, auto: bool) -> Array[float]:
+	var time := 0.0
+	var wins := 0.0
+	match kind:
+		"claw":
+			wins = 0.4 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
+			wins = wins / (1.0 + wins * [0.16, 0.08, 0.0, 0.0][l("count")])
+			time = 1.4 + 3.3 / Game.boost("claw_h") + 3.7 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
+			time += 0.15 if auto else 3.4
+		"push":
+			wins = 0.25 * pow(1.22, l("push_force")) * pow(1.15, l("push_slick")) * pow(1.076, l("push_head"))
+			time = 0.2 + 2.3 / Game.boost("push_speed") + (0.15 if auto else 5.4)
+		"clip":
+			wins = 0.22 * pow(1.21, l("clip_arrow")) * pow(1.06, l("clip_loose")) * pow(1.36, l("clip_multi"))
+			time = 1.1 + (0.15 if auto else 3.9)
+		"gun":
+			var corks := Data.CORK_COUNT[l("gun_count")]
+			wins = 0.32 * corks / 3.0 * pow(1.14, l("gun_power")) * pow(1.08, l("gun_size")) * pow(1.047, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
+			time = 0.8 + (corks - 1) * maxf(0.8 if auto else 1.3, 1.9 * Game.boost("gun_reload") + 0.2) + (0.6 if auto else 4.8)
+	wins *= DENSITY[kind][l("count")] * (1.0 if auto else skill)
+	if auto:
+		time += Machine.auto_wait()
+	return [time, wins]
+
+
+## 한 사람이 기계 하나를 계속 할 때 분당 인형 수(이동과 환전 포함).
+func manual_dolls(kind: String) -> float:
+	var rate := machine_rate(kind, false)
+	var speed := Data.WALK_SPEED[l("speed")] * 0.92
+	var seconds := rate[0]
+	var far: Array = FAR[kind]
+	if l("card") == 0:
+		var bill := Data.ATM_BILL[l("atm")]
+		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + bill / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
+		seconds += trip * Data.PLAY_COST / bill
+	if l("conveyor") == 0:
+		seconds += (far[2] * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
+	return 60.0 * rate[1] / seconds * FOCUS
+
+
+func auto_dolls(kind: String) -> float:
+	if l("auto_" + kind) == 0:
+		return 0.0
+	var rate := machine_rate(kind, true)
+	var dolls := 60.0 * rate[1] / rate[0]
+	if l("conveyor") == 0:
+		# 직접 옮겨야 하므로 가방 크기만큼만 얹어 간다.
+		dolls = minf(dolls, 1.2 * Data.BAG_SIZE[l("bag")]) * 0.6
+	return dolls
+
+
+## {분당 인형, 분당 수입, 기계별 분당 인형}
+func totals() -> Dictionary:
+	var best := "claw"
+	var best_income := 0.0
+	var by_kind := {}
+	for kind in Data.KINDS:
+		by_kind[kind] = 0.0
+		if Game.has_machine(kind):
+			by_kind[kind] = auto_dolls(kind)
+			var income: float = manual_dolls(kind) * Data.MACHINES[kind].mult
+			if income > best_income:
+				best_income = income
+				best = kind
+	by_kind[best] += manual_dolls(best)
+	var dolls := 0.0
+	var income := 0.0
+	for kind in Data.KINDS:
+		dolls += by_kind[kind]
+		income += by_kind[kind] * Data.MACHINES[kind].mult * Game.mean_price()
+	return {"dolls": dolls, "income": income * (1.0 + 3.0 * Game.MISSION_REWARD * 0.6), "by_kind": by_kind, "best": best}
+
+
+func collect(by_kind: Dictionary, minutes: float) -> void:
+	var chances := Data.grade_chances(l("shop"), l("luck"))
+	for doll in Data.DOLLS.size():
+		var info := Data.DOLLS[doll]
+		var share := chances[info.grade] * (0.5 if info.grade == 0 else 1.0)
+		collected[doll] += by_kind[info.kind] * minutes * share
+		Game.collected[doll] = int(collected[doll])
+	Game._income_factor = -1.0
+
+
+func _run() -> void:
+	var minutes := 0.0
+	var dolls := 0.0
+	var goal_time := -1.0
+	var order: Array[String] = []
+	var waits: Array[float] = []
+	var shop_times: Array[String] = []
+	while minutes < 900.0:
+		var now := totals()
+		# 투자 대비 수입 증가가 가장 큰 업그레이드를 고른다.
+		var pick := ""
+		var best := 0.0
+		for item in Data.UPGRADES:
+			var id: String = item.id
+			if Game.is_max(id) or Game.lock_reason(id):
+				continue
+			var cost := Game.cost(id)
+			if policy == "cheap":
+				var appeal := (8.0 if id == "shop" else 1.0) / cost
+				if appeal > best:
+					best = appeal
+					pick = id
+				continue
+			Game.levels[id] += 1
+			Game._income_factor = -1.0
+			var gain: float = totals().income / now.income - 1.0
+			Game.levels[id] -= 1
+			Game._income_factor = -1.0
+			# 당장 효과가 작아도 조건을 여는 업그레이드는 언젠가 산다.
+			var wait: float = maxf(cost - Game.money, 0.0) / now.income + cost / now.income * 0.35 + 0.2
+			var score := (gain + 0.01) / wait
+			if score > best:
+				best = score
+				pick = id
+		var spent := 0.0
+		if pick.is_empty():
+			spent = 1.0
+		else:
+			spent = maxf(Game.cost(pick) - Game.money, 0.0) / now.income + UPGRADE_SECONDS / 60.0
+		if goal_time < 0.0 and dolls + now.dolls * spent >= Data.GOAL:
+			goal_time = minutes + (Data.GOAL - dolls) / now.dolls
+		minutes += spent
+		dolls += now.dolls * spent
+		Game.money += now.income * spent
+		collect(now.by_kind, spent)
+		if pick.is_empty():
+			if goal_time >= 0.0:
+				break
+			continue
+		waits.append(spent)
+		Game.money -= Game.cost(pick)
+		Game.levels[pick] += 1
+		Game._income_factor = -1.0
+		order.append(pick)
+		if pick == "shop":
+			shop_times.append("%s %.0f분(인형 %d)" % [Data.SHOPS[l("shop")], minutes, dolls])
+		if verbose:
+			print("%6.1f분 %-12s %d  대기 %4.1f분  인형 %6d (%5.1f/분) 수입 %s/분  주로 %s" % [
+				minutes, pick, l(pick), spent, dolls, now.dolls, Data.money(now.income), now.best])
+	var long := waits.filter(func(wait: float) -> bool: return wait > 10.0).size()
+	waits.sort()
+	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%p" % [
+		policy, skill, Data.GOAL, goal_time, goal_time / 60.0, order.size(), minutes, waits[waits.size() / 2], waits[-1], long, Game.album_percent()])
+	print("RESULT 가게: ", ", ".join(shop_times))

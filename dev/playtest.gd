@@ -1,0 +1,151 @@
+extends Node
+## 실제 게임 장면을 처음부터 끝까지 로봇이 플레이한다. 걷기, 인출, 교환, 뽑기, 판매, 구매를 모두 거친다.
+##   godot --headless --fixed-fps 60 --path . res://dev/playtest.tscn -- minutes=30 skip=0
+## skip: 앞에서부터 이만큼의 구매를 이미 끝낸 상태로 시작한다(economy.gd의 싼 것부터 사는 순서).
+
+## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
+const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0}
+
+var minutes := 20.0
+var skip := 0
+var main: Node3D
+var bot: MachineBot
+var time := 0.0
+var _stops: Array[Vector3] = []
+var _goal := ""
+var _last_income := 0.0
+var _next_report := 300.0
+
+
+func _ready() -> void:
+	for text in OS.get_cmdline_user_args():
+		var value := text.get_slice("=", 1)
+		match text.get_slice("=", 0):
+			"minutes": minutes = float(value)
+			"skip": skip = int(value)
+	Game.save_path = "user://playtest_%d.json" % skip
+	Game.erase_save()
+	Game.saving_enabled = false
+	seed(5)
+	for i in skip:
+		Game.levels[_cheapest()] += 1
+	Game._income_factor = -1.0
+	process_physics_priority = -10
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.start_game()
+	Game.upgraded.connect(func(id: String) -> void: print("PLAY %5.1f분 %s %d (인형 %d)" % [time / 60.0, id, Game.level(id), Game.total_dolls]))
+
+
+func _cheapest() -> String:
+	var pick := ""
+	var best := 0.0
+	for item in Data.UPGRADES:
+		if Game.is_max(item.id) or Game.lock_reason(item.id):
+			continue
+		var appeal := (8.0 if item.id == "shop" else 1.0) / Game.cost(item.id)
+		if appeal > best:
+			best = appeal
+			pick = item.id
+	return pick
+
+
+func _steer(way: Vector2) -> void:
+	for pair: Array in [["left", -way.x], ["right", way.x], ["up", -way.y], ["down", way.y]]:
+		if pair[1] > 0.0:
+			Input.action_press(pair[0], pair[1])
+		else:
+			Input.action_release(pair[0])
+
+
+## 지금 실력으로 가장 많이 버는 기계(전용 업그레이드가 가장 많이 된 기계).
+func _best_machine() -> String:
+	var best := "claw"
+	var most := -1.0
+	for kind in Data.KINDS:
+		if not Game.has_machine(kind):
+			continue
+		var levels := 0.0
+		for item in Data.UPGRADES:
+			if item.cat == kind:
+				levels += float(Game.level(item.id)) / item.max
+		if levels > most + 0.5:
+			most = levels
+			best = kind
+	return best
+
+
+func _physics_process(delta: float) -> void:
+	time += delta
+	if time >= _next_report or time >= minutes * 60.0:
+		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.money((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
+		_last_income = Game.total_earned
+		_next_report += 300.0
+	if time >= minutes * 60.0:
+		set_physics_process(false)
+		get_tree().quit()
+		return
+	for i in Game.missions.size():
+		Game.claim_mission(i)
+	if main.mode == main.Mode.MACHINE:
+		var machine: Machine = main.current
+		machine.input_fire = false
+		if main.is_physics_processing():
+			main.set_physics_process(false)
+		bot.drive(delta)
+		var full := main.conveyor == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
+		if not machine.busy() and (full or not Game.can_play() or Game.can_buy(_cheapest())):
+			machine.clear_input()
+			main.leave()
+			main.set_physics_process(true)
+		return
+	if Game.can_buy(_cheapest()):
+		Game.buy(_cheapest())
+		return
+	if _goal.is_empty() or _stops.is_empty():
+		_choose()
+	var gap := _stops[0] - (main.player as Node3D).global_position
+	var flat := Vector2(gap.x, gap.z)
+	if flat.length() < 0.4:
+		if _stops.size() > 1:
+			_stops.pop_front()
+			return
+		_steer(Vector2.ZERO)
+		if _done():
+			_goal = ""
+			_stops.clear()
+	else:
+		_steer(flat.normalized())
+
+
+func _choose() -> void:
+	_goal = main._next_goal()[0]
+	if _goal in Data.KINDS and Game.tray(_goal).is_empty():
+		_goal = _best_machine()
+	_stops = [main.stations[_goal].pad_position()]
+	if _goal == "counter":
+		_stops.push_front(Vector3(10.5, 0, 4.0))
+	var at: Vector3 = main.player.global_position
+	if at.x < -13.0 and at.z > 3.0:
+		_stops.push_front(Vector3(-12.6, 0, 3.0))
+	elif at.x > 11.5 and at.z > 1.0:
+		_stops.push_front(Vector3(10.5, 0, 4.0))
+
+
+func _done() -> bool:
+	match _goal:
+		"atm": return Game.bill > 0 or Game.level("card") > 0
+		"exchange": return Game.bill == 0
+		"counter": return Game.bag.is_empty()
+	if _goal.begins_with("auto_"):
+		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()
+	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.conveyor == null:
+		return false
+	if Game.bag.size() >= Game.bag_size() or not Game.can_play():
+		return true
+	main._interact()
+	if main.mode == main.Mode.MACHINE:
+		bot = MachineBot.new(main.current)
+		bot.think_time = THINK[main.current.kind]
+		bot.aim_time = 1.1
+	return true
