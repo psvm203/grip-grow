@@ -1,25 +1,13 @@
 class_name Player
 extends CharacterBody3D
-## 주인공. 1인칭이라 화면에는 그림자만 보이지만, 신발과 가방은 업그레이드 단계에 맞춰 바뀐다.
-
-const HIP := 0.31
-const TURN := 14.0
+## 주인공. 1인칭이라 화면에는 그림자만 보인다.
 
 var frozen := false
 var lift := 0.0
 ## 바라보는 방향. 걷는 방향의 기준이 된다.
 var yaw := 0.0
 
-var _model: Node3D
-var _torso: Node3D
-var _arms: Array[Node3D] = []
-var _legs: Array[Node3D] = []
-var _shoes: Array[MeshInstance3D] = []
-var _bag: MeshInstance3D
-var _board: MeshInstance3D
-var _load: Array[MeshInstance3D] = []
-var _phase := 0.0
-var _step_sign := 1.0
+var _avatar: Avatar
 
 
 func _ready() -> void:
@@ -33,69 +21,15 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.65
 	add_child(shape)
-	_model = Node3D.new()
-	add_child(_model)
-	_torso = Node3D.new()
-	_model.add_child(_torso)
-	_torso.add_child(_part("player_body", Vector3(0, HIP - 0.05, 0)))
-	_torso.add_child(_part("player_head", Vector3(0, HIP + 0.38, 0)))
-	for side in [-1.0, 1.0]:
-		var arm := _part("player_arm", Vector3(side * 0.25, HIP + 0.36, 0))
-		arm.rotation.z = side * 0.28
-		_torso.add_child(arm)
-		_arms.append(arm)
-		var leg := _part("player_leg", Vector3(side * 0.11, HIP, 0))
-		_model.add_child(leg)
-		_legs.append(leg)
-		var shoe := MeshInstance3D.new()
-		shoe.material_override = Toys.soft()
-		leg.add_child(shoe)
-		_shoes.append(shoe)
-	_bag = MeshInstance3D.new()
-	_bag.material_override = Toys.soft()
-	_bag.position = Vector3(0, HIP + 0.22, -0.16)
-	_torso.add_child(_bag)
-	_board = Toys.make("player/kickboard")
-	_model.add_child(_board)
-	for i in 3:
-		var toy := Toys.doll(0, 0.3)
-		_torso.add_child(toy)
-		_load.append(toy)
-	for node: GeometryInstance3D in find_children("*", "MeshInstance3D", true, false):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	Game.upgraded.connect(func(_id: String) -> void: refresh())
-	Game.bag_changed.connect(refresh)
-	refresh()
+	_avatar = Avatar.create(0, true)
+	_avatar.audible = true
+	add_child(_avatar)
+	Game.bag_changed.connect(_show_bag)
+	_show_bag()
 
 
-func _part(part: String, at: Vector3) -> MeshInstance3D:
-	var node := Toys.make("player/" + part)
-	node.position = at
-	return node
-
-
-func refresh() -> void:
-	var shoes := Game.level("speed")
-	for i in 2:
-		_shoes[i].mesh = Toys.mesh("player/shoe_%d" % shoes) if shoes > 0 else null
-	_board.visible = shoes == 4
-	var bag := Game.level("bag")
-	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 else null
-	# 맨손이면 앞으로 안고, 가방이 있으면 가방 위로 고개를 내민다.
-	for i in _load.size():
-		var toy := _load[i]
-		toy.visible = i < Game.bag.size() and (bag > 0 or i == 0)
-		if not toy.visible:
-			continue
-		Toys.set_doll(toy, Game.bag[Game.bag.size() - 1 - i])
-		if bag == 0:
-			toy.position = Vector3(0, HIP + 0.12, 0.3)
-			toy.scale = Vector3.ONE * 0.36
-		else:
-			var top: float = [0.0, 0.14, 0.16, 0.22, 0.32, 0.5][bag]
-			var out: float = [0.0, -0.1, -0.1, -0.13, -0.2, -0.24][bag]
-			toy.position = _bag.position + Vector3((i - 1) * 0.15 if i > 0 else 0.0, top - 0.08, out - 0.03 * i)
-			toy.scale = Vector3.ONE * 0.24
+func _show_bag() -> void:
+	_avatar.show_dolls(Game.bag_top())
 
 
 func _physics_process(delta: float) -> void:
@@ -109,41 +43,5 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 	move_and_slide()
 	position.y = 0.0
-	_model.rotation.y = lerp_angle(_model.rotation.y, yaw + PI, minf(1.0, TURN * delta))
-	_animate(delta, velocity.length(), speed)
-
-
-func _animate(delta: float, moving: float, speed: float) -> void:
-	var level := Game.level("speed")
-	var amount := clampf(moving / speed, 0.0, 1.0)
-	var base := lift
-	var riding := level >= 4
-	if level == 5:
-		base += 0.12 + sin(Time.get_ticks_msec() / 260.0) * 0.03
-	elif level == 4:
-		base += 0.11
-	elif level > 0:
-		base += 0.02
-	if riding:
-		_phase = 0.0
-	else:
-		_phase += moving * delta * (2.6 if level < 3 else 1.5)
-		if amount > 0.3 and signf(sin(_phase)) != _step_sign:
-			_step_sign = signf(sin(_phase))
-			Sfx.play("step")
-	var swing := sin(_phase) * 0.75 * amount
-	var weight := minf(1.0, delta * 14.0)
-	var carrying := Game.level("bag") == 0 and not Game.bag.is_empty()
-	for i in 2:
-		var side := 1.0 if i == 0 else -1.0
-		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 0.35 * amount if level == 5 else (0.0 if level == 4 else swing * side), weight)
-		var arm := -swing * side
-		if level == 4:
-			arm = -1.05
-		elif carrying:
-			arm = -1.25
-		_arms[i].rotation.x = lerpf(_arms[i].rotation.x, arm, weight)
-	_model.position.y = lerpf(_model.position.y, base + absf(cos(_phase)) * 0.045 * amount * (0.0 if riding else 1.0), weight)
-	_torso.rotation.x = lerpf(_torso.rotation.x, 0.28 * amount if level == 5 else 0.08 * amount, weight)
-	_torso.scale.y = 1.0 + sin(Time.get_ticks_msec() / 480.0) * 0.012
-	_board.position.y = -0.1
+	_avatar.lift = lift
+	_avatar.animate(delta, yaw, velocity.length())
