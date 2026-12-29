@@ -164,7 +164,7 @@ func clear_input() -> void:
 ## 1회 비용을 낸다. 낼 돈이 없으면 false.
 func pay() -> bool:
 	if not free_play and not Game.pay_play():
-		message.emit("동전이 없어요!", Color("ff7f8f"))
+		message.emit("크레딧이 없어요!", Color("ff7f8f"))
 		sound.emit("deny")
 		return false
 	attempts += 1

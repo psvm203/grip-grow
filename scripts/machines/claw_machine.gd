@@ -10,6 +10,7 @@ const TOP := 2.1
 const REACH := 0.3
 const DOLL := 0.29
 const BODY := 0.135
+const UPSET_TIME := 1.3
 
 var state := State.MOVE
 var pos := Vector2(-0.1, 0.0)
@@ -32,7 +33,9 @@ var _magnet: MeshInstance3D
 var _cable: MeshInstance3D
 var _trolley: Node3D
 var _rail: Node3D
-var _marker: MeshInstance3D
+var _face: MeshInstance3D
+## 인형을 놓친 뒤 우는 표정을 짓는 남은 시간.
+var _upset := 0.0
 var _stick: Node3D
 
 
@@ -56,23 +59,11 @@ func _build() -> void:
 	_parts.add_child(_cable)
 	_hub = Node3D.new()
 	_parts.add_child(_hub)
-	_hub.add_child(Toys.make("machines/claw_hub"))
+	_face = Toys.make("machines/claw_hub")
+	_hub.add_child(_face)
 	_magnet = Toys.make("machines/magnet", 0.8)
 	_magnet.position.y = -0.04
 	_hub.add_child(_magnet)
-	_marker = MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.86
-	ring.outer_radius = 1.0
-	ring.rings = 32
-	ring.ring_segments = 6
-	_marker.mesh = ring
-	var glow := Toys.paint(Color(1.0, 0.45, 0.6, 0.75))
-	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_marker.material_override = glow
-	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_marker)
 	_stick = Toys.make("machines/joystick")
 	_stick.position = Vector3(-0.2, 0.93, 1.07)
 	add_child(_stick)
@@ -120,7 +111,8 @@ func _apply_levels() -> void:
 	_fingers.clear()
 	for i in count:
 		var arm := Node3D.new()
-		arm.rotation.y = TAU * i / count + (PI / 2 if count == 2 else 0.0)
+		# 앞쪽 가운데를 비워 다리가 얼굴을 가리지 않게 한다.
+		arm.rotation.y = TAU * (i + 0.5) / count
 		var finger := Toys.make("machines/claw_finger")
 		finger.position = Vector3(0, 0.08, 0.09)
 		finger.name = "Finger"
@@ -128,6 +120,8 @@ func _apply_levels() -> void:
 		_hub.add_child(arm)
 		_fingers.append(arm)
 	_hub.scale = Vector3.ONE * size
+	# 집게를 키워도 얼굴이 기계 천장에 가려지지 않게 몸통은 조금만 커진다.
+	_face.scale = Vector3.ONE * minf(size, 1.1) / size
 	_magnet.visible = Game.level("claw_magnet") > 0
 	_magnet.set_instance_shader_parameter("tint", [Color.WHITE, Color("ffd0d0"), Color.WHITE, Color("c8d4ff"), Color("ffe08a"), Color("6a4fb8")][Game.level("claw_magnet")])
 	_magnet.set_instance_shader_parameter("glow", 0.12 * Game.level("claw_magnet"))
@@ -268,6 +262,8 @@ func _grab() -> void:
 			"slip": INF if randf() < chance else randf_range(0.12, 0.92),
 		})
 	_wake_dolls()
+	if _held.is_empty():
+		_upset = UPSET_TIME
 	sound.emit("grab" if not _held.is_empty() else "claw_empty")
 
 
@@ -285,6 +281,7 @@ func _carry(delta: float) -> void:
 			# 출구 칸막이 안에서 떨어지면 밖으로 옮겨 막힘 벽에 끼지 않게 한다.
 			if body.position.x < EXIT_EDGE.x + BODY and body.position.z > EXIT_EDGE.y - BODY:
 				body.position.x = EXIT_EDGE.x + BODY + 0.02
+			_upset = UPSET_TIME
 			sound.emit("drop")
 			if _held.is_empty() and Game.level("claw_keep") > 0:
 				state = State.MOVE
@@ -296,7 +293,7 @@ func _deliver(item: Dictionary) -> void:
 	var doll: int = item.doll
 	bodies.erase(body)
 	_spawn_wait = 0.35
-	var tween := create_tween()
+	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_property(body, "position", Vector3(EXIT.x, FLOOR - 0.25, EXIT.y), 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(func() -> void:
 		body.queue_free()
@@ -319,7 +316,7 @@ func _update_look(delta: float, push: Vector2) -> void:
 	_trolley.position = anchor + Vector3(0, 0.03, 0)
 	_hub.position = hang
 	_hub.rotation = Vector3(-_swing.y * 0.6, 0, _swing.x * 0.6)
-	var end := hang + Vector3(0, 0.3 * _hub.scale.y, 0)
+	var end := hang + Vector3(0, 0.3 * _hub.scale.y * _face.scale.y, 0)
 	var line := anchor - end
 	_cable.position = (anchor + end) / 2.0
 	_cable.scale = Vector3(1, maxf(0.01, line.length()), 1)
@@ -335,9 +332,10 @@ func _update_look(delta: float, push: Vector2) -> void:
 			# 곧 떨어질 인형은 조금씩 미끄러진다.
 			sway.y = -0.07 * clampf((_travel - item.slip + 0.25) / 0.25, 0.0, 1.0)
 		body.position = (item.from as Vector3).lerp(hang + Vector3(0, -REACH * _hub.scale.y, 0) + item.offset + sway, item.blend)
-	_marker.visible = state == State.MOVE and (played or auto)
-	_marker.position = Vector3(pos.x, _top_doll_height() + 0.13, pos.y)
-	_marker.scale = Vector3.ONE * grab_radius()
+	# 다음 조작을 시작할 수 있게 되거나 다른 인형을 아직 들고 있으면 표정이 돌아온다.
+	if state == State.MOVE or not _held.is_empty():
+		_upset = maxf(0.0, _upset - delta)
+	_face.mesh = Toys.mesh("machines/claw_hub_sad" if _upset > 0.0 else "machines/claw_hub")
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
 
 
@@ -408,7 +406,7 @@ func _load_state(state_data: Dictionary) -> void:
 
 
 func view() -> Transform3D:
-	return Transform3D(Basis.IDENTITY, Vector3(0.0, 2.75, 2.75)).looking_at(Vector3(0, 1.38, -0.1))
+	return Transform3D(Basis.IDENTITY, Vector3(0.0, 2.36, 2.85)).looking_at(Vector3(0, 1.38, -0.1))
 
 
 func status() -> String:
