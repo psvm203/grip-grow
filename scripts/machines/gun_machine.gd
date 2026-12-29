@@ -196,7 +196,7 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	var rel := clampf((at.y - center.y) / (size * 0.5), -1.0, 1.0)
 	var side := clampf((at.x - center.x) / (radius + cork_radius()), -1.0, 1.0)
 	var force := shot_power() * power * (1.0 - 0.45 * absf(side)) / weight(toy)
-	toy.spin += side * 3.0 * power
+	toy.yaw_goal += side * 0.7 * power
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
 		toy.tilt_target += 0.265 * force * (0.35 + rel)

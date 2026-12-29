@@ -12,8 +12,6 @@ var album: AlbumWindow
 var settings: SettingsWindow
 var drawer: DrawerPanel
 var ending: Ending
-## 들고 있는 지폐 한 장의 금액.
-var note := 0
 
 ## 아직 날아오는 중이라 화면의 숫자에 더하지 않은 스타와 크레딧.
 var stars_on_the_way := 0.0
@@ -28,10 +26,7 @@ var _money_card: PanelContainer
 var _play: Control
 var _money: Label
 var _shown_money := 0.0
-var _bill: Label
 var _coins: Label
-var _bill_picture: TextureRect
-var _bill_chip: PanelContainer
 var _coin_chip: PanelContainer
 var _goal: Label
 var _percent: Label
@@ -140,23 +135,14 @@ func _build_wallet() -> void:
 	row.add_child(_money)
 	var chips := Ui.row(8)
 	column.add_child(chips)
-	_bill_chip = Ui.panel(Color("f0fbf4"), 20, 8, 6)
 	_coin_chip = Ui.panel(Color("f1f3fd"), 20, 8, 6)
-	_bill_picture = Ui.icon("ui_credit", 38)
-	_bill_picture.custom_minimum_size = Vector2(72, 38)
-	_coins = _chip(chips, _coin_chip, Ui.icon("ui_credit", 38))
-	_bill = _chip(chips, _bill_chip, _bill_picture)
-
-
-func _chip(parent: Control, card: PanelContainer, picture: Control) -> Label:
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(card)
-	var row := Ui.row(6)
-	card.add_child(row)
-	row.add_child(picture)
-	var text := Ui.label("", 24)
-	row.add_child(text)
-	return text
+	_coin_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.add_child(_coin_chip)
+	var line := Ui.row(6)
+	_coin_chip.add_child(line)
+	line.add_child(Ui.icon("ui_credit", 38))
+	_coins = Ui.label("", 24)
+	line.add_child(_coins)
 
 
 func _build_goal() -> void:
@@ -207,12 +193,15 @@ func _make_mission() -> Dictionary:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.clip_text = true
 	line.add_child(text)
-	var reward := Ui.label("", 19, Color("c98a1e"))
-	line.add_child(reward)
-	line.add_child(Ui.icon("ui_star", 24))
+	var tail := Ui.row(8)
+	rows.add_child(tail)
 	var bar := Ui.bar(Ui.MINT, 12)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	rows.add_child(bar)
+	tail.add_child(bar)
+	var reward := Ui.label("", 19, Color("c98a1e"))
+	tail.add_child(reward)
+	tail.add_child(Ui.icon("ui_star", 24))
 	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar}
 
 
@@ -278,6 +267,13 @@ func _build_hint() -> void:
 	line.add_child(_compass)
 	_hint = Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	line.add_child(_hint)
+
+
+## 업그레이드 단추를 통통 튀게 해서 눌러 보라고 알려 준다.
+func point_upgrades(shown: bool) -> void:
+	var button := _menu.get_child(0) as Button
+	button.pivot_offset = button.size / 2.0
+	button.scale = Vector2.ONE * (1.0 + 0.09 * absf(sin(Time.get_ticks_msec() / 260.0)) if shown else 1.0)
 
 
 ## 별이나 동전이 지갑에 닿을 때 칸이 통통 튄다.
@@ -471,12 +467,7 @@ func _on_goal() -> void:
 
 # ------------------------------------------------------------------ 갱신
 func refresh_wallet() -> void:
-	var card := Game.level("card") > 0
-	_bill_chip.visible = not card and Game.bill > 0 and note > 0
-	if _bill_chip.visible:
-		_bill.text = Data.won(Game.bill)
-		_bill_picture.texture = load("res://assets/bills/bill_%d.png" % note)
-	_coin_chip.visible = not card
+	_coin_chip.visible = Game.level("card") == 0
 	_coins.text = Data.comma(maxi(0, Game.coins - credits_on_the_way))
 	_coin_chip.modulate.a = 1.0 if Game.can_play() else 0.6
 

@@ -24,6 +24,8 @@ var key := ""
 var auto := false
 var played := false
 var free_play := false
+## 몸통의 색을 색상환에서 돌리는 정도.
+var hue := 0.0
 
 var input_move := Vector2.ZERO
 var input_aim := Vector2.ZERO
@@ -57,7 +59,9 @@ static func create(kind_name: String, is_auto: bool) -> Machine:
 
 
 func _ready() -> void:
-	add_child(Toys.make("machines/%s_cabinet" % {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun"}[kind]))
+	var cabinet := Toys.make("machines/%s_cabinet" % {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun"}[kind])
+	cabinet.set_instance_shader_parameter("hue", hue)
+	add_child(cabinet)
 	_build_glass()
 	var sign_label := Toys.label(("자동 " if auto else "") + Data.MACHINES[kind].name, 0.24)
 	sign_label.position = Vector3(0, 2.8, 1.04)

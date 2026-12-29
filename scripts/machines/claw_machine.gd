@@ -11,9 +11,17 @@ const REACH := 0.3
 const DOLL := 0.29
 const BODY := 0.135
 const UPSET_TIME := 1.3
+## 레버의 관성. 1초에 최고 속도의 몇 배만큼 빨라지고 느려지는지 나타낸다. 작을수록 늦게 움직이고 늦게 멈춘다.
+const BRAKE := 1.5
+## 인형을 옮길 때는 기계가 스스로 움직이므로 덜 미끄러진다.
+const CARRY_BRAKE := 3.0
+## 띠 조명이 차례로 바뀌는 색.
+const GLOW_COLORS: Array[Color] = [Color("ff9ecb"), Color("c9a6ff"), Color("93cbff"), Color("9ff0cf"), Color("ffd98f")]
 
 var state := State.MOVE
+## 레버가 있는 곳과, 흔들림까지 더한 집게의 실제 위치.
 var pos := Vector2(-0.1, 0.0)
+var claw_at := pos
 var vel := Vector2.ZERO
 var height := TOP
 var bodies: Array[RigidBody3D] = []
@@ -38,6 +46,8 @@ var _upset := 0.0
 var _stick: Node3D
 ## 집게가 내려갈 자리를 알려 주는 고리. 업그레이드를 사야 보인다.
 var _marker: MeshInstance3D
+var _tubes: StandardMaterial3D
+var _bulbs: Array[StandardMaterial3D] = []
 
 
 func _build() -> void:
@@ -84,27 +94,64 @@ func _build() -> void:
 	_apply_levels()
 
 
-## 천장 둘레와 뒤쪽 모서리의 띠 조명, 인형 더미를 비추는 조명.
+## 기계 안 조명: 모서리의 띠 조명, 뒷벽에 걸린 꼬마전구, 인형 더미를 비추는 천장 조명.
 func _build_lights() -> void:
+	# 햇빛을 가려 안쪽 조명이 또렷하게 보이게 한다.
+	for shade: Array in [[Vector3(2.2, 1.6, 0.02), Vector3(0, 1.7, 0.89)], [Vector3(0.02, 1.6, 1.8), Vector3(-1.11, 1.7, -0.05)], [Vector3(0.02, 1.6, 1.8), Vector3(1.11, 1.7, -0.05)]]:
+		var blind := Toys.box(shade[0], Color.WHITE)
+		blind.position = shade[1]
+		blind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(blind)
+	_tubes = Toys.paint(Color.WHITE, 0.4, 1.0)
 	for bar: Array in [[Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, 0.76)], [Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, -0.86)],
 			[Vector3(0.035, 0.035, 1.6), Vector3(-0.99, 2.43, -0.05)], [Vector3(0.035, 0.035, 1.6), Vector3(0.99, 2.43, -0.05)],
-			[Vector3(0.035, 1.5, 0.035), Vector3(-0.99, 1.68, -0.86)], [Vector3(0.035, 1.5, 0.035), Vector3(0.99, 1.68, -0.86)]]:
-		var tube := Toys.box(bar[0], Color("fff1f6"))
-		tube.material_override = Toys.paint(Color("ffe3ee"), 0.4, 0.75)
+			[Vector3(0.035, 1.5, 0.035), Vector3(-0.99, 1.68, -0.86)], [Vector3(0.035, 1.5, 0.035), Vector3(0.99, 1.68, -0.86)],
+			[Vector3(1.96, 0.03, 0.03), Vector3(0, FLOOR + 0.02, -0.87)], [Vector3(0.03, 0.03, 1.6), Vector3(0.99, FLOOR + 0.02, -0.05)],
+			[Vector3(0.03, 0.03, 1.1), Vector3(-0.99, FLOOR + 0.02, -0.3)]]:
+		var tube := Toys.box(bar[0], Color.WHITE)
+		tube.material_override = _tubes
 		tube.position = bar[1]
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(tube)
+	# 두 무리가 번갈아 반짝이는 꼬마전구. 줄이 가운데로 갈수록 처진다.
+	for color: Color in [Color("ffe08a"), Color("ff9ecb")]:
+		_bulbs.append(Toys.paint(color, 0.4, 1.0))
+	var ball := SphereMesh.new()
+	ball.radius = 0.028
+	ball.height = 0.056
+	for i in 13:
+		var bulb := MeshInstance3D.new()
+		var along := i / 6.0 - 1.0
+		bulb.mesh = ball
+		bulb.material_override = _bulbs[i % 2]
+		bulb.position = Vector3(along * 0.93, 2.1 + 0.2 * along * along, -0.84)
+		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bulb)
 	for side in [-1.0, 1.0]:
 		var lamp := SpotLight3D.new()
-		lamp.position = Vector3(side * 0.45, 2.42, 0.25)
-		lamp.rotation_degrees = Vector3(-80, 0, 0)
-		lamp.spot_range = 2.6
-		lamp.spot_angle = 52.0
-		lamp.spot_attenuation = 0.7
-		lamp.light_color = Color("ffd9b8") if side < 0.0 else Color("ffc9de")
-		lamp.light_energy = 0.26
+		lamp.position = Vector3(side * 0.5, 2.44, 0.1)
+		lamp.rotation_degrees = Vector3(-84, 0, 0)
+		lamp.spot_range = 2.4
+		lamp.spot_angle = 40.0
+		lamp.spot_angle_attenuation = 0.8
+		lamp.spot_attenuation = 0.6
+		lamp.light_color = Color("ffd296") if side < 0.0 else Color("ffb8dc")
+		lamp.light_energy = 0.5
 		lamp.light_specular = 0.25
+		lamp.shadow_enabled = true
+		lamp.shadow_blur = 2.0
 		add_child(lamp)
+
+
+## 띠 조명은 천천히 색이 바뀌고, 꼬마전구는 번갈아 반짝인다.
+func _process(_delta: float) -> void:
+	var time := Time.get_ticks_msec() / 1000.0
+	var turn := fposmod(time / 3.5 + position.x, GLOW_COLORS.size())
+	var color := GLOW_COLORS[int(turn)].lerp(GLOW_COLORS[(int(turn) + 1) % GLOW_COLORS.size()], smoothstep(0.55, 1.0, fposmod(turn, 1.0)))
+	_tubes.albedo_color = color
+	_tubes.emission = color
+	for i in 2:
+		_bulbs[i].emission_energy_multiplier = 1.3 + 1.1 * sin(time * 3.2 + PI * i)
 
 
 func _build_walls() -> void:
@@ -200,7 +247,8 @@ func _step(delta: float) -> void:
 	var before := vel
 	match state:
 		State.MOVE:
-			_glide(input_move * max_speed(), delta)
+			# 집게가 다 올라올 때까지는 그 자리에 머문다.
+			_glide(input_move * max_speed() if height > TOP - 0.25 else Vector2.ZERO, delta)
 			height = move_toward(height, TOP, drop_speed() * delta)
 			_open = move_toward(_open, 1.0, delta * 3.0)
 			if input_fire and height > TOP - 0.25 and pay():
@@ -219,7 +267,12 @@ func _step(delta: float) -> void:
 			_glide(Vector2.ZERO, delta)
 			_open = move_toward(_open, 0.0, delta * 3.2)
 			_timer -= delta
-			if _timer <= 0.0:
+			if _timer <= 0.0 and _held.is_empty() and Game.level("claw_keep") > 0:
+				# 빈손이면 출구로 가지 않고 그 자리에서 다시 시작한다.
+				state = State.MOVE
+				sound.emit("claw_up")
+				finish_attempt()
+			elif _timer <= 0.0:
 				state = State.UP
 				_travel = 0.0
 				_path = (TOP - height) / drop_speed() + pos.distance_to(EXIT) / max_speed() + 0.2
@@ -232,7 +285,7 @@ func _step(delta: float) -> void:
 				state = State.CARRY
 		State.CARRY:
 			var offset := EXIT - pos
-			_glide(offset.normalized() * minf(max_speed(), sqrt(offset.length() * 2.0 * max_speed() * 3.0)), delta)
+			_glide(offset.normalized() * minf(max_speed(), sqrt(offset.length() * 2.0 * max_speed() * CARRY_BRAKE)), delta, CARRY_BRAKE)
 			_carry(delta)
 			if state == State.CARRY and offset.length() < 0.03 + max_speed() * delta:
 				pos = EXIT
@@ -252,8 +305,8 @@ func _step(delta: float) -> void:
 
 
 ## 관성을 가진 수평 이동.
-func _glide(target: Vector2, delta: float) -> void:
-	vel = vel.move_toward(target, max_speed() * 3.0 * delta)
+func _glide(target: Vector2, delta: float, brake := BRAKE) -> void:
+	vel = vel.move_toward(target, max_speed() * brake * delta)
 	pos += vel * delta
 	var limited := pos.clamp(Vector2(LEFT + 0.14, BACK + 0.14), Vector2(RIGHT - 0.14, FRONT - 0.14))
 	if limited.x != pos.x:
@@ -270,17 +323,17 @@ func _flat(body: Node3D) -> Vector2:
 func _top_doll_height() -> float:
 	var top := FLOOR
 	for body in bodies:
-		if _flat(body).distance_to(pos) < maxf(0.13, grab_radius() * 0.75):
+		if _flat(body).distance_to(claw_at) < maxf(0.13, grab_radius() * 0.75):
 			top = maxf(top, body.position.y)
 	return top
 
 
 func _grab() -> void:
-	var grip := Vector3(pos.x, height - REACH * _hub.scale.x, pos.y)
+	var grip := Vector3(claw_at.x, height - REACH * _hub.scale.x, claw_at.y)
 	var radius := grab_radius()
 	var near: Array[Dictionary] = []
 	for body in bodies:
-		var flat := _flat(body).distance_to(pos)
+		var flat := _flat(body).distance_to(claw_at)
 		if flat <= radius and absf(body.position.y - grip.y) < 0.2:
 			near.append({"body": body, "distance": flat})
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
@@ -310,20 +363,37 @@ func _carry(delta: float) -> void:
 	for item: Dictionary in _held.duplicate():
 		if _travel >= item.slip:
 			_held.erase(item)
+			sound.emit("drop")
 			var body: RigidBody3D = item.body
+			if over_exit(_flat(body) + vel * 0.12):
+				# 출구 위에서 놓치면 그대로 출구로 나온다.
+				_deliver(item)
+				if _held.is_empty():
+					state = State.OPEN
+					_timer = 0.5
+				continue
 			body.collision_layer = 2
 			body.collision_mask = 2
 			body.freeze = false
 			body.linear_velocity = Vector3(vel.x, 0, vel.y) * 0.4
 			body.position.x = clampf(body.position.x, LEFT + 0.15, RIGHT - 0.15)
-			# 출구 칸막이 안에서 떨어지면 밖으로 옮겨 막힘 벽에 끼지 않게 한다.
-			if body.position.x < EXIT_EDGE.x + BODY and body.position.z > EXIT_EDGE.y - BODY:
-				body.position.x = EXIT_EDGE.x + BODY + 0.02
+			# 출구 칸막이에 걸치면 가까운 쪽으로 비켜 막힘 벽에 끼지 않게 한다.
+			var aside := EXIT_EDGE.x + BODY + 0.02 - body.position.x
+			var back := body.position.z - (EXIT_EDGE.y - BODY - 0.02)
+			if aside > 0.0 and back > 0.0:
+				if aside < back:
+					body.position.x += aside
+				else:
+					body.position.z -= back
 			_upset = UPSET_TIME
-			sound.emit("drop")
 			if _held.is_empty() and Game.level("claw_keep") > 0:
 				state = State.MOVE
 				finish_attempt()
+
+
+## 이 자리에서 떨어진 인형이 출구로 들어가는지 알려 준다.
+static func over_exit(at: Vector2) -> bool:
+	return at.x < EXIT_EDGE.x and at.y > EXIT_EDGE.y
 
 
 func _deliver(item: Dictionary) -> void:
@@ -344,7 +414,8 @@ func _wake_dolls() -> void:
 
 
 func _update_look(delta: float, push: Vector2) -> void:
-	_swing_vel += (-_swing * 46.0 - _swing_vel * 3.2 - push * 1.1) * delta
+	# 레버가 빨라지거나 느려지면 집게가 줄에 매달려 크게 흔들린다.
+	_swing_vel += (-_swing * 28.0 - _swing_vel * 1.7 - push * 7.0) * delta
 	_swing += _swing_vel * delta
 	_swing = _swing.limit_length(0.5)
 	var length := maxf(0.05, 2.38 - height - 0.3)
@@ -352,8 +423,9 @@ func _update_look(delta: float, push: Vector2) -> void:
 	var anchor := Vector3(pos.x, 2.36, pos.y)
 	_rail.position.x = pos.x
 	_trolley.position = anchor + Vector3(0, 0.03, 0)
+	claw_at = Vector2(hang.x, hang.z)
 	_hub.position = hang
-	_hub.rotation = Vector3(-_swing.y * 0.6, 0, _swing.x * 0.6)
+	_hub.rotation = Vector3(-_swing.y * 0.8, 0, _swing.x * 0.8)
 	var end := hang + Vector3(0, 0.3 * _hub.scale.y * _face.scale.y, 0)
 	var line := anchor - end
 	_cable.position = (anchor + end) / 2.0
@@ -378,7 +450,7 @@ func _update_look(delta: float, push: Vector2) -> void:
 	_marker.visible = played and state <= State.DOWN and Game.level("claw_aim") > 0
 	if _marker.visible:
 		_marker.scale = Vector3(grab_radius(), 0.05, grab_radius())
-		_marker.position = Vector3(pos.x, _top_doll_height() + 0.015, pos.y)
+		_marker.position = Vector3(claw_at.x, _top_doll_height() + 0.015, claw_at.y)
 
 
 func refill(instant := false) -> void:

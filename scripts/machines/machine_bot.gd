@@ -2,7 +2,7 @@ class_name MachineBot
 extends RefCounted
 ## 평균 실력으로 기계를 조작하는 로봇. 자동 기계와 밸런스 측정이 함께 사용한다.
 
-const CLAW_ERROR := 0.055
+const CLAW_ERROR := 0.072
 const PUSH_ERROR := Vector2(0.075, 0.06)
 const CLIP_ERROR := 0.075
 const GUN_ERROR := Vector2(0.06, 0.07)
@@ -77,7 +77,7 @@ func _drive_claw(claw: ClawMachine) -> void:
 		_target = Vector2.INF
 		_think = 0.2
 	else:
-		claw.input_move = _steer(gap, claw.vel, claw.max_speed(), 3.0)
+		claw.input_move = _steer(gap, claw.vel, claw.max_speed(), ClawMachine.BRAKE)
 		_give_up_when_stuck(claw.vel.length())
 
 

@@ -7,18 +7,16 @@ signal restart_requested
 var _music: HSlider
 var _sound: HSlider
 var _look: HSlider
-var _guide: Button
 var _screen: Button
 var _erase: Button
 var _confirming := false
 
 
 func _ready() -> void:
-	setup("설정", "ui_settings", Vector2(640, 630))
+	setup("설정", "ui_settings", Vector2(700, 500))
 	_music = _slider("배경음악", "music")
 	_sound = _slider("효과음", "sound")
-	_look = _slider("마우스 감도", "look", 0.2, 3.0)
-	_guide = _toggle("길 안내 화살표", "guide")
+	_look = _slider("마우스 감도", "look")
 	_screen = _toggle("전체 화면", "fullscreen")
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -48,20 +46,34 @@ func _line(text: String) -> HBoxContainer:
 	return line
 
 
-func _slider(text: String, key: String, low := 0.0, high := 1.0) -> HSlider:
+## 화면에 보이는 0~100을 저장하는 값으로 바꾼다. 마우스 감도는 50이 1배이고 0은 1/4배, 100은 4배다.
+static func to_setting(key: String, shown: float) -> float:
+	return pow(4.0, shown / 50.0 - 1.0) if key == "look" else shown / 100.0
+
+
+static func to_shown(key: String, value: float) -> float:
+	return roundf(clampf((log(value) / log(4.0) + 1.0) * 50.0 if key == "look" else value * 100.0, 0.0, 100.0))
+
+
+func _slider(text: String, key: String) -> HSlider:
 	var slider := HSlider.new()
-	slider.min_value = low
-	slider.max_value = high
-	slider.step = 0.05
+	slider.max_value = 100.0
+	slider.step = 1.0
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var number := Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	number.custom_minimum_size.x = 56
+	slider.set_meta("number", number)
 	slider.value_changed.connect(func(value: float) -> void:
-		Game.settings[key] = value
+		number.text = str(int(value))
+		Game.settings[key] = to_setting(key, value)
 		Sfx.apply_volume()
 		if key == "sound" and visible:
 			Sfx.play("coin"))
-	_line(text).add_child(slider)
+	var line := _line(text)
+	line.add_child(slider)
+	line.add_child(number)
 	return slider
 
 
@@ -82,12 +94,12 @@ static func apply_fullscreen() -> void:
 
 
 func refresh() -> void:
-	_music.set_value_no_signal(Game.settings.music)
-	_sound.set_value_no_signal(Game.settings.sound)
-	_look.set_value_no_signal(Game.settings.look)
-	for item: Array in [[_guide, "guide"], [_screen, "fullscreen"]]:
-		(item[0] as Button).text = "켜짐" if Game.settings[item[1]] else "꺼짐"
-		Ui.paint_button(item[0], Ui.MINT if Game.settings[item[1]] else Color("cfc4d6"))
+	for item: Array in [[_music, "music"], [_sound, "sound"], [_look, "look"]]:
+		var slider: HSlider = item[0]
+		slider.set_value_no_signal(to_shown(item[1], Game.settings[item[1]]))
+		(slider.get_meta("number") as Label).text = str(int(slider.value))
+	_screen.text = "켜짐" if Game.settings.fullscreen else "꺼짐"
+	Ui.paint_button(_screen, Ui.MINT if Game.settings.fullscreen else Color("cfc4d6"))
 	_confirming = false
 	_erase.text = "새로하기"
 

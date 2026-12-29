@@ -1,6 +1,6 @@
 class_name CounterShow
 extends Node3D
-## 판매대 연출. 인형이 판매대에 놓이면 계산대에서 별이 튀어나오고, 점원이 인형을 받아 안는다.
+## 판매대 연출. 인형이 판매대에 놓이면 계산대에서 별이 튀어나오고, 점원이 한마디 하며 인형을 받아 안는다.
 
 ## 계산이 끝나 금액이 화면에 보여야 할 때.
 signal paid(price: float)
@@ -14,6 +14,9 @@ const KEEPER := Vector3(-0.42, 0, -1.02)
 const KEEPERS := [["bear", 2, 0], ["cat", 7, 3], ["shiba", 6, 1], ["panda", 1, 0], ["fox", 5, 2], ["unicorn", 3, 4]]
 const MAX_TOYS := 16
 const MAX_STARS := 36
+## 점원이 말을 걸 만큼 가까운 거리(m)와, 한꺼번에 많이 판다고 여기는 인형 수.
+const TALK_DISTANCE := 7.0
+const MANY := 5
 
 ## 판매대에 놓였지만 아직 계산하지 않은 금액.
 var pending := 0.0
@@ -38,6 +41,9 @@ var _open := 0.0
 ## 연달아 팔 때 반짝이와 하트가 화면을 덮지 않게 쉬는 시간.
 var _spark_wait := 0.0
 var _heart_wait := 0.0
+var _bubble: SpeechBubble
+var _said := ""
+var _talk_wait := 0.0
 var _phase := 0.0
 
 
@@ -78,6 +84,9 @@ func _ready() -> void:
 	_display.rotation.x = deg_to_rad(-14)
 	add_child(_display)
 	_display_jelly = Jelly.new(_display)
+	_bubble = SpeechBubble.new()
+	_bubble.position = KEEPER + Vector3(0.1, 2.12, 0.4)
+	add_child(_bubble)
 
 
 func has_room() -> bool:
@@ -88,6 +97,7 @@ func has_room() -> bool:
 func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
 	pending += price
 	_toys += 1
+	_talk(doll)
 	var spot := SPOTS[_next % SPOTS.size()]
 	_next += 1
 	var start := to_local(from)
@@ -124,6 +134,20 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool)
 	tween.tween_callback(func() -> void:
 		_toys -= 1
 		toy.queue_free())
+
+
+## 점원이 말을 건다. 연달아 팔 때는 앞의 말이 끝난 뒤에, 귀한 인형이면 조금 일찍 다음 말을 한다.
+func _talk(doll: int) -> void:
+	var rare := int(Data.DOLLS[doll].grade) >= KeeperTalk.RARE
+	if muted or _talk_wait > (1.2 if rare else 0.0) or global_position.distance_to(watch) > TALK_DISTANCE:
+		return
+	_said = KeeperTalk.pick(Game.level("shop"), doll, Game.bag.size() + 1 >= MANY, _said)
+	_talk_wait = SpeechBubble.time_for(_said) + 0.6
+	_bubble.say(_said)
+	var voice := create_tween()
+	for i in 4:
+		voice.tween_callback(Sfx.play.bind("talk", 0.0, randf_range(0.9, 1.2)))
+		voice.tween_interval(0.075)
 
 
 ## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.
@@ -172,6 +196,7 @@ func _process(delta: float) -> void:
 		_streak = 0
 	_spark_wait -= delta
 	_heart_wait -= delta
+	_talk_wait -= delta
 	_open = maxf(0.0, _open - delta * 1.6)
 	_drawer.position.z = REGISTER.z + 0.24 * smoothstep(0.0, 0.55, _open)
 	# 점원은 가만히 있을 때 살짝 흔들리고, 인형을 받으면 깡충거린다.

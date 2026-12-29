@@ -35,6 +35,7 @@ const SOUNDS := {
 	"clink": [K + "coin.ogg", 1.6, 0.05, -13.0],
 	"plop": [K + "tile-land.ogg", 1.3, 0.05, -9.0],
 	"ching": [K + "placement-d.ogg", 1.5, 0.04, -9.0],
+	"talk": [K + "toggle.ogg", 2.0, 0.0, -13.0],
 	"star": [K + "coin.ogg", 1.0, 0.0, -13.0],
 	"move_shop": [K + "removal-a.ogg", 0.9, 0.0, -2.0],
 }

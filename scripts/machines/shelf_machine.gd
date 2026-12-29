@@ -8,7 +8,9 @@ class Toy:
 	var x := 0.0
 	var z := 0.0
 	var vel := Vector2.ZERO
+	## 인형이 도는 각도. 돌 때는 yaw_goal을 지나쳐 좌우로 흔들리다가 멈춘다.
 	var yaw := 0.0
+	var yaw_goal := 0.0
 	var spin := 0.0
 	var tilt := 0.0
 	var tilt_target := 0.0
@@ -24,12 +26,11 @@ class Toy:
 
 const SHELF_FRONT := 0.42
 const TOPPLE := 0.62
-## 도는 인형이 느려지는 정도(rad/s²).
-const SPIN_BRAKE := 6.0
+## 도는 인형이 흔들리는 빠르기와, 흔들림이 잦아드는 정도.
+const SWING := 38.0
+const SWING_BRAKE := 1.5
 const TIERS := 2
 const TIER_GAP := 0.7
-const COLUMNS := 5
-const COLUMN_GAP := 0.38
 ## 줄 수에 따른 인형 크기. 줄이 많으면 인형이 작고 가벼워져 더 잘 밀리고, 뒤쪽에 떨어질 자리도 남는다.
 const SIZES: Array[float] = [0.31, 0.29, 0.275, 0.26]
 
@@ -72,8 +73,17 @@ func _build_shelf() -> void:
 		_boards.append(edge)
 
 
+## 한 줄에 놓는 인형 수와 인형 사이의 거리.
+func columns() -> int:
+	return 5
+
+
+func column_gap() -> float:
+	return 0.38
+
+
 func target_count() -> int:
-	return TIERS * COLUMNS * (1 + Game.level(kind + "_lines"))
+	return TIERS * columns() * (1 + Game.level(kind + "_lines"))
 
 
 func tier_floor(tier: int) -> float:
@@ -81,7 +91,7 @@ func tier_floor(tier: int) -> float:
 
 
 func column_x(column: int) -> float:
-	return (column - (COLUMNS - 1) / 2.0) * COLUMN_GAP
+	return (column - (columns() - 1) / 2.0) * column_gap()
 
 
 func line_z(line: int) -> float:
@@ -140,8 +150,8 @@ func _step_toys(delta: float) -> void:
 			_push_neighbors(toy, 0)
 		toy.x = clampf(toy.x, LEFT + radius, RIGHT - radius)
 		toy.z = minf(toy.z, SHELF_FRONT - 0.02)
+		toy.spin += ((toy.yaw_goal - toy.yaw) * SWING - toy.spin * SWING_BRAKE) * delta
 		toy.yaw += toy.spin * delta
-		toy.spin = move_toward(toy.spin, 0.0, SPIN_BRAKE * delta)
 		toy.tilt = lerpf(toy.tilt, toy.tilt_target, minf(1.0, delta * 9.0))
 		if toy.z < shelf_back or toy.tilt_target >= TOPPLE:
 			_start_fall(toy)
@@ -237,9 +247,9 @@ func _free_spot() -> Vector3:
 	var best_score := INF
 	for tier in TIERS:
 		var here := standing(tier)
-		if here.size() >= COLUMNS * lines:
+		if here.size() >= columns() * lines:
 			continue
-		for column in COLUMNS:
+		for column in columns():
 			for line in lines:
 				var spot := Vector2(column_x(column), line_z(line))
 				var blocked := false
@@ -283,7 +293,7 @@ func _layout_changed() -> void:
 func _save_state() -> Dictionary:
 	var list := []
 	for toy in standing():
-		list.append([toy.doll, toy.tier, snappedf(toy.x, 0.0001), snappedf(toy.z, 0.0001), snappedf(toy.yaw, 0.001), snappedf(toy.tilt_target, 0.001)])
+		list.append([toy.doll, toy.tier, snappedf(toy.x, 0.0001), snappedf(toy.z, 0.0001), snappedf(toy.yaw_goal, 0.001), snappedf(toy.tilt_target, 0.001)])
 	return {"dolls": list}
 
 
@@ -293,5 +303,6 @@ func _load_state(state: Dictionary) -> void:
 			continue
 		var toy := _add_toy(int(item[0]), int(item[1]), item[2], item[3])
 		toy.yaw = item[4]
+		toy.yaw_goal = item[4]
 		toy.tilt = item[5]
 		toy.tilt_target = item[5]

@@ -1,14 +1,18 @@
 class_name PushMachine
 extends ShelfMachine
-## 밀어내기: 봉으로 인형을 조금씩 밀어 선반 뒤로 떨어뜨린다. 한 번 밀고 나면 봉이 처음 자리로 돌아온다.
+## 밀어내기: 봉으로 인형을 조금씩 밀어 선반 뒤로 떨어뜨린다. 가운데를 맞히지 못하면 인형은 제자리에서 돌기만 한다.
+## 한 번 밀고 나면 봉이 처음 자리로 돌아온다.
 
 enum State { MOVE, EXTEND, RETRACT, RETURN }
 
 const HOME_Z := 0.72
 const BOARD := 0.018
-## 인형이 얼마나 쉽게 도는지 정하는 회전 반지름(m). 작을수록 한쪽을 밀었을 때 많이 돈다.
-const GYRATION := 0.075
-const MAX_TURN := 1.9
+## 봉이 쉴 때 받침 뒤로 남는 길이(m). 뻗을 때만 길어져 아랫줄 인형을 가리지 않는다.
+const STUB := 0.3
+## 중심에서 이만큼(m) 벗어나면 미는 힘의 절반이 인형을 돌리는 데 쓰인다. 작을수록 정확하게 맞혀야 한다.
+const GYRATION := 0.045
+## 완전히 빗맞혔을 때 도는 각도(rad).
+const MAX_TURN := 3.0
 
 var state := State.MOVE
 var rod := Vector2.ZERO
@@ -17,7 +21,6 @@ var tip := HOME_Z
 
 var _timer := 0.0
 var _rod_node: Node3D
-var _tip_node: MeshInstance3D
 var _carriage: Node3D
 var _bar: Node3D
 var _marker: MeshInstance3D
@@ -25,11 +28,8 @@ var _stick: Node3D
 
 
 func _build_tool() -> void:
-	_rod_node = Node3D.new()
+	_rod_node = Toys.make("machines/rod")
 	add_child(_rod_node)
-	_rod_node.add_child(Toys.make("machines/rod"))
-	_tip_node = Toys.make("machines/rod_tip")
-	_rod_node.add_child(_tip_node)
 	_carriage = Toys.make("machines/rod_carriage", 0.62)
 	add_child(_carriage)
 	_bar = Toys.box(Vector3(0.025, 1.5, 0.025), Color("dfe4f2"), 0.3)
@@ -56,8 +56,17 @@ func _build_tool() -> void:
 
 
 func _apply_levels() -> void:
-	# 모형의 반지름은 0.1m다.
-	_tip_node.scale = Vector3(thickness() / 0.1, thickness() / 0.1, 1.0)
+	# 모형의 반지름은 0.1m다. 처음부터 끝까지 굵기가 같다.
+	_rod_node.scale = Vector3(thickness() / 0.1, thickness() / 0.1, _rod_node.scale.z)
+	_carriage.scale = Vector3.ONE * maxf(0.62, thickness() / 0.08)
+
+
+func columns() -> int:
+	return 4
+
+
+func column_gap() -> float:
+	return 0.48
 
 
 ## 봉이 쉬는 자리.
@@ -65,7 +74,7 @@ func home() -> Vector2:
 	return Vector2(0.0, tier_floor(0) + size * 0.5)
 
 
-## 봉 끝의 반지름.
+## 봉의 반지름.
 func thickness() -> float:
 	return Data.rod_radius(Game.level("push_head"))
 
@@ -80,7 +89,7 @@ func rod_speed() -> float:
 
 ## 정중앙을 맞혔을 때 일반 인형이 밀리는 거리(m).
 func push_distance() -> float:
-	return 0.12 * Game.boost("push_force") * Game.boost("push_slick")
+	return 0.16 * Game.boost("push_force") * Game.boost("push_slick")
 
 
 func busy() -> bool:
@@ -121,6 +130,8 @@ func _step_tool(delta: float) -> void:
 				state = State.MOVE
 				finish_attempt()
 	_rod_node.position = Vector3(rod.x, rod.y, tip)
+	# 모형의 길이는 1.4m다.
+	_rod_node.scale.z = (HOME_Z + STUB - tip) / 1.4
 	_carriage.position = Vector3(rod.x, rod.y, HOME_Z + 0.05)
 	_bar.position = Vector3(rod.x, 1.7, HOME_Z + 0.1)
 	_marker.visible = state == State.MOVE and (played or auto)
@@ -170,14 +181,11 @@ func _touch_toys() -> bool:
 			first = maxf(first, toy.z + radius)
 	if tip > first:
 		return false
-	var best := 0.0
 	for toy in standing():
 		# 굵은 봉은 비슷한 깊이에 있는 인형을 함께 민다.
 		if _reaches(toy) and toy.z + radius > first - 0.09:
-			best = maxf(best, _push(toy))
+			_push(toy)
 	sound.emit("bonk")
-	if best > 0.85:
-		message.emit("한가운데!", Color("ff9a76"))
 	return true
 
 
@@ -186,18 +194,15 @@ static func _contact(gap: float, half: float, thick: float) -> float:
 	return (maxf(-half, -gap - thick) + minf(half, -gap + thick)) / 2.0
 
 
-## 인형 하나를 밀고 정확도(0~1)를 돌려준다. 한쪽을 밀면 그쪽은 뒤로 가고 반대쪽은 앞으로 나오며 돈다.
-func _push(toy: Toy) -> float:
+## 인형 하나를 민다. 한쪽을 밀면 그쪽으로 돌면서 좌우로 흔들릴 뿐 뒤로는 거의 가지 않는다.
+func _push(toy: Toy) -> void:
 	var arm := _contact(toy.x - rod.x, radius, thickness())
 	var lift := _contact(toy_center(toy).y - rod.y, size * 0.48, thickness()) / (size * 0.48)
 	var power := push_distance() / weight(toy) * (1.0 - 0.6 * lift * lift)
-	var spread := GYRATION * GYRATION + arm * arm
-	var straight := GYRATION * GYRATION / spread
-	var turn := clampf(power * arm / spread, -MAX_TURN, MAX_TURN)
-	var side := -arm / radius * 0.45
+	var straight := GYRATION * GYRATION / (GYRATION * GYRATION + arm * arm)
+	var side := -arm / radius * 0.3
 	toy.vel = Vector2(sin(side), -cos(side)) * slide_speed(power * straight)
-	toy.spin = signf(turn) * sqrt(2.0 * SPIN_BRAKE * absf(turn))
-	return straight * (1.0 - 0.6 * lift * lift)
+	toy.yaw_goal += signf(arm) * MAX_TURN * (1.0 - straight)
 
 
 func _save_state() -> Dictionary:

@@ -5,9 +5,6 @@ extends RefCounted
 ## 이 수만큼 인형을 뽑으면 게임의 목표를 달성한다.
 const GOAL := 5000
 
-## 함께 플레이할 수 있는 최대 인원. 인형 뽑기 기계는 지금 인원만큼 설치할 수 있다.
-const MAX_PLAYERS := 4
-
 ## 재화는 세 가지다. 지폐(원)를 크레딧으로 바꿔 기계를 돌리고, 인형을 팔아 스타를 벌어 업그레이드한다.
 const WON_PER_CREDIT := 100
 const BASE_PRICE := 5.0
@@ -80,49 +77,52 @@ const CATEGORIES: Array[Dictionary] = [
 ]
 
 ## names: 단계별 이름(0단계 포함). need: 먼저 모두 구매해야 하는 업그레이드. kind: 해금이 필요한 기계.
-## players: 함께 플레이하는 인원에 따라 살 수 있는 단계가 정해진다. max가 1이면 단계별 효과를 보여 주지 않는다.
+## titled: 카드 제목에 업그레이드 이름 대신 살 단계의 이름을 쓴다. players: 여럿이 플레이할 때만 살 수 있다.
+## max가 1이면 단계별 효과를 보여 주지 않는다.
 const UPGRADES: Array[Dictionary] = [
 	{"id": "speed", "cat": "move", "name": "이동속도", "max": 5, "cost": 8.0, "grow": 7.8, "desc": "더 빠르게 걷는다.",
-		"names": ["맨발", "슬리퍼", "운동화", "스케이트", "킥보드", "제트부츠"]},
+		"titled": true, "names": ["맨발", "슬리퍼", "운동화", "스케이트", "킥보드", "제트부츠"]},
 	{"id": "bag", "cat": "move", "name": "인형 가방", "max": 5, "cost": 10.0, "grow": 8.8, "desc": "인형을 한 번에 더 많이 옮긴다.",
-		"names": ["맨손", "종이봉투", "에코백", "책가방", "여행 캐리어", "산타 보따리"]},
+		"titled": true, "names": ["맨손", "종이봉투", "에코백", "책가방", "여행 캐리어", "산타 보따리"]},
 	{"id": "conveyor", "cat": "move", "name": "판매 컨베이어", "max": 1, "cost": 2.0e6, "grow": 1.0, "desc": "뽑은 인형이 판매대로 저절로 이동한다.", "need": ["bag"]},
-	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 10.0, "grow": 13.5, "desc": "한 번에 더 큰 돈을 인출한다.",
+	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 6.0, "grow": 8.0, "desc": "한 번에 더 큰 돈을 인출한다.",
 		"names": ["1천원", "2천원", "5천원", "5만원"]},
-	{"id": "exchange", "cat": "money", "name": "크레딧 교환 속도", "max": 5, "cost": 5.0, "grow": 6.8, "desc": "크레딧이 더 빠르게 나온다."},
-	{"id": "coin", "cat": "money", "name": "크레딧 종류", "max": 2, "cost": 35.0, "grow": 19.5, "desc": "더 큰 크레딧으로 바꿔 교환 시간이 줄어든다."},
-	{"id": "bet", "cat": "money", "name": "두 배 걸기", "max": 4, "cost": 12000.0, "grow": 80.0, "desc": "한 번에 쓰는 크레딧과 인형의 가치가 함께 2배가 된다."},
+	{"id": "exchange", "cat": "money", "name": "크레딧 교환 속도", "max": 5, "cost": 3.0, "grow": 4.5, "desc": "크레딧이 더 빠르게 나온다."},
+	{"id": "coin", "cat": "money", "name": "크레딧 가치", "max": 2, "cost": 15.0, "grow": 10.0, "desc": "교환기에서 더 큰 크레딧이 나와 교환 시간이 줄어든다."},
+	{"id": "bet", "cat": "money", "name": "더블로 가", "max": 4, "cost": 800.0, "grow": 15.0, "desc": "한 번에 쓰는 크레딧과 인형의 가치가 함께 2배가 된다."},
 	{"id": "card", "cat": "money", "name": "신용카드", "max": 1, "cost": 8.0e6, "grow": 1.0, "desc": "ATM과 크레딧 교환기 없이 바로 인형을 뽑는다.", "need": ["atm", "exchange", "coin"]},
-	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 10, "cost": 9.0, "grow": 6.4, "desc": "인형을 더 비싸게 판다.",
+	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 10, "cost": 4.0, "grow": 4.0, "desc": "인형을 더 비싸게 판다.",
 		"names": ["기본", "예쁜 가격표", "반짝 스티커", "이름표", "리본 장식", "선물 상자", "향기 카드", "정품 인증서", "장인의 바느질", "한정판", "세상에 하나뿐"]},
 	{"id": "luck", "cat": "doll", "name": "높은 등급 확률", "max": 5, "cost": 60.0, "grow": 15.8, "desc": "등급이 높은 인형이 더 자주 나온다."},
-	{"id": "claw_aim", "cat": "claw", "name": "집게 예상 위치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "집게가 내려갈 자리를 바닥에 보여 준다.", "kind": "claw"},
+	{"id": "claw_aim", "cat": "claw", "name": "집게 예상 위치", "max": 1, "cost": 5.0, "grow": 1.0, "desc": "집게가 내려갈 자리를 바닥에 보여 준다.", "kind": "claw"},
+	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 50.0, "grow": 1.0, "desc": "인형을 놓치거나 빈손이어도 출구로 가지 않고 그 자리에서 다시 시작한다.", "kind": "claw"},
 	{"id": "claw_h", "cat": "claw", "name": "레버 수평 속도", "max": 5, "cost": 5.0, "grow": 8.7, "desc": "레버가 앞뒤좌우로 빠르게 움직인다.", "kind": "claw"},
 	{"id": "claw_v", "cat": "claw", "name": "레버 수직 속도", "max": 5, "cost": 5.0, "grow": 8.7, "desc": "집게가 빠르게 오르내린다.", "kind": "claw"},
 	{"id": "claw_force", "cat": "claw", "name": "집게 힘", "max": 5, "cost": 8.0, "grow": 11.8, "desc": "인형을 더 세게 쥔다.", "kind": "claw"},
 	{"id": "claw_legs", "cat": "claw", "name": "집게 다리", "max": 4, "cost": 17.0, "grow": 12.8, "desc": "다리가 많을수록 덜 떨어뜨린다.", "kind": "claw",
 		"names": ["2개", "3개", "4개", "5개", "6개"]},
-	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 50.0, "grow": 1.0, "desc": "인형을 떨어뜨리면 그 자리에서 바로 다시 시작한다.", "kind": "claw"},
 	{"id": "claw_size", "cat": "claw", "name": "집게 크기", "max": 5, "cost": 20.0, "grow": 13.8, "desc": "넓게 집고, 여러 인형을 함께 잡는다.", "kind": "claw"},
 	{"id": "claw_magnet", "cat": "claw", "name": "자석 집게", "max": 5, "cost": 95.0, "grow": 15.8, "desc": "주변의 인형을 끌어당긴다.", "kind": "claw",
 		"names": ["없음", "냉장고 자석", "말굽자석", "네오디뮴 자석", "전자석", "블랙홀"]},
-	{"id": "claw_count", "cat": "claw", "name": "기계 속 인형 수", "max": 3, "cost": 180.0, "grow": 49.0, "desc": "기계에 인형이 더 많이 들어간다.", "kind": "claw",
+	{"id": "claw_count", "cat": "claw", "name": "기계 속 인형 수", "max": 3, "cost": 50.0, "grow": 6.0, "desc": "기계에 인형이 더 많이 들어간다.", "kind": "claw",
 		"names": ["10개", "20개", "50개", "100개"]},
-	{"id": "claw_add", "cat": "claw", "name": "인형 뽑기 추가 설치", "max": MAX_PLAYERS - 1, "cost": 10.0, "grow": 1.0, "desc": "인형 뽑기 기계를 1대 더 놓는다. 여러 명이 한 대씩 뽑을 수 있다.", "kind": "claw", "players": true},
+	{"id": "claw_add", "cat": "claw", "name": "인형 뽑기 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "인형 뽑기 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "claw", "players": true},
 	{"id": "auto_claw", "cat": "claw", "name": "자동 인형 뽑기", "max": 1, "cost": 1.0e5, "grow": 1.0, "desc": "로봇이 인형 뽑기를 대신 해 준다.", "kind": "claw"},
 	{"id": "claw_wait", "cat": "claw", "name": "자동 대기시간", "max": 10, "cost": 60000.0, "grow": 2.45, "desc": "자동 인형 뽑기가 쉬는 시간이 20%씩 줄어든다.", "kind": "claw", "need": ["auto_claw"]},
 	{"id": "push_speed", "cat": "push", "name": "봉 속도", "max": 5, "cost": 80.0, "grow": 11.3, "desc": "봉이 빠르게 움직이고 뻗는다.", "kind": "push"},
 	{"id": "push_force", "cat": "push", "name": "미는 힘", "max": 5, "cost": 100.0, "grow": 10.8, "desc": "한 번에 더 멀리 민다.", "kind": "push"},
-	{"id": "push_head", "cat": "push", "name": "봉 굵기", "max": 5, "cost": 150.0, "grow": 10.8, "desc": "봉 끝이 굵어져 맞히기 쉽고 여러 인형을 함께 민다.", "kind": "push"},
+	{"id": "push_head", "cat": "push", "name": "봉 굵기", "max": 5, "cost": 150.0, "grow": 10.8, "desc": "봉이 굵어져 맞히기 쉽고 여러 인형을 함께 민다.", "kind": "push"},
 	{"id": "push_slick", "cat": "push", "name": "미끄러운 선반", "max": 5, "cost": 125.0, "grow": 10.8, "desc": "인형이 더 멀리 미끄러진다.", "kind": "push"},
 	{"id": "push_lines", "cat": "push", "name": "인형 줄 수", "max": 3, "cost": 600.0, "grow": 49.0, "desc": "선반에 인형이 더 많이 늘어선다.", "kind": "push",
 		"names": ["1줄", "2줄", "3줄", "4줄"]},
+	{"id": "push_add", "cat": "push", "name": "밀어내기 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "밀어내기 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "push", "players": true},
 	{"id": "auto_push", "cat": "push", "name": "자동 밀어내기", "max": 1, "cost": 1.5e6, "grow": 1.0, "desc": "로봇이 밀어내기를 대신 해 준다.", "kind": "push"},
 	{"id": "push_wait", "cat": "push", "name": "자동 대기시간", "max": 10, "cost": 3.0e5, "grow": 2.2, "desc": "자동 밀어내기가 쉬는 시간이 20%씩 줄어든다.", "kind": "push", "need": ["auto_push"]},
 	{"id": "clip_arrow", "cat": "clip", "name": "화살표 크기", "max": 5, "cost": 750.0, "grow": 8.4, "desc": "인형이 바로 떨어지는 폭이 넓어진다.", "kind": "clip"},
 	{"id": "clip_loose", "cat": "clip", "name": "헐거운 빨래집게", "max": 5, "cost": 620.0, "grow": 8.4, "desc": "빗맞혔을 때 빨래집게가 더 많이 벌어진다.", "kind": "clip"},
 	{"id": "clip_multi", "cat": "clip", "name": "동시에 벌리기", "max": 4, "cost": 2300.0, "grow": 11.8, "desc": "가까운 빨래집게를 함께 벌린다.", "kind": "clip",
 		"names": ["1개", "2개", "3개", "5개", "8개"]},
+	{"id": "clip_add", "cat": "clip", "name": "빨래집게 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "빨래집게 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "clip", "players": true},
 	{"id": "auto_clip", "cat": "clip", "name": "자동 빨래집게", "max": 1, "cost": 1.0e7, "grow": 1.0, "desc": "로봇이 빨래집게를 대신 해 준다.", "kind": "clip"},
 	{"id": "clip_wait", "cat": "clip", "name": "자동 대기시간", "max": 10, "cost": 1.5e6, "grow": 2.0, "desc": "자동 빨래집게가 쉬는 시간이 20%씩 줄어든다.", "kind": "clip", "need": ["auto_clip"]},
 	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 3800.0, "grow": 4.98, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다.", "kind": "gun"},
@@ -134,10 +134,11 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "gun_lines", "cat": "gun", "name": "인형 줄 수", "max": 3, "cost": 16000.0, "grow": 24.0, "desc": "선반에 인형이 더 많이 늘어선다.", "kind": "gun",
 		"names": ["1줄", "2줄", "3줄", "4줄"]},
 	{"id": "gun_bounce", "cat": "gun", "name": "튕기는 코르크", "max": 1, "cost": 1.0e7, "grow": 1.0, "desc": "맞힌 코르크가 가까운 인형으로 한 번 더 튕긴다.", "kind": "gun"},
+	{"id": "gun_add", "cat": "gun", "name": "사격 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "사격 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "gun", "players": true},
 	{"id": "auto_gun", "cat": "gun", "name": "자동 사격", "max": 1, "cost": 6.0e7, "grow": 1.0, "desc": "로봇이 사격을 대신 해 준다.", "kind": "gun"},
 	{"id": "gun_wait", "cat": "gun", "name": "자동 대기시간", "max": 10, "cost": 5.0e6, "grow": 1.9, "desc": "자동 사격이 쉬는 시간이 20%씩 줄어든다.", "kind": "gun", "need": ["auto_gun"]},
-	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 210.0, "grow": 9.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
-		"names": ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]},
+	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 600.0, "grow": 10.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
+		"titled": true, "names": ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]},
 ]
 
 const WALK_SPEED: Array[float] = [3.0, 3.8, 4.8, 6.0, 7.6, 10.0]
@@ -149,7 +150,7 @@ const ATM_NOTES: Array[Array] = [[1000, 1], [1000, 2], [5000, 1], [50000, 1]]
 const EXCHANGE_RATE: Array[float] = [1.2, 2.0, 3.4, 5.8, 10.0, 18.0]
 ## 교환기에서 나오는 동전 1개의 크레딧.
 const COIN_VALUE: Array[int] = [1, 2, 5]
-## '두 배 걸기' 단계마다 1회에 쓰는 크레딧. 인형의 가치도 이만큼 곱한다.
+## '더블로 가' 단계마다 1회에 쓰는 크레딧. 인형의 가치도 이만큼 곱한다.
 const BET: Array[int] = [1, 2, 4, 8, 16]
 const DOLL_COUNT: Array[int] = [10, 20, 50, 100]
 const PRICE_MULT: Array[float] = [1.0, 1.2, 1.4, 1.7, 2.0, 2.4, 3.0, 3.6, 4.4, 5.6, 7.0]
@@ -168,7 +169,7 @@ const BOOST := {
 
 ## 도감: 같은 인형을 이만큼 모으면 수입이 %p씩 증가한다.
 const ALBUM_STEPS: Array[int] = [1, 10, 100]
-const ALBUM_BONUS: Array[int] = [2, 4, 8]
+const ALBUM_BONUS: Array[int] = [4, 8, 16]
 
 const WALLPAPERS: Array[String] = ["민무늬", "줄무늬", "물방울", "체크", "하트", "별"]
 const WEARS: Array[Dictionary] = [
@@ -233,7 +234,6 @@ static func effect(id: String, level: int) -> String:
 		"coin": return str(COIN_VALUE[level])
 		"bet": return "×%d" % BET[level]
 		"claw_count": return "%d개" % DOLL_COUNT[level]
-		"claw_add": return "%d대" % (1 + level)
 		"price": return "×%s" % String.num(PRICE_MULT[level], 1)
 		"luck": return "희귀 이상 ×%s" % String.num(pow(1.0 + LUCK_STEP * level, 2.0), 1)
 		"claw_legs": return "%d개" % (2 + level)
@@ -244,8 +244,18 @@ static func effect(id: String, level: int) -> String:
 		"push_lines", "gun_lines": return "%d줄" % (1 + level)
 		"clip_multi": return "%d개" % CLIP_MULTI[level]
 		"gun_count": return "%d발" % CORK_COUNT[level]
-		"shop": return SHOPS[level]
 	return ""
+
+
+## 업그레이드 카드의 제목. level은 지금 단계다.
+static func title(id: String, level: int) -> String:
+	var item := upgrade(id)
+	return item.names[mini(level + 1, item.max)] if item.has("titled") else item.name
+
+
+## 업그레이드 카드의 그림. 탈것과 가방은 살 물건을 보여 준다.
+static func picture(id: String, level: int) -> String:
+	return "up_%s_%d" % [id, mini(level + 1, upgrade(id).max)] if id in ["speed", "bag"] else "up_" + id
 
 
 ## 자동 기계가 한 번 뽑고 쉬는 시간(초).
@@ -253,9 +263,9 @@ static func auto_wait(level: int) -> float:
 	return AUTO_WAIT * pow(AUTO_WAIT_CUT, level)
 
 
-## 밀어내기 봉 끝의 반지름(m).
+## 밀어내기 봉의 반지름(m).
 static func rod_radius(level: int) -> float:
-	return 0.03 + 0.024 * level
+	return 0.03 + 0.028 * level
 
 
 static func dolls_of(kind: String) -> Array:
