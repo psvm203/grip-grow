@@ -9,17 +9,20 @@ var active := false
 ## 가까이 있는 동안 화면에 보여 줄 안내와 진행도(0~1, 음수면 숨김).
 var note := ""
 var progress := -1.0
+## 설비의 몸통. 연출에서 흔들거나 누를 때 쓴다.
+var model: MeshInstance3D
 
 var _pad_mesh: MeshInstance3D
 var _pad_material: StandardMaterial3D
 
 
-static func create(kind_name: String, model: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float) -> Station:
+static func create(kind_name: String, model_path: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float) -> Station:
 	var station := Station.new()
 	station.kind = kind_name
 	station.pad = pad_offset
-	if model:
-		station.add_child(Toys.make(model))
+	if model_path:
+		station.model = Toys.make(model_path)
+		station.add_child(station.model)
 	station.add_collider(size)
 	station._build_pad()
 	if title:

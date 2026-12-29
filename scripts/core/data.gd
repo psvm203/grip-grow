@@ -137,6 +137,8 @@ const WALK_SPEED: Array[float] = [3.0, 3.8, 4.8, 6.0, 7.6, 10.0]
 const BAG_SIZE: Array[int] = [1, 3, 6, 12, 25, 50]
 const BELT_SPEED: Array[float] = [0.0, 2.5, 5.0, 10.0]
 const ATM_BILL: Array[int] = [1000, 2000, 5000, 50000]
+## ATM 단계마다 나오는 지폐: [한 장의 금액, 장수]
+const ATM_NOTES: Array[Array] = [[1000, 1], [1000, 2], [5000, 1], [50000, 1]]
 const EXCHANGE_RATE: Array[float] = [1.2, 2.0, 3.4, 5.8, 10.0, 18.0]
 ## 동전 1개의 크레딧.
 const COIN_VALUE: Array[int] = [1, 2, 5]

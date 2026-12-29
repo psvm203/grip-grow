@@ -5,6 +5,9 @@ extends Node3D
 var _arms: Array[MeshInstance3D] = []
 var _bag: MeshInstance3D
 var _load: Array[MeshInstance3D] = []
+var _bills: Array[Bill] = []
+var _bill_arm: MeshInstance3D
+var _note := 0
 var _phase := 0.0
 var _amount := 0.0
 
@@ -21,6 +24,18 @@ func _ready() -> void:
 		var toy := Toys.doll(0, 0.3)
 		add_child(toy)
 		_load.append(toy)
+	_bill_arm = Toys.make("player/player_arm", 1.4)
+	_bill_arm.position = Vector3(0.36, -0.49, -0.48)
+	_bill_arm.rotation = Vector3(1.3, 0.1, 0.2)
+	_bill_arm.visible = false
+	add_child(_bill_arm)
+	for i in 2:
+		var bill := Bill.create(Data.ATM_NOTES[0][0])
+		bill.transform = _bill_spot(i)
+		bill.pose(Bill.SIZE.y / 2.0, 1.5, 0.05)
+		bill.visible = false
+		add_child(bill)
+		_bills.append(bill)
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Game.bag_changed.connect(refresh)
@@ -38,6 +53,9 @@ func refresh() -> void:
 			Toys.set_doll(_load[i], Game.bag[held - 1 - i])
 	for i in 2:
 		_arms[i].visible = held > 0 if bag == 0 else i == 0
+	# 오른손에 지폐를 들면 인형은 왼손으로만 안는다.
+	if _bill_arm.visible:
+		_arms[1].visible = false
 	if bag == 0:
 		# 맨손이면 인형을 두 손으로 안는다.
 		_load[0].position = Vector3(-0.56, -0.55, -0.95)
@@ -60,6 +78,33 @@ func refresh() -> void:
 		_load[i].rotation = Vector3(-0.1, 0.45, 0)
 	_arms[0].position = Vector3(-0.66, -0.5, -0.5)
 	_arms[0].rotation = Vector3(1.3, 0, -0.15)
+
+
+## 오른손에 든 지폐를 바꾼다.
+func show_bills(note: int, count: int) -> void:
+	for i in _bills.size():
+		_bills[i].visible = i < count
+		if note != _note:
+			_bills[i].setup(note)
+	_note = note
+	if _bill_arm.visible != (count > 0):
+		_bill_arm.visible = count > 0
+		refresh()
+
+
+## 손에 든 index번째 지폐의 자리(카메라 기준).
+static func _bill_spot(index: int) -> Transform3D:
+	var turn := Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, 1.2) * Basis(Vector3.UP, 0.16 - index * 0.22)
+	return Transform3D(turn.scaled_local(Vector3.ONE * 0.5), Vector3(0.3 - index * 0.03, -0.3 + index * 0.012, -0.8 - index * 0.01))
+
+
+func bill_place(index: int) -> Transform3D:
+	return global_transform * _bill_spot(index)
+
+
+## 다음에 꺼낼 인형이 있는 곳.
+func load_place() -> Vector3:
+	return _load[0].global_position
 
 
 ## 걷는 동안 손만 살짝 흔든다. 시야는 흔들리지 않는다.

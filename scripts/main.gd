@@ -29,6 +29,9 @@ var conveyor: Conveyor
 var front_conveyor: Conveyor
 var cabinet: DrawerCabinet
 var current: Machine
+var atm_show: AtmShow
+var exchange_show: ExchangeShow
+var counter_show: CounterShow
 
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
@@ -46,10 +49,15 @@ var _view_blend := 1.0
 var _view_time := 1.0
 var _withdraw := 0.0
 var _exchange := 0.0
+## 들고 있는 지폐 한 장의 금액.
+var _note := 0
+var _flying_bill: Bill
 var _sell_wait := 0.0
 var _pick_wait := 0.0
 var _sold_sum := 0.0
 var _sold_wait := 0.0
+var _sale_total := 0.0
+var _sale_label: Label3D
 var _mouse_aim := true
 var _last_machine := "claw"
 
@@ -135,9 +143,10 @@ func build_world() -> void:
 	var level := Game.level("shop")
 	world.add_child(Shop.create(level))
 	_apply_light(Shop.THEMES[level])
-	_add_station("atm", "machines/atm", "ATM", Vector3(1.4, 2.0, 1.0), Vector3(0, 0, 1.85), 2.3, Vector3(-16.1, 0, 3.4), PI / 2)
-	_add_station("exchange", "machines/exchanger", "동전 교환기", Vector3(1.3, 2.0, 0.95), Vector3(0, 0, 1.8), 2.4, Vector3(-14.4, 0, -6.4))
+	_add_station("atm", "machines/atm", "ATM", Vector3(1.4, 2.0, 1.0), Vector3(0, 0, 1.95), 2.36, Vector3(-16.1, 0, 3.4), PI / 2)
+	_add_station("exchange", "machines/exchanger", "동전 교환기", Vector3(1.3, 2.0, 0.95), Vector3(0, 0, 2.0), 2.56, Vector3(-14.4, 0, -6.4))
 	_add_station("counter", "machines/counter", "판매대", Vector3(2.8, 1.2, 1.2), Vector3(0, 0, 1.6), 2.75, Vector3(13.3, 0, 5.6), PI)
+	_add_shows()
 	var drawer := _add_station("drawer", "", "서랍장", Vector3(3.1, 2.4, 0.8), Vector3(0, 0, 1.5), 2.95, Vector3(-11.3, 0, -6.6))
 	cabinet = DrawerCabinet.new()
 	drawer.add_child(cabinet)
@@ -153,6 +162,38 @@ func build_world() -> void:
 	(_guide as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(_guide as MeshInstance3D).set_instance_shader_parameter("glow", 0.35)
 	world.add_child(_guide)
+
+
+## ATM, 동전 교환기, 판매대의 연출을 붙인다.
+func _add_shows() -> void:
+	_note = Data.ATM_NOTES[Game.level("atm")][0]
+	atm_show = AtmShow.create(stations.atm.model)
+	stations.atm.add_child(atm_show)
+	exchange_show = ExchangeShow.create(stations.exchange.model)
+	exchange_show.wallet = _wallet_place.bind(Vector2(-0.7, 0.68), PI / 2)
+	exchange_show.arrived.connect(func(_value: int, streak: int) -> void:
+		Sfx.play("coin", 0.0, 1.0 + minf(streak, 16) * 0.045)
+		hud.bump("credit"))
+	stations.exchange.add_child(exchange_show)
+	counter_show = CounterShow.new()
+	counter_show.wallet = _wallet_place.bind(Vector2(-0.86, 0.86), 0.0)
+	counter_show.paid.connect(func(price: float) -> void:
+		_sold_sum += price
+		if not counter_show.muted:
+			Sfx.play("ching", 0.0 if _near_station() == stations.counter else -8.0))
+	counter_show.star_arrived.connect(func(streak: int) -> void:
+		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
+		hud.bump("star"))
+	stations.counter.add_child(counter_show)
+
+
+## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
+## tilt만큼 눕혀서 납작한 동전도 앞면이 보이게 한다.
+func _wallet_place(at: Vector2, tilt: float) -> Transform3D:
+	var up := tan(deg_to_rad(camera.fov / 2.0)) * 0.7
+	var view := get_viewport().get_visible_rect().size
+	var spot := Vector3(at.x * up * view.x / view.y, at.y * up, -0.7)
+	return camera.global_transform * Transform3D(Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * 0.08), spot)
 
 
 func _apply_light(theme: Dictionary) -> void:
@@ -497,6 +538,7 @@ func _process(delta: float) -> void:
 	_run_atm(near, delta)
 	_run_exchanger(near, delta)
 	_run_counter(near, delta)
+	_update_bills()
 	_run_pickup(near, delta)
 	_feed_conveyor()
 	_flush_sales(delta)
@@ -504,6 +546,10 @@ func _process(delta: float) -> void:
 	player.lift = Conveyor.HEIGHT if _over_belt(player.global_position) else 0.0
 	if current:
 		hud.update_machine(current)
+	counter_show.watch = player.global_position
+	counter_show.muted = mode == Mode.MACHINE
+	hud.stars_on_the_way = counter_show.pending
+	hud.credits_on_the_way = exchange_show.pending
 
 
 func _over_belt(at: Vector3) -> bool:
@@ -514,36 +560,80 @@ func _run_atm(near: Station, delta: float) -> void:
 	var atm: Station = stations.atm
 	if near != atm or Game.bill > 0 or Game.level("card") > 0:
 		_withdraw = 0.0
+		atm_show.work(-1.0)
 		atm.progress = -1.0
 		atm.note = "신용카드가 있어서 인출하지 않아도 돼요" if Game.level("card") > 0 else "인출한 돈을 동전으로 바꿔 오세요"
 		return
 	_withdraw += delta / WITHDRAW_TIME
+	var notes: Array = Data.ATM_NOTES[Game.level("atm")]
+	atm_show.work(minf(_withdraw, 1.0), notes[0], notes[1])
 	atm.note = "%s 인출 중" % Data.won(Data.ATM_BILL[Game.level("atm")])
 	atm.progress = _withdraw
 	if _withdraw >= 1.0:
 		_withdraw = 0.0
 		Game.withdraw()
+		_note = notes[0]
+		_to_hand(atm_show.release())
 		Sfx.play("cash")
-		Effects.float_text(world, _ahead(1.1), "+%s" % Data.won(Game.bill), Color("b5ebcb"), 0.13)
+		Effects.float_text(world, atm.to_global(Vector3(0, 1.32, 0.62)), "+%s" % Data.won(Game.bill), Color("b5ebcb"), 0.15)
+
+
+## 지폐가 손으로 날아온다.
+func _to_hand(bills: Array[Bill]) -> void:
+	for i in bills.size():
+		var bill := bills[i]
+		bill.reparent(world)
+		bill.morph(Bill.SIZE.y / 2.0, 1.5, 0.4)
+		Effects.fly(bill, _hands.bill_place.bind(i), 0.45, 0.12, bill.queue_free)
+	_flying_bill = bills[0]
+
+
+## 손에 든 지폐를 맞춘다. 날아오는 중이거나 교환기에 넣은 지폐는 뺀다.
+func _update_bills() -> void:
+	var count := 0
+	if not is_instance_valid(_flying_bill) and Game.level("card") == 0:
+		count = _notes_left() - (1 if exchange_show.bill else 0)
+	_hands.show_bills(_note, count)
+
+
+func _notes_left() -> int:
+	return ceili(float(Game.bill) / _note)
 
 
 func _run_exchanger(near: Station, delta: float) -> void:
 	var box: Station = stations.exchange
-	if near != box or Game.bill <= 0:
+	exchange_show.busy = near == box and Game.bill > 0
+	if not exchange_show.busy:
 		_exchange = 0.0
+		if exchange_show.bill and Game.bill > 0:
+			_to_hand([exchange_show.eject()])
+		else:
+			exchange_show.swallow()
 		box.progress = -1.0
-		if Game.level("card") > 0:
+		if near == box and exchange_show.pending > 0:
+			# 쌓인 동전이 지갑으로 들어오는 동안
+			box.note = "%s 교환" % Data.credit(exchange_show.pending)
+			box.progress = 1.0
+		elif Game.level("card") > 0:
 			box.note = "신용카드가 있어서 바꾸지 않아도 돼요"
 		else:
 			box.note = "ATM에서 돈을 찾아 오세요" if Game.coins < Data.PLAY_COST else "%s이 있어요" % Data.credit(Game.coins)
 		return
+	if exchange_show.bill == null or exchange_show.turn != _notes_left():
+		exchange_show.insert(_note, _notes_left(), _hands.bill_place(_notes_left() - 1))
 	_exchange += Data.EXCHANGE_RATE[Game.level("exchange")] * delta
-	while _exchange >= 1.0 and Game.exchange_coin():
+	while _exchange >= 1.0:
+		var before := Game.coins
+		if not Game.exchange_coin():
+			break
 		_exchange -= 1.0
-		Sfx.play("coin")
-	var full := float(Data.ATM_BILL[Game.level("atm")])
-	box.note = "%s 교환" % Data.credit(Game.coins)
-	box.progress = clampf(1.0 - Game.bill / full, 0.0, 1.0)
+		exchange_show.drop(Game.coins - before)
+	# 다음 동전이 나올 때까지도 지폐가 조금씩 들어가 보이게 한다.
+	var value := Data.COIN_VALUE[Game.level("coin")] * Data.WON_PER_CREDIT
+	var rest := maxf(0.0, Game.bill - minf(_exchange, 1.0) * value)
+	exchange_show.advance(clampf(exchange_show.turn - rest / _note, 0.0, 1.0))
+	box.note = "%s 교환" % Data.credit(exchange_show.pending)
+	box.progress = clampf(1.0 - rest / Data.ATM_BILL[Game.level("atm")], 0.0, 1.0)
 
 
 func _run_counter(near: Station, delta: float) -> void:
@@ -552,29 +642,49 @@ func _run_counter(near: Station, delta: float) -> void:
 	if near != counter or Game.bag.is_empty() or _sell_wait > 0.0:
 		return
 	_sell_wait = clampf(1.4 / Game.bag.size(), 0.05, 0.22)
-	var from := _ahead(0.6, 0.5)
+	var from := _hands.load_place()
 	var doll: int = Game.bag[-1]
+	var price := Game.doll_price(doll)
 	Game.sell_from_bag()
-	_sold_sum += Game.doll_price(doll)
-	Sfx.play("sell")
-	Effects.fly_doll(world, doll, from, counter.to_global(Vector3(randf_range(-0.7, 0.3), 1.1, 0)), 0.35)
+	Sfx.play("pickup")
+	_show_sale(doll, from, price, 1.0 - _sell_wait / 0.22, true)
 
 
-func _sell(doll: int, _at: Vector3) -> void:
-	_sold_sum += Game.sell(doll)
+## 컨베이어로 도착한 인형을 판다.
+func _sell(doll: int, at: Vector3) -> void:
+	var price := Game.sell(doll)
+	_show_sale(doll, at, price, 0.6, false)
+
+
+## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다.
+func _show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
+	if counter_show.has_room() and camera.global_position.distance_to(from) < 15.0:
+		counter_show.sell(doll, from, price, hurry, to_player)
+		return
+	_sold_sum += price
 	if mode != Mode.MACHINE:
 		Sfx.play("sell", -8.0)
 
 
-## 짧은 시간에 여러 개를 팔면 금액을 합쳐서 보여 준다.
+## 연달아 팔면 금액을 한 글자에 더해 가며 보여 주고, 멈추면 사라진다.
 func _flush_sales(delta: float) -> void:
 	_sold_wait -= delta
-	if _sold_sum <= 0.0 or _sold_wait > 0.0:
-		return
-	_sold_wait = 0.35
-	var at := (stations.counter as Station).to_global(Vector3(randf_range(-0.2, 0.2), 1.15, 0.3))
-	Effects.float_text(world, at, "+" + Data.star(_sold_sum), Color("ffe48a"), 0.2)
-	_sold_sum = 0.0
+	if _sold_sum > 0.0:
+		if not is_instance_valid(_sale_label):
+			_sale_total = 0.0
+			_sale_label = Effects.big_text(world, (stations.counter as Station).to_global(Vector3(0.28, 1.66, 0.2)), 0.135, Color("ffe48a"))
+		_sale_total += _sold_sum
+		_sold_sum = 0.0
+		_sold_wait = 0.9
+		_sale_label.text = "+" + Data.star(_sale_total)
+		_sale_label.scale = Vector3.ONE * 1.25
+	elif is_instance_valid(_sale_label) and _sold_wait <= 0.0:
+		_sale_label.transparency += delta * 4.0
+		if _sale_label.transparency >= 1.0:
+			_sale_label.free()
+			return
+	if is_instance_valid(_sale_label):
+		_sale_label.scale = _sale_label.scale.lerp(Vector3.ONE, 1.0 - exp(-delta * 12.0))
 
 
 func _run_pickup(near: Station, delta: float) -> void:
@@ -644,9 +754,12 @@ func _update_guide(near: Station) -> void:
 			hint = "클릭해서 서랍장 꾸미기"
 		elif Game.settings.guide and (Game.level("card") == 0 or goal[0] != _last_machine):
 			hint = goal[1]
+	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
+	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
+	if working and near.progress >= 0.0:
+		hint = ""
 	hud.set_hint(hint, atan2(way.x, -way.z) if _guide.visible and not ready else NAN)
 	hud.set_aimed(ready)
-	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
 	hud.set_work(near.note if working else "", near.progress if working else -1.0)
 
 

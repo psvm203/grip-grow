@@ -11,7 +11,16 @@ var album: AlbumWindow
 var settings: SettingsWindow
 var drawer: DrawerPanel
 
+## 아직 날아오는 중이라 화면의 숫자에 더하지 않은 스타와 크레딧.
+var stars_on_the_way := 0.0
+var credits_on_the_way := 0:
+	set(value):
+		if credits_on_the_way != value:
+			credits_on_the_way = value
+			refresh_wallet()
+
 var _root: Control
+var _money_card: PanelContainer
 var _play: Control
 var _money: Label
 var _shown_money := 0.0
@@ -96,10 +105,11 @@ func refresh_all() -> void:
 
 
 func _process(delta: float) -> void:
-	if _shown_money != Game.money:
-		_shown_money = lerpf(_shown_money, Game.money, 1.0 - exp(-delta * 14.0))
-		if absf(_shown_money - Game.money) < maxf(0.05, Game.money * 0.0005):
-			_shown_money = Game.money
+	var money := maxf(0.0, Game.money - stars_on_the_way)
+	if _shown_money != money:
+		_shown_money = lerpf(_shown_money, money, 1.0 - exp(-delta * 14.0))
+		if absf(_shown_money - money) < maxf(0.05, money * 0.0005):
+			_shown_money = money
 		_money.text = Data.star(_shown_money)
 	_dot_wait -= delta
 	if _dot_wait <= 0.0:
@@ -117,6 +127,7 @@ func _build_wallet() -> void:
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	card.custom_minimum_size = Vector2(290, 0)
 	column.add_child(card)
+	_money_card = card
 	var row := Ui.row(12)
 	card.add_child(row)
 	row.add_child(Ui.icon("ui_star", 58))
@@ -248,6 +259,15 @@ func _build_hint() -> void:
 	line.add_child(_compass)
 	_hint = Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	line.add_child(_hint)
+
+
+## 별이나 동전이 지갑에 닿을 때 칸이 통통 튄다.
+func bump(chip: String) -> void:
+	var card := _money_card if chip == "star" else _coin_chip
+	card.pivot_offset = card.size / 2.0
+	card.scale = Vector2.ONE * 1.1
+	var tween := card.create_tween()
+	tween.tween_property(card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _build_crosshair() -> void:
@@ -430,7 +450,7 @@ func refresh_wallet() -> void:
 	_bill_chip.visible = not card
 	_bill.text = Data.won(Game.bill)
 	_bill_chip.modulate.a = 1.0 if Game.bill > 0 else 0.6
-	_coins.text = "신용카드" if card else Data.credit(Game.coins)
+	_coins.text = "신용카드" if card else Data.credit(maxi(0, Game.coins - credits_on_the_way))
 	_coin_chip.modulate.a = 1.0 if card or Game.coins >= Data.PLAY_COST else 0.6
 	_bag.text = "%d / %d" % [Game.bag.size(), Game.bag_size()]
 	_bag.add_theme_color_override("font_color", Color("ff6f8f") if Game.bag.size() >= Game.bag_size() else Ui.INK)

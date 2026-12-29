@@ -28,6 +28,14 @@ const SOUNDS := {
 	"click": [K + "toggle.ogg", 1.2, 0.03, -9.0],
 	"buy": [K + "placement-d.ogg", 1.1, 0.03, -3.0],
 	"mission": [K + "tile-match.ogg", 0.85, 0.02, -2.0],
+	"beep": [K + "toggle.ogg", 1.7, 0.0, -10.0],
+	"motor": [K + "rotate.ogg", 1.5, 0.04, -9.0],
+	"bill": [K + "tile-swap.ogg", 1.7, 0.05, -9.0],
+	"dispense": [K + "toggle.ogg", 0.9, 0.06, -12.0],
+	"clink": [K + "coin.ogg", 1.6, 0.05, -13.0],
+	"plop": [K + "tile-land.ogg", 1.3, 0.05, -9.0],
+	"ching": [K + "placement-d.ogg", 1.5, 0.04, -9.0],
+	"star": [K + "coin.ogg", 1.0, 0.0, -13.0],
 	"move_shop": [K + "removal-a.ogg", 0.9, 0.0, -2.0],
 }
 const VOICES := 14
@@ -53,7 +61,8 @@ func _ready() -> void:
 	add_child(_music)
 
 
-func play(sound: String, gain := 0.0) -> void:
+## pitch는 원래 음높이에 곱한다. 연달아 모이는 동전 소리를 점점 높일 때 쓴다.
+func play(sound: String, gain := 0.0, pitch := 1.0) -> void:
 	if not SOUNDS.has(sound):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -66,7 +75,7 @@ func play(sound: String, gain := 0.0) -> void:
 	var player := _players[_next]
 	_next = (_next + 1) % VOICES
 	player.stream = _streams[sound]
-	player.pitch_scale = maxf(0.1, info[1] + randf_range(-info[2], info[2]))
+	player.pitch_scale = maxf(0.1, (info[1] + randf_range(-info[2], info[2])) * pitch)
 	player.volume_db = info[3] + gain
 	player.play()
 
