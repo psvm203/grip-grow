@@ -677,6 +677,8 @@ func _check_fun() -> void:
 	await wait(0.15)
 	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend.avatar.scale != Vector3.ONE), "친구가 톡 건드리면 말랑하게 튄다")
 	await see(1, "Net.wave(1)")
+	await see(1, "Net.cheer('claw')")
+	await see(1, "Net.cheer('auto_nothing')")
 	Net.wave(Net.my_id())
 	await wait(1.6)
 	check(main.together.friends.values().all(func(friend: Friend) -> bool: return friend.avatar.scale.is_equal_approx(Vector3.ONE)), "곧 원래 모습으로 돌아온다")

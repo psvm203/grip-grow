@@ -795,7 +795,8 @@ func _interact() -> void:
 	elif machines.has(near.kind):
 		var machine: Machine = machines[near.kind]
 		if machine.auto:
-			hud.toast("로봇이 알아서 뽑고 있어요", Ui.SOFT)
+			Game.learn("robot")
+			Net.cheer(near.kind)
 			return
 		Net.claim(near.kind)
 	_update_frozen()
@@ -1215,11 +1216,13 @@ func _update_guide(near: Station) -> void:
 			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
-			ready = not machine.auto and not Net.is_taken(near.kind)
-			if ready:
+			ready = machine.auto or not Net.is_taken(near.kind)
+			if machine.auto:
+				hint = "" if Game.knows("robot") else "클릭해서 로봇 응원하기"
+			elif ready:
 				hint = "클릭해서 %s 시작" % Data.MACHINES[machine.kind].name
 			else:
-				hint = "로봇이 자동으로 뽑고 있어요" if machine.auto else _taken_text(near.kind)
+				hint = _taken_text(near.kind)
 		elif near and near.kind == "drawer" and _faces(near):
 			ready = true
 			hint = "클릭해서 서랍장 꾸미기"

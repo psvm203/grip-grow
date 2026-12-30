@@ -1284,6 +1284,17 @@ func _test_auto() -> void:
 		check(main.stations["auto_" + kind]._pad_mesh == null and main.stations[kind]._pad_mesh != null, "자동 %s 앞에는 원이 없다" % kind)
 	same(Game.total_sold, 0, "옮기기 전에는 팔리지 않는다")
 	check(Game.can_play() and Game.coins == 0, "신용카드가 있으면 동전 없이 뽑는다")
+	# 로봇을 응원하면 쉬지 않고 바로 뽑는다.
+	var robot: Machine = main.machines.auto_claw
+	await until(func() -> bool: return robot.settled() and robot._rest > 3.0, 30.0)
+	await stand_at("auto_claw")
+	await wait(0.1)
+	check(main.hud._hint.text.contains("응원"), "로봇을 응원해 보라고 알려 준다: %s" % main.hud._hint.text)
+	await click()
+	check(robot._rest <= Machine.CHEER_REST and robot._hooray > 0.0 and Game.knows("robot"), "응원하면 바로 일어난다")
+	check(await until(robot.busy, 6.0), "곧 뽑기 시작한다")
+	await wait(0.1)
+	check(not main.hud._hint.text.contains("응원"), "한 번 해 보면 다시 알려 주지 않는다")
 	Game.money = 1e12
 	Game.buy("conveyor")
 	var earned := Game.total_earned
@@ -1295,7 +1306,7 @@ func _test_auto() -> void:
 	var stored := 0
 	for key: String in Game.trays:
 		stored += Game.trays[key].size()
-	same(stored + Game.total_sold, Game.total_dolls + 3, "뽑은 인형 = 판 인형 + 남은 인형")
+	same(stored + Game.bag.size() + Game.total_sold, Game.total_dolls + 3, "뽑은 인형 = 판 인형 + 남은 인형")
 	check(Game.tray("claw_2").is_empty(), "맞은편 벨트가 인형을 가져간다")
 	var claw: Machine = main.machines.claw
 	await stand_at("claw")

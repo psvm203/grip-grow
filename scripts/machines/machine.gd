@@ -27,6 +27,11 @@ const RIGHT := 1.0
 const BACK := -0.9
 const FRONT := 0.8
 const FLOOR := 0.92
+## 자동 기계의 로봇이 앉은 자리와, 응원을 받으면 뛰어내리는 자리.
+const ROBOT_HOME := Vector3(0, 2.74, -0.2)
+const ROBOT_STAGE := Vector3(0.12, 1.0, 1.12)
+## 응원을 받은 로봇이 다시 뽑기까지 걸리는 시간(초).
+const CHEER_REST := 0.5
 ## 이만큼 이어서 뽑으면 축하한다.
 const STREAK_CHEER := 3
 ## 1초에 모습을 보내는 횟수.
@@ -58,6 +63,8 @@ var wins := 0
 ## 이어서 성공한 횟수.
 var streak := 0
 var _attempt_wins := 0
+var _hooray := 0.0
+var _doze := 0.0
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
 var _bot: MachineBot
@@ -113,7 +120,7 @@ func _ready() -> void:
 	add_child(_tray_label)
 	if auto:
 		var robot := Toys.make("machines/auto_robot", 0.9)
-		robot.position = Vector3(0.0, 2.74, -0.2)
+		robot.position = ROBOT_HOME
 		robot.name = "Robot"
 		add_child(robot)
 		_bot = MachineBot.new(self)
@@ -192,13 +199,32 @@ func _physics_process(delta: float) -> void:
 	input_stop = false
 
 
-func _animate_robot(_delta: float) -> void:
+## 로봇을 응원하면 쉬던 로봇이 벌떡 일어나 바로 뽑는다.
+func cheer_robot() -> void:
+	_hooray = 1.0
+	_rest = minf(_rest, CHEER_REST)
+
+
+## 응원을 받은 로봇의 자리. 지붕에서 조작판으로 뛰어내려 두 번 깡충거리고 돌아간다. t는 0~1.
+static func _robot_place(t: float) -> Vector3:
+	if t < 0.28 or t > 0.72:
+		var way := t / 0.28 if t < 0.5 else (1.0 - t) / 0.28
+		return ROBOT_HOME.lerp(ROBOT_STAGE, way) + Vector3(0, sin(way * PI) * 0.75, 0)
+	return ROBOT_STAGE + Vector3(0, absf(sin((t - 0.28) / 0.44 * TAU)) * 0.2, 0)
+
+
+## 쉬는 로봇은 꾸벅꾸벅 졸고, 응원을 받으면 뛰어내려 빙글 돈다.
+func _animate_robot(delta: float) -> void:
 	var robot := get_node_or_null("Robot") as Node3D
 	if robot:
 		var time := Time.get_ticks_msec() / 1000.0
-		robot.rotation.y = sin(time * 1.3) * 0.25
+		_hooray = maxf(0.0, _hooray - delta / 2.0)
+		_doze = move_toward(_doze, 0.0 if busy() or _hooray > 0.0 else 1.0, delta * (0.7 if _hooray <= 0.0 else 5.0))
+		var asleep := smoothstep(0.6, 1.0, _doze)
+		robot.rotation.y = sin(time * 1.3) * 0.25 * (1.0 - asleep) + smoothstep(0.3, 0.7, 1.0 - _hooray) * TAU
+		robot.rotation.x = asleep * (0.24 + 0.07 * sin(time * 1.9))
 		robot.rotation.z = input_move.x * 0.12
-		robot.position.y = 2.74 + absf(sin(time * 3.0)) * 0.03
+		robot.position = _robot_place(1.0 - _hooray) + Vector3(0, absf(sin(time * 3.0)) * 0.03 * (1.0 - asleep), 0)
 
 
 func clear_input() -> void:

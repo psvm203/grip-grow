@@ -624,6 +624,20 @@ func send_look(look: Dictionary) -> void:
 		_tell(_friend_look, [HOST_ID, look])
 
 
+## 자동 기계의 로봇을 응원한다. 기계는 방 주인의 게임에서 움직인다.
+func cheer(key: String) -> void:
+	if role == Role.GUEST:
+		_cheer.rpc_id(HOST_ID, key)
+	else:
+		_pass_cheer(key)
+
+
+func _pass_cheer(key: String) -> void:
+	_tell(_cheered, [key])
+	if stage:
+		stage.show_cheer(key)
+
+
 ## 함께하는 사람을 톡 건드려 인사한다.
 func wave(to: int) -> void:
 	if role == Role.GUEST:
@@ -990,6 +1004,18 @@ func _found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
 func _belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_belt(belt, doll, from, distance)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _cheer(key: String) -> void:
+	if _asker() and key.begins_with("auto_") and stage and stage.has_machine(key):
+		_pass_cheer(key)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _cheered(key: String) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_cheer(key)
 
 
 @rpc("any_peer", "call_remote", "reliable")

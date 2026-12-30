@@ -225,6 +225,17 @@ func _ready() -> void:
 		await _shot("crowd_cheer", "crowd")
 	if _wants("perf"):
 		await _measure()
+	if _wants("robot"):
+		main.player.global_position = main.stations.auto_claw.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, 0.05)
+		main.machines.auto_claw._rest = 20.0
+		await _wait(2.5)
+		await _shot("robot_doze", "robot")
+		main._interact()
+		for i in 4:
+			await _wait(0.3)
+			await _shot("robot_cheer_%d" % i, "robot")
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()

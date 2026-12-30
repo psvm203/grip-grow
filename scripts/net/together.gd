@@ -204,6 +204,18 @@ func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wa
 	game.show_sale(doll, from, price, hurry, by == Net.my_id(), wanted)
 
 
+func show_cheer(key: String) -> void:
+	if not has_machine(key):
+		return
+	var machine: Machine = game.machines[key]
+	machine.cheer_robot()
+	var at := machine.to_global(Vector3(0, 3.3, 0))
+	Effects.burst(game.world, at, Color.WHITE, 9, "heart", 2.4, 0.2)
+	if at.distance_to(game.player.global_position) < 8.0:
+		Sfx.play("beep", 0.0, randf_range(1.1, 1.35))
+		Sfx.play("pickup")
+
+
 ## from이 to를 톡 건드렸다. 건드린 쪽도 함께 튀어 서로 인사하는 것처럼 보인다.
 func show_wave(from: int, to: int) -> void:
 	for id: int in [from, to]:
