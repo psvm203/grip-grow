@@ -24,6 +24,7 @@ func _ready() -> void:
 	Game.save_path = "user://shots_save.json"
 	Game.erase_save()
 	Game.saving_enabled = false
+	Game.events_enabled = false
 	seed(7)
 	for item in Data.UPGRADES:
 		Game.levels[item.id] = floori(item.max * progress + 0.001)
@@ -34,11 +35,12 @@ func _ready() -> void:
 	Game.coins = 10
 	Game.bag.assign([8, 16, 0].slice(0, Game.bag_size()))
 	if progress > 0.0 or shop > 0:
-		for i in Data.DOLLS.size():
+		for i in Data.PLAIN_DOLLS.size():
 			Game.collected[i] = [130, 45, 12, 3, 0][i % 5] if Data.DOLLS[i].grade <= Data.top_grade(shop) else 0
+			Game.collected[Data.shiny(i)] = int(i % 7 == 1 and Game.collected[i] > 0)
 		Game.total_dolls = 640 * shop
 		for i in Game.DRAWER_CELLS:
-			Game.drawer[i] = {"doll": (i * 5) % Data.DOLLS.size(), "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
+			Game.drawer[i] = {"doll": (i * 5) % Data.PLAIN_DOLLS.size(), "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
 	# main의 _ready가 저장을 읽지 않도록 저장 경로를 바꿔 두었다.
 	main = load("res://scenes/main.tscn").instantiate()
 	main.capture_mouse = false
@@ -150,6 +152,8 @@ func _ready() -> void:
 			await _shot("claw_sad")
 		main.set_physics_process(true)
 		main.leave()
+	if _wants("fun"):
+		await _fun_scenes()
 	if _wants("drawer"):
 		main.player.global_position = main.stations.drawer.pad_position()
 		main.turn_view(0.0, 0.0)
@@ -191,6 +195,83 @@ func _ready() -> void:
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## 손님, 선물 풍선, 꽉 쥐기, 귀한 인형, 피버 타임
+func _fun_scenes() -> void:
+	Game.total_sold = 1
+	Game.call_customer()
+	Game.order.doll = Data.dolls_of("claw")[0]
+	main.hud.refresh_order()
+	main.player.global_position = main.stations.counter.to_global(Vector3(0.9, 0, 3.6))
+	main.player.reset_physics_interpolation()
+	main.turn_view(main.stations.counter.global_rotation.y + 0.36, -0.06)
+	await _wait(0.75)
+	await _shot("fun_come", "fun")
+	await _wait(1.6)
+	await _shot("fun_order", "fun")
+	main.player.global_position = Vector3(-1.5, 0, 3.6)
+	main.player.reset_physics_interpolation()
+	main.turn_view(0.0, -0.08)
+	Game.send_balloon()
+	Game.balloon.way = 0.3
+	await _wait(0.6)
+	main.balloon._age = 17.5
+	Game.heat = Game.heat_goal() * 7 / 10
+	await _wait(0.8)
+	await _shot("fun_balloon", "fun")
+	main._on_popped(main.balloon.id, 1, "star", 120.0)
+	await _wait(0.3)
+	await _shot("fun_pop", "fun")
+	main.player.global_position = main.stations.claw.pad_position()
+	main.turn_view(0.0, 0.0)
+	await _wait(0.2)
+	main._interact()
+	await _wait(1.0)
+	var claw: ClawMachine = main.current
+	main.set_physics_process(false)
+	claw.vel = Vector2.ZERO
+	var body: RigidBody3D = claw.bodies[3]
+	claw.bodies[4].get_child(1).queue_free()
+	var golden := Toys.doll(Data.shiny(claw.bodies[4].get_meta("doll")), ClawMachine.DOLL)
+	golden.position.y = -ClawMachine.DOLL * 0.49
+	claw.bodies[4].add_child(golden)
+	claw.state = ClawMachine.State.CARRY
+	claw.height = ClawMachine.TOP
+	claw.pos = Vector2(0.3, -0.1)
+	claw._path = 6.0
+	claw._travel = 0.4
+	claw._held.assign([{"body": body, "doll": body.get_meta("doll"), "from": body.position, "blend": 0.0, "offset": Vector3(0, -0.02, 0), "slip": 0.49}])
+	body.freeze = true
+	await _wait(0.32)
+	await _shot("fun_slide", "fun")
+	claw.input_fire = true
+	await _wait(0.14)
+	await _shot("fun_squeeze", "fun")
+	main.showcase.offer(Data.shiny(2), true)
+	await _wait(0.9)
+	await _shot("fun_shiny", "fun")
+	await _wait(2.4)
+	main.showcase.offer(Data.dolls_of("claw")[4], true)
+	Game.start_fever()
+	await _wait(0.7)
+	await _shot("fun_fever_machine", "fun")
+	main.set_physics_process(true)
+	main.leave()
+	main.showcase.clear()
+	main.player.global_position = Vector3(0, 0, 0.8)
+	main.player.reset_physics_interpolation()
+	main.turn_view(0.0, -0.02)
+	await _wait(0.7)
+	await _shot("fun_fever", "fun")
+	Game.bag.assign([Data.dolls_of("claw")[0], 0, 0].slice(0, Game.bag_size()))
+	Game.bag_changed.emit()
+	main.player.global_position = main.stations.counter.pad_position()
+	main.player.reset_physics_interpolation()
+	main.turn_view(main.stations.counter.global_rotation.y + 0.1, -0.02)
+	for i in 5:
+		await _wait(0.42)
+		await _shot("fun_deliver_%d" % i, "fun")
 
 
 ## 윷 던지기, 멈출 수 있을 때, 방패가 깨질 때, 꽝, 상품 받기

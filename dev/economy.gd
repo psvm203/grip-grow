@@ -129,8 +129,8 @@ func totals() -> Dictionary:
 
 func collect(by_kind: Dictionary, minutes: float) -> void:
 	var chances := Data.grade_chances(l("shop"), l("luck"))
-	for doll in Data.DOLLS.size():
-		var info := Data.DOLLS[doll]
+	for doll in Data.PLAIN_DOLLS.size():
+		var info := Data.PLAIN_DOLLS[doll]
 		var share := chances[info.grade] * (0.5 if info.grade == 0 else 1.0)
 		collected[doll] += by_kind[info.kind] * minutes * share
 		Game.collected[doll] = int(collected[doll])

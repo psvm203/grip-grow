@@ -16,6 +16,7 @@ func _ready() -> void:
 	Game.save_path = SAVE % _group
 	Game.erase_save()
 	Game._autosave = -1e9
+	Game.events_enabled = false
 	seed(11)
 	await call("_test_" + _group)
 	if main:
@@ -1214,7 +1215,7 @@ func _test_shows() -> void:
 	check(await until(func() -> bool: return show.flying == 0 and show._coins.is_empty(), 6.0), "쌓인 동전을 모두 챙긴다")
 	same([Game.coins, show._hidden], [1000, 0], "합쳐 둔 동전도 모두 들어온다")
 	for i in 50:
-		Game.take_to_bag(i % Data.DOLLS.size())
+		Game.take_to_bag(i % Data.PLAIN_DOLLS.size())
 	var before := Game.money
 	var worth := 0.0
 	for doll in Game.bag:
@@ -1276,3 +1277,355 @@ func _test_auto() -> void:
 	var bot := MachineBot.new(claw)
 	await _play(claw, bot)
 	check(claw.attempts == 1, "신용카드로 인형 뽑기")
+
+
+# ------------------------------------------------------------------ 반짝이 인형, 피버 타임, 손님, 풍선, 꽉 쥐기
+func _test_fun() -> void:
+	_check_shiny()
+	_check_fever()
+	_check_orders()
+	_check_balloon()
+	_check_tricks()
+	_check_news()
+	await open_game()
+	main.start_game()
+	Game.coins = 50
+	await _check_squeeze()
+	await _check_customer()
+	await _check_popping()
+	await _check_fever_shop()
+
+
+func _check_shiny() -> void:
+	Game.reset()
+	var count := Data.PLAIN_DOLLS.size()
+	same([Data.DOLLS.size(), Data.shiny(3), Data.plain(count + 3), Data.is_shiny(3), Data.is_shiny(count + 3)], [count * 2, count + 3, 3, false, true], "반짝이 인형의 번호")
+	check(Data.DOLLS.size() < 255, "인형 번호를 한 바이트로 보낼 수 있다")
+	for doll in count:
+		var shiny := Data.shiny(doll)
+		check(Data.DOLLS[shiny].kind == Data.DOLLS[doll].kind and Data.DOLLS[shiny].grade == Data.DOLLS[doll].grade and Data.shape(shiny) == Data.DOLLS[doll].id, "반짝이 %s의 정보" % Data.DOLLS[doll].name)
+		check(ResourceLoader.exists("res://assets/icons/doll_%s.png" % Data.DOLLS[shiny].id), "반짝이 %s 아이콘" % Data.DOLLS[doll].name)
+	same(Game.doll_price(Data.shiny(2)), Game.doll_price(2) * 10.0, "반짝이 인형은 10배로 비싸다")
+	Game.win_doll(Data.shiny(2))
+	same([Game.total_dolls, Game.collected[2], Game.collected[Data.shiny(2)]], [1, 1, 1], "반짝이 인형은 한 번 뽑은 것으로 세고 원래 인형의 칸도 채운다")
+	same(Game.album_percent(), Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY, "반짝이 인형의 도감 보너스")
+	Game.win_doll(Data.shiny(2))
+	same(Game.album_percent(), Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY, "반짝이 인형의 도감 보너스는 한 번만")
+	same(Game.maybe_shiny(1), 1, "검사하는 동안에는 저절로 나오지 않는다")
+	Game.events_enabled = true
+	Game.shiny_wait = 0
+	var longest := 0
+	var found := 0
+	for i in 6000:
+		if Data.is_shiny(Game.maybe_shiny(0)):
+			found += 1
+		longest = maxi(longest, Game.shiny_wait)
+	check(longest < Data.SHINY_LATEST and found > 100 and found < 260, "반짝이 인형은 늦어도 %d번째에는 나온다(6000개 중 %d개, 가장 긴 기다림 %d)" % [Data.SHINY_LATEST, found, longest])
+	Game.levels.shiny = 5
+	found = 0
+	for i in 6000:
+		found += int(Data.is_shiny(Game.maybe_shiny(0)))
+	check(found > 420, "반짝이 확률을 사면 더 자주 나온다(%d개)" % found)
+	Game.events_enabled = false
+	var saved := Game.to_dict()
+	Game.reset()
+	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	same([Game.collected[2], Game.collected[Data.shiny(2)]], [2, 2], "반짝이 인형의 개수를 저장한다")
+
+
+func _check_fever() -> void:
+	Game.reset()
+	Game.events_enabled = true
+	Game.started = true
+	Game.coins = 3
+	for i in Data.FEVER_FIRST - 1:
+		Net.win("claw", 0)
+	check(not Game.in_fever() and Game.glow() > 0.8, "다 차기 전에는 피버 타임이 아니다")
+	Net.win("auto_claw", 0)
+	check(not Game.in_fever(), "자동 기계가 뽑은 인형은 불빛을 채우지 않는다")
+	Net.win("claw", 0)
+	check(Game.in_fever() and Game.glow() == 1.0, "직접 %d개를 뽑으면 피버 타임이 시작된다" % Data.FEVER_FIRST)
+	var before := Game.total_dolls
+	Net.win("claw", 1)
+	same([Game.total_dolls - before, Game.tray("claw").count(1)], [2, 2], "피버 타임에는 두 개씩 나온다")
+	same([Game.pay_play(), Game.coins, Game.heat], [true, 3, 0], "피버 타임에는 크레딧을 쓰지 않고 불빛도 새로 차지 않는다")
+	Game._run_fever(10.0)
+	var saved := Game.to_dict()
+	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	check(absf(Game.fever_left - (Data.FEVER_TIME[0] - 10.0)) < 0.01, "피버 타임의 남은 시간을 저장한다")
+	Game._run_fever(100.0)
+	check(not Game.in_fever(), "시간이 지나면 끝난다")
+	same([Game.heat_goal(), Game.pay_play(), Game.coins], [Data.FEVER_FIRST + Data.FEVER_MORE, true, 2], "다음에는 더 많이 뽑아야 하고 다시 크레딧을 쓴다")
+	Game.fevers = 1000
+	same(Game.heat_goal(), Data.FEVER_MOST, "뽑아야 하는 개수에는 한도가 있다")
+	Game.levels.fever = 5
+	Game.start_fever()
+	same(Game.fever_left, float(Data.FEVER_TIME[5]), "피버 타임 업그레이드")
+	Game.started = false
+	Game.events_enabled = false
+
+
+func _check_orders() -> void:
+	Game.reset()
+	Game.events_enabled = true
+	Game._run_visitors(1000.0)
+	check(Game.order.is_empty() and Game.balloon.is_empty(), "첫 판매를 하기 전에는 아무도 오지 않는다")
+	Game.total_sold = 1
+	Game._run_visitors(26.0)
+	check(not Game.order.is_empty(), "첫 판매를 마치면 손님이 온다")
+	Game.events_enabled = false
+	for shop in Data.SHOPS.size():
+		Game.levels.shop = shop
+		var chances := Data.grade_chances(shop, 0)
+		for i in 60:
+			Game.call_customer()
+			var info := Data.DOLLS[Game.order.doll]
+			check(Game.has_machine(info.kind) and chances[info.grade] >= Data.ORDER_CHANCE and Game.order.who != Game.order.doll, "%s에서 뽑을 수 있는 인형만 주문한다(%s)" % [Data.SHOPS[shop], info.name])
+	Game.reset()
+	Game.missions.assign([{"type": "order", "goal": 2.0, "now": 0.0, "reward": 5.0}])
+	Game.call_customer()
+	Game.order.doll = 1
+	var plain := Game.doll_price(1)
+	same(Game.sell(0), floorf(Game.doll_price(0)), "주문하지 않은 인형은 제값에 판다")
+	check(not Game.order.is_empty(), "다른 인형을 팔아도 손님은 기다린다")
+	var saved := Game.to_dict()
+	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	check(Game.is_wanted(1) and Game.is_wanted(Data.shiny(1)) and not Game.is_wanted(0), "주문을 저장하고, 반짝이 인형도 받아 준다")
+	Game._change = 0.0
+	same(Game.sell(1), floorf(plain * Data.ORDER_PRICE[0]), "주문한 인형은 값을 %d배로 받는다" % Data.ORDER_PRICE[0])
+	same([Game.order.is_empty(), Game.orders_done, Game.missions[0].now], [true, 1, 1.0], "손님이 받고 돌아가며 미션이 오른다")
+	check(Game.order_wait >= Data.ORDER_REST.x and Game.order_wait <= Data.ORDER_REST.y, "다음 손님은 쉬었다가 온다")
+	Game.levels.order = 5
+	same(Game.order_price(), Data.ORDER_PRICE[5], "단골 손님 업그레이드")
+
+
+func _check_balloon() -> void:
+	Game.reset()
+	Game.total_sold = 1
+	var gifts := {}
+	for i in 200:
+		Game.levels.card = i % 2
+		Game.fever_left = 0.0
+		Game.send_balloon()
+		var id: int = Game.balloon.id
+		same(Game.pop_balloon(id + 1), [], "다른 풍선은 터지지 않는다")
+		var before := Game.money
+		var gift := Game.pop_balloon(id)
+		gifts[gift[0]] = true
+		check(Game.pop_balloon(id).is_empty(), "같은 풍선은 한 번만 터진다")
+		if gift[0] == "star":
+			check(gift[1] >= 1.0 and Game.money >= before + gift[1], "풍선에서 스타가 나온다")
+		elif gift[0] == "fever":
+			check(Game.in_fever(), "풍선으로 피버 타임이 시작된다")
+		else:
+			check(i % 2 == 0 and gift[1] > 0, "신용카드가 없을 때만 크레딧이 나온다")
+	same(gifts.size(), 3, "선물은 세 가지다")
+	Game.fever_left = 0.0
+	Game.events_enabled = true
+	Game.order_wait = 1e9
+	Game.balloon_wait = 1.0
+	Game._run_visitors(1.5)
+	check(not Game.balloon.is_empty() and Game.balloon_wait == Data.BALLOON_TIME, "때가 되면 풍선이 온다")
+	Game._run_visitors(Data.BALLOON_TIME + 1.0)
+	check(Game.balloon.is_empty() and Game.balloon_wait >= Data.BALLOON_REST.x, "터뜨리지 않으면 지나간다")
+	Game.events_enabled = false
+
+
+func _check_tricks() -> void:
+	Game.reset()
+	var types := {}
+	Game.levels.shop = 5
+	Game.total_sold = 1
+	Game.total_dolls = 500
+	Game.missions.clear()
+	for i in 3000:
+		types[Game._new_mission().type] = true
+	for tricks: Array in Game.TRICKS.values():
+		for trick: Array in tricks:
+			check(types.has(trick[0]), "미션 %s" % trick[0])
+	for type: String in Game.EVENTS:
+		check(types.has(type), "미션 %s" % type)
+	Game.reset()
+	Game.missions.clear()
+	types.clear()
+	for i in 600:
+		types[Game._new_mission().type] = true
+	check(not types.has("order") and not types.has("shiny") and not types.has("top_push") and types.has("save_claw"), "아직 할 수 없는 미션은 나오지 않는다")
+	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "save_claw", "goal": 2.0, "now": 0.0, "reward": 9.0}])
+	Net.trick("streak_claw", 2)
+	Net.trick("save_claw")
+	same(Game.missions.map(func(mission: Dictionary) -> float: return mission.now), [2.0, 1.0], "솜씨 미션의 진행")
+	same(Game.mission_text(Game.missions[0]), "인형 뽑기에서 3번 이어서 뽑기 (2/3)", "솜씨 미션의 문구")
+	Net.trick("streak_claw", 0)
+	same(Game.missions[0].now, 0.0, "놓치면 처음부터 다시 센다")
+	Net.trick("streak_claw", 3)
+	same(Game.money, 9.0, "이어서 해내면 보상을 받는다")
+
+
+## 방 주인이 보낸 소식으로 손님의 화면에서도 같은 일이 벌어진다.
+func _check_news() -> void:
+	Game.reset()
+	var seen: Array = []
+	var on_order := func(happy: bool) -> void: seen.append(["order", happy])
+	var on_fever := func(on: bool) -> void: seen.append(["fever", on])
+	var on_balloon := func() -> void: seen.append(["balloon", Game.balloon.is_empty()])
+	Game.order_changed.connect(on_order)
+	Game.fever_changed.connect(on_fever)
+	Game.balloon_changed.connect(on_balloon)
+	var order := {"doll": 1, "who": 2, "wear": 1, "color": 0}
+	for news: Dictionary in [{"fever": [3, 0, false]}, {"fever": [0, 1, true]}, {"fever": [0, 1, true]}, {"order": [order, 0]}, {"order": [order, 0]}, {"order": [{}, 1]},
+			{"order": [order, 1]}, {"order": [{}, 1]}, {"balloon": {"id": 4, "way": 0.2}}, {"balloon": {}}, {"fever": [0, 1, false]}]:
+		Game.apply_shared(news)
+	same(seen, [["fever", true], ["order", false], ["order", true], ["order", false], ["order", false], ["balloon", false], ["balloon", true], ["fever", false]], "함께하는 사람에게 전해지는 소식")
+	Game.order_changed.disconnect(on_order)
+	Game.fever_changed.disconnect(on_fever)
+	Game.balloon_changed.disconnect(on_balloon)
+
+
+## 집게가 인형을 들고 가다가 곧 놓칠 상태로 만든다. 처음 배우는 동안에는 더 오래 미끄러진다.
+func _slipping(claw: ClawMachine) -> RigidBody3D:
+	await until(func() -> bool: return claw.settled() and claw.bodies.size() == claw.target_count(), 12.0)
+	claw.pos = Vector2(0.5, -0.3)
+	claw.vel = Vector2.ZERO
+	claw.height = ClawMachine.TOP
+	claw.state = ClawMachine.State.CARRY
+	claw._path = 3.0
+	claw._travel = 0.0
+	claw.squeezes = 0
+	claw._cramp = 0.0
+	claw._attempt_wins = 0
+	var body := claw.bodies[0]
+	body.freeze = true
+	body.collision_layer = 0
+	body.collision_mask = 0
+	claw._held.assign([{"body": body, "doll": body.get_meta("doll"), "from": body.position, "blend": 1.0, "offset": Vector3.ZERO, "slip": 0.55}])
+	return body
+
+
+func _check_squeeze() -> void:
+	await stand_at("claw")
+	await click()
+	await wait(0.6)
+	var claw: ClawMachine = main.current
+	check(claw != null, "인형 뽑기를 시작한다")
+	var messages: Array[String] = []
+	claw.message.connect(func(text: String, _color: Color) -> void: messages.append(text))
+	var body: RigidBody3D = await _slipping(claw)
+	check(not claw.sliding(), "처음에는 미끄러지지 않는다")
+	check(await until(claw.sliding, 2.0), "놓치기 전에 미끄러진다")
+	await wait(0.05)
+	check(messages.has("지금 클릭!"), "처음 미끄러질 때 누르라고 알려 준다")
+	await click()
+	same([claw.squeezes, claw._held.size()], [1, 1], "미끄러질 때 누르면 꽉 쥔다")
+	check(claw._held[0].slip > 0.6 and Game.knows("squeeze"), "꽉 쥔 인형은 떨어지지 않는다")
+	claw._held[0].slip = INF
+	var before := Game.total_dolls
+	check(await until(func() -> bool: return Game.total_dolls > before, 6.0), "지킨 인형이 출구로 나온다")
+	messages.clear()
+
+	body = await _slipping(claw)
+	await click()
+	same([claw.squeezes, claw._cramp > 0.0], [0, true], "미끄러지기 전에 누르면 쥐가 난다")
+	claw._cramp = 9.0
+	await until(claw.sliding, 2.0)
+	check(not messages.has("지금 클릭!"), "한 번 해 본 뒤에는 알려 주지 않는다")
+	await click()
+	same(claw.squeezes, 0, "쥐가 난 동안에는 쥐지 못한다")
+	check(await until(func() -> bool: return claw._held.is_empty(), 2.0) and claw._upset > 0.0 and claw.bodies.has(body), "쥐지 못하면 떨어뜨리고 운다")
+	await until(func() -> bool: return claw.state == ClawMachine.State.MOVE, 6.0)
+	same(claw.streak, 0, "놓치면 이어서 뽑은 횟수가 0이 된다")
+
+	# 로봇도 가끔은 꽉 쥔다.
+	var bot := MachineBot.new(claw)
+	var saves := 0
+	for i in 40:
+		claw.squeezes = 0
+		claw._path = 3.0
+		claw._travel = 0.5
+		claw.state = ClawMachine.State.CARRY
+		claw._held.assign([{"slip": 0.55}])
+		claw.input_fire = false
+		bot._noticed = false
+		bot._save_doll(claw)
+		saves += int(claw.input_fire)
+	claw._held.clear()
+	claw.input_fire = false
+	check(saves > 8 and saves < 32, "로봇은 반쯤 꽉 쥔다(40번 중 %d번)" % saves)
+	await until(claw.settled, 6.0)
+	await press("back")
+
+
+func _check_customer() -> void:
+	Game.reset()
+	Game.total_sold = 1
+	Game.call_customer()
+	Game.order.doll = 0
+	var customer: Customer = main.customer
+	same(customer.mood, Customer.Mood.COMING, "손님이 들어온다")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.WAITING, 3.0), "판매대 옆에서 기다린다")
+	check(main.hud._order.visible, "주문을 화면에 보여 준다")
+	await stand_at("claw")
+	await wait(0.6)
+	var wanted: int = main.machines.claw.dolls_inside().filter(func(pair: Array) -> bool: return Data.plain(pair[0]) == 0).size()
+	same(main._marks._targets.size(), wanted, "기계 속에서 손님이 찾는 인형에 하트를 띄운다")
+	Game.missions.assign([])
+	Game.bag.assign([0])
+	await stand_at("counter")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.CHEERING and is_instance_valid(customer._toy), 5.0), "주문한 인형을 받아 안는다")
+	same([Game.orders_done, main.hud._order.visible], [1, false], "주문을 마친다")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.AWAY and not customer.visible, 6.0), "손님이 돌아간다")
+	Game.call_customer()
+	await wait(2.2)
+	Game._end_order(false)
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.AWAY, 4.0), "기다리다 지친 손님도 돌아간다")
+
+
+func _check_popping() -> void:
+	Game.levels.card = 1
+	Game.send_balloon()
+	var balloon: GiftBalloon = main.balloon
+	check(is_instance_valid(balloon), "풍선이 나타난다")
+	balloon._age = Data.BALLOON_TIME * 0.5
+	await wait(0.1)
+	main.player.global_position = Vector3(balloon.position.x, 0, 4.5)
+	look_at_point(balloon.global_position)
+	main.turn_view(main.look_yaw + 1.0, 0.0)
+	await wait(0.05)
+	await click()
+	check(not Game.balloon.is_empty(), "다른 곳을 보고 클릭하면 터지지 않는다")
+	look_at_point(balloon.global_position)
+	await wait(0.1)
+	check(main._aims_balloon(), "풍선을 바라본다")
+	await click()
+	check(Game.balloon.is_empty() and Game.knows("balloon"), "바라보고 클릭하면 터진다")
+	await wait(0.6)
+	check(not is_instance_valid(balloon), "터진 풍선은 사라진다")
+	Game.levels.card = 0
+	Game.fever_left = 0.0
+
+
+func _check_fever_shop() -> void:
+	Game.coins = 0
+	Game.start_fever()
+	await wait(0.6)
+	check(main.hud._fever.visible and FeverLights._fever == 1.0, "피버 타임을 화면과 기계의 불빛으로 보여 준다")
+	same(Sfx._tune, "fever", "피버 타임의 음악")
+	await stand_at("claw")
+	await click()
+	await wait(0.6)
+	check(main.current != null, "크레딧이 없어도 기계를 할 수 있다")
+	main.current.input_fire = true
+	await wait(0.2)
+	same(main.current.attempts > 0 and Game.coins == 0, true, "피버 타임에는 공짜로 뽑는다")
+	await press("back")
+	Game.fever_left = 0.05
+	await wait(0.8)
+	check(not main.hud._fever.visible and not Game.in_fever(), "피버 타임이 끝난다")
+	same(Sfx._tune, "alley", "가게 음악으로 돌아온다")
+	for shop in Data.SHOPS.size():
+		Sfx.play_music(Data.SHOP_MUSIC[shop])
+		var stream: AudioStreamOggVorbis = Sfx._tunes[Data.SHOP_MUSIC[shop]].stream
+		check(stream.loop and stream.get_length() > 25.0, "%s의 음악이 끊임없이 흐른다" % Data.SHOPS[shop])
+	await wait(2.0)
+	same(Sfx._tunes.values().filter(func(player: AudioStreamPlayer) -> bool: return not player.stream_paused).size(), 1, "한 번에 한 곡만 흐른다")
+	Sfx.play_music("alley")

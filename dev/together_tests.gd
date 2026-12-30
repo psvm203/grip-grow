@@ -45,6 +45,7 @@ func _ready() -> void:
 	here = "127.0.0.1:%d" % room_port
 	_group = part if me == 0 else "%s_friend%d" % [part, me]
 	Engine.max_fps = 60
+	Game.events_enabled = false
 	seed(100 + me)
 	Game.save_path = SAVE % _group
 	Game.erase_save()
@@ -305,6 +306,8 @@ func _lead() -> void:
 		await _check_joining()
 		await _check_sharing()
 		await _check_selling()
+		await _check_fun()
+		await _check_belt()
 		await _check_leaving()
 		return
 	for number in friends:
@@ -387,7 +390,7 @@ func _check_sharing() -> void:
 	check(Game.money == before - Data.upgrade_cost("claw_aim", 0), "값은 함께 쓰는 스타로 치른다")
 	same(await see(2, "Game.level('claw_aim')"), 1, "모두에게 적용된다")
 	# 두 사람이 같은 단계를 동시에 사도 한 번만 사진다.
-	var both := [tell(1, "value", ["Game.buy('claw_h')"]), tell(2, "value", ["Game.buy('claw_h')"])]
+	var both := [tell(1, "value", ["Net.rpc_id(1, '_buy', 'claw_h', 0)"]), tell(2, "value", ["Net.rpc_id(1, '_buy', 'claw_h', 0)"])]
 	for ticket: int in both:
 		await answer(ticket)
 	await wait(0.2)
@@ -542,12 +545,14 @@ func _check_selling() -> void:
 	await see(1, "Net.ask_sell(5, Vector3(0, 0, 0), 0.0)")
 	await wait(0.2)
 	same(Game.money, money, "없는 인형은 팔리지 않는다")
-	# 컨베이어는 방 주인만 판다.
-	Game.levels["bag"] = 5
+
+
+## 컨베이어는 방 주인만 판다.
+func _check_belt() -> void:
 	Game.levels["conveyor"] = 1
 	Game.upgraded.emit("conveyor")
 	await wait(0.3)
-	sold = Game.total_sold
+	var sold := Game.total_sold
 	await ask(2, "pop_out", ["claw", 2])
 	await wait(0.3)
 	var moving: int = (await see(2, "main.conveyor.items()")).size() + (await see(1, "main.conveyor.items()")).size()
@@ -556,6 +561,75 @@ func _check_selling() -> void:
 	await wait(0.6)
 	same(Game.total_sold, sold + 1, "한 번만 팔린다")
 	same((await see(2, "main.conveyor.items()")).size(), 0, "손님의 벨트도 비었다")
+
+
+## 피버 타임, 손님의 주문, 선물 풍선, 솜씨 미션을 함께 나눈다.
+func _check_fun() -> void:
+	Game.levels["bag"] = 5
+	Game.upgraded.emit("bag")
+	Game.missions.assign([{"type": "save_claw", "goal": 9.0, "now": 0.0, "reward": 9.0}, {"type": "sell", "goal": 99.0, "now": 0.0, "reward": 9.0}, {"type": "earn", "goal": 1e9, "now": 0.0, "reward": 9.0}])
+	await see(1, "Net.trick('save_claw')")
+	await see(1, "Net.trick('order')")
+	await wait(0.2)
+	same(Game.missions[0].now, 1.0, "손님의 솜씨도 미션에 센다(엉뚱한 종류는 받지 않는다)")
+
+	Game.events_enabled = true
+	Game.order_wait = 1e9
+	Game.balloon_wait = 1e9
+	Game.shiny_wait = 0
+	Game.heat = Game.heat_goal() - 1
+	var total := Game.total_dolls
+	await ask(1, "pop_out", ["claw", 4])
+	check(Game.in_fever(), "손님이 뽑은 인형으로도 불빛이 찬다")
+	same(Game.total_dolls, total + 1, "불빛을 채운 인형까지는 하나다")
+	await wait(0.2)
+	same([await see(1, "Game.in_fever()"), await see(2, "Game.in_fever()")], [true, true], "피버 타임을 함께 즐긴다")
+	same(await see(2, "main.hud._fever.visible"), true, "손님의 화면에도 표시한다")
+	await ask(2, "pop_out", ["claw", 3])
+	same(Game.total_dolls, total + 3, "손님이 뽑아도 두 개씩 나온다")
+	await ask(2, "set_game", ["coins", 2])
+	await see(2, "Game.pay_play()")
+	same(await see(2, "Game.coins"), 2, "손님도 크레딧을 쓰지 않는다")
+	Game.fever_left = 0.05
+	await wait(0.5)
+	same([Game.in_fever(), await see(1, "Game.in_fever()"), await see(2, "Game.in_fever()")], [false, false, false], "모두 함께 끝난다")
+	Game.events_enabled = false
+
+	Game.call_customer()
+	Game.order.doll = 1
+	Game.order_changed.emit(false)
+	await wait(0.3)
+	same(await see(1, "[Game.order.doll, main.customer.mood > 0]"), [1, true], "손님에게도 주문이 보인다")
+	await ask(1, "pop_out", ["claw", 1])
+	await ask(1, "go", ["claw"])
+	await wait(1.2)
+	check((await see(1, "Game.bag")).has(1), "손님이 주문한 인형을 챙긴다")
+	var price := Game.doll_price(1)
+	var money := Game.money
+	await ask(1, "go", ["counter"])
+	await wait(0.6)
+	check(Game.money - money >= floorf(price * Data.ORDER_PRICE[0]), "함께하는 사람이 가져다주어도 값을 더 받는다(%s, 제값 %s)" % [Game.money - money, price])
+	same([Game.order.is_empty(), await see(2, "Game.order.is_empty()")], [true, true], "주문이 끝난다")
+	await ask(1, "go", ["drawer"])
+
+	Game.send_balloon()
+	await wait(0.3)
+	same(await see(1, "main.balloon != null"), true, "손님에게도 풍선이 보인다")
+	var id: int = Game.balloon.id
+	var coins := Game.coins
+	var before: int = await see(1, "Game.coins")
+	money = Game.money
+	# 두 사람이 함께 터뜨려도 선물은 하나다.
+	var both := [tell(1, "value", ["Net.pop(%d)" % id]), tell(2, "value", ["Net.pop(%d)" % id])]
+	for ticket: int in both:
+		await answer(ticket)
+	await wait(0.4)
+	var credit: int = await see(1, "Game.coins") - before + (await see(2, "Game.coins")) - 2
+	same(int(Game.money > money) + int(Game.in_fever()) + int(credit > 0), 1, "선물은 한 사람만 연다")
+	same(Game.coins, coins, "방 주인이 터뜨리지 않았으면 크레딧을 받지 않는다")
+	same([Game.balloon.is_empty(), await see(2, "Game.balloon.is_empty()")], [true, true], "풍선이 모두에게서 사라진다")
+	Game.fever_left = 0.01
+	await wait(0.3)
 
 
 func _check_moving() -> void:
