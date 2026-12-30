@@ -18,7 +18,7 @@ const CARRY_BRAKE := 3.0
 ## 놓치기 전에 인형이 미끄러지는 시간(초). 이때 한 번 더 누르면 꽉 쥐어 놓치지 않는다. 쥘 때마다 짧아진다.
 const SLIDE_TIME: Array[float] = [0.6, 0.45, 0.32]
 ## 꽉 쥔 인형이 또 미끄러질 확률.
-const SLIDE_AGAIN := 0.75
+const SLIDE_AGAIN := 0.9
 ## 미끄러지지 않을 때 누르면 이만큼(초) 다시 쥐지 못한다.
 const CRAMP_TIME := 0.6
 ## 띠 조명이 차례로 바뀌는 색.
@@ -251,7 +251,7 @@ static func hold_chance(grade: int, accuracy: float) -> float:
 
 ## 기본값은 놓치기 전에 꽉 쥐는 사람의 솜씨까지 더해 dev/balance.gd로 맞춘 값이다.
 static func _grip() -> float:
-	return 0.31 + 0.075 * Game.level("claw_force") + 0.05 * Game.level("claw_legs") + 0.02 * Game.level("claw_magnet")
+	return 0.25 + 0.11 * Game.level("claw_force") + 0.075 * Game.level("claw_legs") + 0.03 * Game.level("claw_magnet")
 
 
 func busy() -> bool:

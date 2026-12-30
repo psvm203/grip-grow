@@ -4,7 +4,7 @@ extends RefCounted
 
 const CLAW_ERROR := 0.072
 ## 미끄러지는 인형을 제때 꽉 쥘 확률. 이어서 미끄러질수록 늦기 쉽다.
-const CLAW_SAVES: Array[float] = [0.5, 0.35, 0.2]
+const CLAW_SAVES: Array[float] = [0.45, 0.32, 0.2]
 const PUSH_ERROR := Vector2(0.075, 0.06)
 const CLIP_ERROR := 0.075
 const GUN_ERROR := Vector2(0.06, 0.07)

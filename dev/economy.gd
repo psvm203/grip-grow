@@ -13,6 +13,10 @@ const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [1
 ## 윷놀이는 인형을 적게 주는 대신 귀한 인형을 준다. 수입은 값어치로, 인형 수는 1회에 받는 개수로 따로 센다.
 const YUT_DOLLS := 0.4
 const ATM_TO_EXCHANGE := 8.5
+## 손님이 주문한 인형을 골라 뽑아 건네는 데 걸리는 시간(분). 인형을 빨리 뽑을수록 짧아진다.
+const ORDER_FIND := 6.0
+## 선물 풍선을 알아채고 터뜨리는 비율.
+const BALLOON_POPS := 0.6
 
 var skill := 1.0
 var policy := "best"
@@ -44,7 +48,7 @@ func machine_rate(kind: String, auto: bool) -> Array[float]:
 	var wins := 0.0
 	match kind:
 		"claw":
-			wins = 0.44 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
+			wins = 0.47 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
 			time = 1.4 + 3.3 / Game.boost("claw_h") + 2.9 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
 			time += 0.15 if auto else 3.4
 		"push":
@@ -117,14 +121,35 @@ func totals() -> Dictionary:
 				best_income = income
 				best = kind
 	by_kind[best] += manual_dolls(best)
+	var fever := fever_share(by_kind[best] if l("auto_" + best) == 0 else manual_dolls(best))
 	var dolls := 0.0
 	var income := 0.0
 	for kind in Data.KINDS:
+		by_kind[kind] *= 1.0 + fever
 		income += by_kind[kind] * Data.MACHINES[kind].mult * Game.mean_price()
 	by_kind.yut *= minf(1.0, YUT_DOLLS / machine_rate("yut", false)[1])
 	for kind in Data.KINDS:
 		dolls += by_kind[kind]
-	return {"dolls": dolls, "income": income * (1.0 + 3.0 * Game.MISSION_REWARD * 0.6), "by_kind": by_kind, "best": best}
+	income *= 1.0 + (Data.SHINY_VALUE - 1.0) * shiny_share()
+	income *= 1.0 + 3.0 * Game.MISSION_REWARD * 0.6
+	# 손님 주문과 선물 풍선
+	var order_minutes := (Data.ORDER_REST.x + Data.ORDER_REST.y) / 120.0 + ORDER_FIND / maxf(dolls, 0.1) + 0.5
+	income += Game.mean_price() * (Game.order_price() - 1.0) / order_minutes
+	var balloon_minutes := (Data.BALLOON_REST.x + Data.BALLOON_REST.y + Data.BALLOON_TIME) / 120.0
+	income += BALLOON_POPS * 0.6 * maxf(Game.mean_price() * Data.BALLOON_DOLLS, income * Data.BALLOON_SECONDS / 60.0) / balloon_minutes
+	return {"dolls": dolls, "income": income, "by_kind": by_kind, "best": best, "fever": fever}
+
+
+## 피버 타임인 시간의 비율. 직접 뽑은 인형만 불빛을 채운다.
+func fever_share(by_hand: float) -> float:
+	var warm := Game.heat_goal() / maxf(by_hand, 0.1) * 60.0
+	return Game.fever_time() / (Game.fever_time() + warm)
+
+
+## 뽑은 인형 가운데 반짝이 인형의 비율. 오래 나오지 않으면 꼭 나오는 것까지 센다.
+func shiny_share() -> float:
+	var chance := Data.SHINY_CHANCE * Game.boost("shiny")
+	return chance / (1.0 - pow(1.0 - chance, Data.SHINY_LATEST / Game.boost("shiny")))
 
 
 func collect(by_kind: Dictionary, minutes: float) -> void:
@@ -134,6 +159,7 @@ func collect(by_kind: Dictionary, minutes: float) -> void:
 		var share := chances[info.grade] * (0.5 if info.grade == 0 else 1.0)
 		collected[doll] += by_kind[info.kind] * minutes * share
 		Game.collected[doll] = int(collected[doll])
+		Game.collected[Data.shiny(doll)] = int(collected[doll] * shiny_share())
 	Game._income_factor = -1.0
 
 
@@ -141,6 +167,7 @@ func _run() -> void:
 	var minutes := 0.0
 	var dolls := 0.0
 	var goal_time := -1.0
+	var fevers := 0.0
 	var order: Array[String] = []
 	var waits: Array[float] = []
 	var shop_times: Array[String] = []
@@ -180,6 +207,8 @@ func _run() -> void:
 			goal_time = minutes + (Data.GOAL - dolls) / now.dolls
 		minutes += spent
 		dolls += now.dolls * spent
+		fevers += now.fever * spent * 60.0 / Game.fever_time()
+		Game.fevers = int(fevers)
 		Game.money += now.income * spent
 		collect(now.by_kind, spent)
 		if pick.is_empty():
