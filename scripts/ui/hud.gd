@@ -257,6 +257,9 @@ func _list_people() -> void:
 const CROWN_NEWS := 5
 ## 피버 타임이 이만큼(초) 남으면 숫자로 센다.
 const FEVER_LAST := 5
+## 한 번에 보여 주는 알림 수. 기계를 조작하는 동안에는 가리지 않게 조금만 보여 준다.
+const TOASTS := 4
+const TOASTS_PLAYING := 2
 
 
 func _on_score(crowned: bool) -> void:
@@ -831,8 +834,10 @@ func pop_message(text: String, color: Color) -> void:
 
 ## picture는 글 앞에, tail은 글 뒤에 붙일 아이콘이다.
 func toast(text: String, color: Color, picture := "", tail := "") -> void:
-	if _toasts.get_child_count() > 3:
-		_toasts.get_child(0).queue_free()
+	while _toasts.get_child_count() >= (TOASTS_PLAYING if _machine_card.visible else TOASTS):
+		var oldest := _toasts.get_child(0)
+		_toasts.remove_child(oldest)
+		oldest.queue_free()
 	var card := Ui.panel(Color(1, 0.985, 0.97, 0.97), 24, 12, 12)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

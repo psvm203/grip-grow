@@ -2411,6 +2411,13 @@ func _check_fever_shop() -> void:
 	await wait(0.1)
 	same(main.hud._fever_label.text, "3", "끝나기 직전에는 남은 시간을 센다")
 	Game.total_dolls = main._fever_from + 7
+	for i in 7:
+		main.hud.toast("알림 %d" % i, Color.WHITE)
+	same(main.hud._toasts.get_child_count(), Hud.TOASTS, "알림이 화면을 덮지 않는다")
+	main.hud._machine_card.visible = true
+	main.hud.toast("알림", Color.WHITE)
+	same(main.hud._toasts.get_child_count(), Hud.TOASTS_PLAYING, "기계를 조작하는 동안에는 알림을 더 적게 보여 준다")
+	main.hud._machine_card.visible = false
 	main.hud._toasts.get_children().map(func(card: Node) -> void: card.free())
 	Game.fever_left = 0.05
 	await wait(0.2)
