@@ -2161,9 +2161,20 @@ func _test_soak() -> void:
 	Game.hider_wait = 4.0
 	for shop in Data.SHOPS.size():
 		if shop > 0:
+			# 모든 일이 벌어지는 도중에 옮겨도 새 가게가 다 만들어져야 한다.
+			Game.call_customer()
+			Game.send_balloon()
+			Game.send_hider()
+			Game.bring_luck()
+			Game.contest_wait = 0.0
+			Game.ring_bell()
+			Game.start_fever()
 			Game.money = Game.cost("shop")
 			check(Game.buy("shop"), "%s 이전한다" % Data.with_ro(Data.SHOPS[shop]))
 			await wait(2.6)
+			check(main.shop.is_inside_tree() and main.stations.has("drawer") and main.machines.has(Data.KINDS[shop]) and is_instance_valid(main.player) and main.bell.visible, "%s의 설비가 모두 있다" % Data.SHOPS[shop])
+			check(not is_instance_valid(main.hidden) or main.hidden.is_inside_tree(), "숨은 인형이 새 가게에 숨는다")
+			check(main.machines.keys().all(func(key: String) -> bool: return (main.machines[key] as Machine).is_inside_tree()), "기계가 모두 제자리에 있다")
 		Game.lucky_wait = 2.0
 		Game.money = floorf(pow(40.0, shop + 1.0))
 		for i in 14:

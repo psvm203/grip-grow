@@ -388,7 +388,9 @@ func _add_shows() -> void:
 	stations.counter.add_child(counter_show)
 	bell = ContestBell.new()
 	stations.counter.add_child(bell)
-	_on_contest()
+	# 대회 도중에 들어오거나 이어서 하면 알리지 않고 이어 간다.
+	_contesting = not Game.contest.is_empty()
+	Sfx.hurry(_contesting)
 	customer = Customer.new()
 	stations.counter.add_child(customer)
 	counter_show.customer = customer
@@ -792,7 +794,6 @@ func _on_hider() -> void:
 	if Game.hider.is_empty():
 		return
 	hidden = HiddenDoll.create(Game.hider, shop)
-	hidden.ear = player.global_position
 	world.add_child(hidden)
 	if mode != Mode.TITLE:
 		hud.toast("인형이 어딘가에 숨었어요!", Color("ff86ac"))
