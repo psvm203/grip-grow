@@ -17,6 +17,11 @@ const MAX_STARS := 36
 ## 점원이 말을 걸 만큼 가까운 거리(m)와, 한꺼번에 많이 판다고 여기는 인형 수.
 const TALK_DISTANCE := 7.0
 const MANY := 5
+## 이만큼 한 번에 팔면 마지막에 점원이 종이 꽃가루를 뿌린다.
+const HAUL := 10
+
+## 인형을 한 번에 count개나 팔고 계산을 마쳤다.
+signal hauled(count: int)
 
 ## 판매대에 놓였지만 아직 계산하지 않은 금액.
 var pending := 0.0
@@ -45,6 +50,9 @@ var _heart_wait := 0.0
 var _bubble: SpeechBubble
 var _said := ""
 var _talk_wait := 0.0
+## 한 번에 많이 팔아 축하할 인형 수와, 인형이 다 도착하기를 기다릴 시간(초).
+var _haul := 0
+var _haul_wait := 0.0
 var _phase := 0.0
 
 
@@ -145,6 +153,25 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool,
 		toy.queue_free())
 
 
+## 들고 온 인형 count개를 모두 올려놓았다. 많이 가져왔으면 계산이 끝날 때 축하한다.
+func finish(count: int) -> void:
+	if count >= HAUL:
+		_haul = count
+		_haul_wait = 0.5
+
+
+func _celebrate() -> void:
+	_joy = 1.6
+	_keeper_jelly.kick(2.6)
+	_display_jelly.kick(5.0)
+	Effects.confetti(self, to_global(REGISTER + Vector3(-0.4, 0.5, 0.3)), mini(24 + _haul * 2, 90), 0.8)
+	if not muted:
+		Sfx.play("cheer", -3.0, 1.1)
+		Sfx.play("clap", -6.0)
+	hauled.emit(_haul)
+	_haul = 0
+
+
 ## 점원이 말을 건다. 연달아 팔 때는 앞의 말이 끝난 뒤에, 귀한 인형이면 조금 일찍 다음 말을 한다.
 func _talk(doll: int, wanted: bool) -> void:
 	var rare := wanted or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= KeeperTalk.RARE
@@ -221,6 +248,9 @@ func _process(delta: float) -> void:
 	_keeper_jelly.step(delta)
 	if _stars == 0 and _toys == 0:
 		_streak = 0
+	_haul_wait -= delta
+	if _haul > 0 and _toys == 0 and _haul_wait <= 0.0:
+		_celebrate()
 	_spark_wait -= delta
 	_heart_wait -= delta
 	_talk_wait -= delta

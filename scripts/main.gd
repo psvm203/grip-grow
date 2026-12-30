@@ -101,6 +101,8 @@ var _exchange_total := 0
 var _note := 0
 var _flying_bill: Bill
 var _sell_wait := 0.0
+## 이번에 판매대에 이어서 올려놓은 인형 수.
+var _hauled := 0
 var _pick_wait := 0.0
 var _sold_sum := 0.0
 var _sold_wait := 0.0
@@ -408,6 +410,10 @@ func _add_shows() -> void:
 	counter_show.star_arrived.connect(func(streak: int) -> void:
 		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
 		hud.bump("star"))
+	counter_show.hauled.connect(func(_count: int) -> void:
+		if is_instance_valid(_sale_label):
+			_sold_wait = 1.5
+			_sale_label.scale = Vector3.ONE * 1.8)
 	stations.counter.add_child(counter_show)
 	bell = ContestBell.new()
 	stations.counter.add_child(bell)
@@ -1272,12 +1278,18 @@ func _run_exchanger(near: Station, delta: float) -> void:
 func _run_counter(near: Station, delta: float) -> void:
 	_sell_wait -= delta
 	var counter: Station = stations.counter
+	if near != counter:
+		_hauled = 0
 	if near != counter or Game.bag.is_empty() or _sell_wait > 0.0:
 		return
 	_sell_wait = clampf(1.4 / Game.bag.size(), 0.05, 0.22)
 	var from := _hands.load_place()
 	var hurry := 1.0 - _sell_wait / 0.22
 	var doll := Game.take_from_bag()
+	_hauled += 1
+	if Game.bag.is_empty():
+		counter_show.finish(_hauled)
+		_hauled = 0
 	Sfx.play("pickup")
 	Game.learn("counter")
 	if Net.is_guest():

@@ -417,6 +417,20 @@ func _ready() -> void:
 		await _wait(0.25)
 		await _shot("many")
 		main.leave()
+	if _wants("haul"):
+		var many := mini(Game.bag_size(), 30)
+		while Game.bag.size() < many:
+			Game.take_to_bag(randi() % 20)
+		main.player.global_position = main.stations.counter.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations.counter.global_rotation.y, -0.05)
+		main.counter_show.hauled.connect(func(_count: int) -> void: Game.set_meta("hauled", true))
+		while not Game.has_meta("hauled"):
+			await _wait(0.05)
+		Game.remove_meta("hauled")
+		for i in 4:
+			await _wait(0.2)
+			await _shot("haul_%d" % i, "haul")
 	if _wants("jackpot"):
 		main.player.global_position = main.stations.exchange.pad_position()
 		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)

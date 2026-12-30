@@ -32,6 +32,8 @@ var _retry := {}
 var _spent := 0.0
 var _earned := 0.0
 var _leave_now := false
+## 지난 보고 뒤로 무엇을 하며 시간을 보냈는지(초).
+var _where := {}
 
 
 func _ready() -> void:
@@ -114,10 +116,14 @@ func _measure(kind: String, delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	time += delta
 	_fever_time += delta if Game.in_fever() else 0.0
+	var doing: String = "%s 하기" % main.current.key if main.mode == main.Mode.MACHINE else _goal
+	_where[doing] = roundi(float(_where.get(doing, 0.0)) * 60.0 + delta * 60.0) / 60.0
 	if time >= _next_report or time >= minutes * 60.0:
 		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d, 피버 %d%%, 미션 %d" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls, 100.0 * _fever_time / time, Game.missions_done])
 		_last_income = Game.total_earned
 		print("PLAY 벌이(인형 값/분): ", _rates.keys().map(func(kind: String) -> String: return "%s %s" % [kind, Data.short(_rates[kind] * 60.0)]))
+		print("PLAY 보낸 시간(초): ", _where, " 크레딧 ", Game.coins, " 지폐 ", Game.bill)
+		_where.clear()
 		_next_report += 300.0
 	if time >= minutes * 60.0:
 		set_physics_process(false)
@@ -171,7 +177,7 @@ func _choose() -> void:
 	# 자동 기계 앞에는 이따금만 들르고, 가방이 다 차기를 기다리지 않고 판다.
 	if _goal.begins_with("auto_"):
 		if time < _next_errand:
-			_goal = _best_machine()
+			_goal = _best_machine() if Game.can_play() else "exchange" if Game.bill + Game.exchange_left + Game.exchange_ready > 0 else "atm"
 		else:
 			_next_errand = time + 60.0
 	if Game.bag.size() >= mini(Game.bag_size(), ENOUGH):

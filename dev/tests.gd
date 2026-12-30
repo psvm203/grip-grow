@@ -1244,11 +1244,20 @@ func _test_shows() -> void:
 	var worth := 0.0
 	for doll in Game.bag:
 		worth += Game.doll_price(doll)
+	var hauls := []
+	counter.hauled.connect(func(count: int) -> void: hauls.append([count, counter._toys]))
 	await stand_at("counter")
 	check(await until(func() -> bool: return Game.bag.is_empty(), 12.0), "인형 50개 판매")
 	check(Game.money >= before + worth - 1.0, "연출을 건너뛰어도 금액은 모두 받는다")
 	check(await until(func() -> bool: return counter._toys == 0 and counter._stars == 0 and counter.pending == 0.0, 5.0), "50개를 팔아도 남지 않는다")
 	check(await until(func() -> bool: return not is_instance_valid(main._sale_label), 3.0), "판매 금액 글자가 사라진다")
+	same(hauls, [[50, 0]], "한꺼번에 많이 팔면 계산이 끝난 뒤 한 번 축하한다")
+	for i in CounterShow.HAUL - 1:
+		Game.take_to_bag(0)
+	await stand_at("counter")
+	await until(func() -> bool: return Game.bag.is_empty() and counter._toys == 0, 6.0)
+	await wait(0.7)
+	same(hauls.size(), 1, "조금 팔면 축하하지 않는다")
 	# 연출이 진행되는 중에 가게를 옮겨도 문제가 없다.
 	Game.take_to_bag(3)
 	await stand_at("counter")
