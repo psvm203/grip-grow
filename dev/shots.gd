@@ -356,6 +356,18 @@ func _ready() -> void:
 		main._welcome_back()
 		await _wait(2.1)
 		await _shot("away")
+	if _wants("eager"):
+		main.player.global_position = main.stations.claw.pad_position()
+		await _wait(0.2)
+		main._interact()
+		await _wait(1.0)
+		main.current.pos = Vector2(0.35, -0.1)
+		await _wait(0.8)
+		await _shot("eager_1", "eager")
+		main.current.pos = Vector2(-0.1, 0.2)
+		await _wait(0.8)
+		await _shot("eager_2", "eager")
+		main.leave()
 	if _wants("streak"):
 		main.player.global_position = main.stations.claw.pad_position()
 		await _wait(0.2)

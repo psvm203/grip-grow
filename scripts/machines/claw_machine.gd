@@ -17,6 +17,9 @@ const BRAKE := 1.5
 const CARRY_BRAKE := 3.0
 ## 놓치기 전에 인형이 미끄러지는 시간(초). 이때 한 번 더 누르면 꽉 쥐어 놓치지 않는다. 쥘 때마다 짧아진다.
 const SLIDE_TIME: Array[float] = [0.6, 0.45, 0.32]
+## 집게와 이만큼(m) 가까우면 가장 많이, 이보다 멀면 전혀 기울이지 않는다.
+const LOOK_NEAR := 0.16
+const LOOK_FAR := 0.46
 ## 꽉 쥔 인형이 또 미끄러질 확률.
 const SLIDE_AGAIN := 0.9
 ## 미끄러지지 않을 때 누르면 이만큼(초) 다시 쥐지 못한다.
@@ -162,7 +165,8 @@ func _build_lights() -> void:
 
 
 ## 띠 조명은 천천히 색이 바뀌고, 꼬마전구는 번갈아 반짝인다.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_dolls_look_up(delta)
 	var time := Time.get_ticks_msec() / 1000.0
 	var turn := fposmod(time / 3.5 + position.x, GLOW_COLORS.size())
 	var color := GLOW_COLORS[int(turn)].lerp(GLOW_COLORS[(int(turn) + 1) % GLOW_COLORS.size()], smoothstep(0.55, 1.0, fposmod(turn, 1.0)))
@@ -553,6 +557,26 @@ func _draw(delta: float) -> void:
 	if _marker.visible:
 		_marker.scale = Vector3(grab_radius(), 0.05, grab_radius())
 		_marker.position = Vector3(claw_at.x, _top_doll_height() + 0.015, claw_at.y)
+
+
+## 집게가 머리 위로 다가오면 저를 뽑아 달라는 듯 그쪽으로 몸을 기울이고 들썩인다. 겉모습만 움직인다.
+func _dolls_look_up(delta: float) -> void:
+	var eager := state == State.MOVE and (played or _bot != null or mirror) or state == State.DOWN
+	var time := Time.get_ticks_msec() / 1000.0
+	var follow := 1.0 - exp(-delta * 9.0)
+	for body in bodies:
+		var look: Node3D = body.get_child(1)
+		var gap := claw_at - _flat(body)
+		var near := 1.0 - smoothstep(LOOK_NEAR, LOOK_FAR, gap.length()) if eager else 0.0
+		if near <= 0.0 and look.quaternion.is_equal_approx(Quaternion.IDENTITY):
+			continue
+		var lean := Vector3(gap.y, 0, -gap.x)
+		var turn := Quaternion.IDENTITY
+		if near > 0.0 and lean.length() > 0.01:
+			turn = Quaternion(lean.normalized(), near * 0.3 * minf(1.0, lean.length() / 0.12))
+		turn *= Quaternion(Vector3.FORWARD, sin(time * 11.0 + body.position.x * 9.0) * 0.07 * near)
+		var body_turn := body.basis.get_rotation_quaternion()
+		look.quaternion = look.quaternion.slerp(body_turn.inverse() * turn * body_turn, follow)
 
 
 ## 출구에 가까운 인형부터 물결처럼 뛰어오른다. 겉모습만 움직이고 몸은 그대로 둔다.
