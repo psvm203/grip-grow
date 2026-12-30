@@ -167,7 +167,18 @@ def squeeze():
     return mix(0.7, (0, puff, 1.0), (0, noise(0.05, 60, 2), 0.3), (0.05, bell(84, 0.6), 0.5), (0.11, bell(88, 0.55), 0.55))
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze]
+def trophy():
+    """트로피를 받을 때: 빰빠밤 하고 올라가 길게 울리는 화음."""
+    parts = []
+    for start, note, gain in ((0, 67, 0.6), (0.13, 67, 0.5), (0.26, 72, 0.7), (0.42, 71, 0.5), (0.55, 74, 0.7)):
+        parts += [(start, bell(note, 0.7), gain), (start, bell(note + 12, 0.5), gain * 0.35)]
+    for i, note in enumerate((72, 76, 79, 84)):
+        parts.append((0.78 + i * 0.03, bell(note, 1.7), 0.6))
+    parts.append((0.8, shimmer(1.2, count=26), 0.5))
+    return echo(mix(2.6, *parts), gain=0.22)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

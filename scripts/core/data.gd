@@ -109,6 +109,15 @@ const BALLOON_REST := Vector2(80.0, 150.0)
 const BALLOON_DOLLS := 5.0
 const BALLOON_SECONDS := 45.0
 
+## 트로피: 인형을 이만큼 뽑을 때마다 서랍장 위에 황금 인형이 하나씩 놓이고 스타를 받는다. [뽑은 수, 인형]
+const TROPHIES: Array[Array] = [
+	[10, "rabbit"], [50, "bear"], [100, "cat"], [200, "duck"], [350, "penguin"], [500, "shiba"], [750, "pudding"],
+	[1000, "panda"], [1500, "dino"], [2000, "whale"], [3000, "tiger"], [4000, "dragon"], [5000, "unicorn"],
+]
+## 트로피의 선물은 인형 이만큼의 값이나 이만큼(초) 버는 스타 가운데 큰 쪽이다.
+const TROPHY_DOLLS := 8.0
+const TROPHY_SECONDS := 100.0
+
 const SHOPS: Array[String] = ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]
 ## 가게마다 흐르는 배경음악(assets/audio/music_<이름>.ogg).
 const SHOP_MUSIC: Array[String] = ["alley", "stationery", "arcade", "mall", "park", "space"]

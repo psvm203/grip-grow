@@ -162,6 +162,18 @@ func _ready() -> void:
 		await _wait(1.4)
 		await _shot("drawer")
 		main.leave()
+	if _wants("trophy"):
+		Game.total_dolls = 999
+		main.hud.refresh_goal()
+		main.build_world()
+		main.player.global_position = main.stations.drawer.pad_position() + Vector3(0, 0, 1.3)
+		main.turn_view(0.0, 0.16)
+		await _wait(0.4)
+		Net.win("claw", 0)
+		await _wait(1.3)
+		await _shot("trophy")
+		await _wait(2.0)
+		await _shot("trophy_shelf", "trophy")
 	for item: Array in [["upgrade", main.hud.upgrades], ["album", main.hud.album], ["settings", main.hud.settings]]:
 		if _wants(item[0]):
 			item[1].open()

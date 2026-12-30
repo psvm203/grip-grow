@@ -1286,6 +1286,7 @@ func _test_fun() -> void:
 	_check_orders()
 	_check_balloon()
 	_check_tricks()
+	_check_trophies()
 	_check_news()
 	await open_game()
 	main.start_game()
@@ -1294,6 +1295,12 @@ func _test_fun() -> void:
 	await _check_customer()
 	await _check_popping()
 	await _check_fever_shop()
+	Game.total_dolls = 9
+	Game.collected[0] = 5
+	Net.win("claw", 0)
+	await wait(0.1)
+	same(main.cabinet.trophies.get_child_count(), 1, "서랍장 위에 트로피가 놓인다")
+	check(main.showcase._busy, "트로피를 화면에 크게 보여 준다")
 
 
 func _check_shiny() -> void:
@@ -1460,6 +1467,25 @@ func _check_tricks() -> void:
 	same(Game.missions[0].now, 0.0, "놓치면 처음부터 다시 센다")
 	Net.trick("streak_claw", 3)
 	same(Game.money, 9.0, "이어서 해내면 보상을 받는다")
+
+
+func _check_trophies() -> void:
+	Game.reset()
+	var won: Array = []
+	var note := func(index: int, stars: float) -> void: won.append([index, stars > 0.0])
+	Game.trophy_won.connect(note)
+	var before := Game.money
+	for i in 60:
+		Game.win_doll(0)
+	same([won, Game.trophies()], [[[0, true], [1, true]], 2], "인형 10개와 50개에서 트로피를 받는다")
+	check(Game.money > before, "트로피와 함께 스타를 받는다")
+	won.clear()
+	Game.apply_shared({"totals": [205, 0, 0.0, 0, false]})
+	same(won, [[2, false], [3, false]], "함께하는 사람도 트로피를 본다")
+	Game.trophy_won.disconnect(note)
+	for i in Data.TROPHIES.size():
+		check(ResourceLoader.exists("res://assets/models/dolls/%s.glb" % Data.TROPHIES[i][1]), "트로피 인형 %s" % Data.TROPHIES[i][1])
+	check(Data.TROPHIES[-1][0] == Data.GOAL, "마지막 트로피는 목표와 같다")
 
 
 ## 방 주인이 보낸 소식으로 손님의 화면에서도 같은 일이 벌어진다.

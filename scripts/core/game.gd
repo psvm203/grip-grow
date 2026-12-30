@@ -19,6 +19,8 @@ signal fever_changed(on: bool)
 ## 손님이 오거나, 주문한 인형을 받거나(happy), 그냥 돌아갔다.
 signal order_changed(happy: bool)
 signal balloon_changed
+## 뽑은 인형 수가 트로피를 받을 만큼 되었다. stars는 함께 받은 스타다(모르면 0).
+signal trophy_won(index: int, stars: float)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
 ## 3: 스타를 정수로 세고, 인형 수와 자동 기계의 대기시간 업그레이드를 기계마다 나눈다.
@@ -386,9 +388,18 @@ func win_doll(doll: int) -> void:
 		types.append("grade_%d" % grade)
 	progress_missions(types, 1.0)
 	doll_won.emit(doll, info.kind)
+	if trophies() > 0 and Data.TROPHIES[trophies() - 1][0] == total_dolls:
+		var stars := Data.nice(maxf(mean_price() * Data.TROPHY_DOLLS, _pace * Data.TROPHY_SECONDS))
+		add_money(stars)
+		trophy_won.emit(trophies() - 1, stars)
 	if not goal_done and total_dolls >= Data.GOAL:
 		goal_done = true
 		goal_reached.emit()
+
+
+## 지금까지 받은 트로피의 수. 뽑은 인형 수로 정해지므로 따로 저장하지 않는다.
+func trophies() -> int:
+	return Data.TROPHIES.filter(func(trophy: Array) -> bool: return total_dolls >= trophy[0]).size()
 
 
 func _collect(doll: int) -> void:
@@ -809,6 +820,7 @@ func apply_shared(news: Dictionary) -> void:
 	var old_collected := collected
 	var old_drawer := drawer
 	var had_goal := goal_done
+	var had_trophies := trophies()
 	money = news.get("money", money)
 	levels = news.get("levels", levels)
 	if news.has("collected"):
@@ -863,6 +875,8 @@ func apply_shared(news: Dictionary) -> void:
 	for i in drawer.size():
 		if old_drawer[i] != drawer[i]:
 			drawer_changed.emit(i)
+	for index in range(had_trophies, trophies()):
+		trophy_won.emit(index, 0.0)
 	if goal_done and not had_goal:
 		goal_reached.emit()
 

@@ -25,6 +25,13 @@ func offer(doll: int, fresh: bool) -> void:
 		_next()
 
 
+## 새로 받은 트로피를 보여 준다. 다른 인형보다 먼저 나온다.
+func offer_trophy(index: int) -> void:
+	_queue.push_front({"trophy": index, "doll": 0, "fresh": false, "shiny": true, "grade": RARE})
+	if not _busy:
+		_next()
+
+
 func clear() -> void:
 	_queue.clear()
 	for child in get_children():
@@ -55,13 +62,19 @@ func _next() -> void:
 	rays.position.z = -0.12
 	rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stand.add_child(rays)
-	var toy := Toys.doll(item.doll, SIZE)
-	toy.position.y = -SIZE * 0.5
-	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var spin := Node3D.new()
-	spin.add_child(toy)
 	stand.add_child(spin)
 	var words := "%s %s" % [Data.GRADES[item.grade], Data.DOLLS[item.doll].name]
+	if item.has("trophy"):
+		var trophy := TrophyShelf.make(item.trophy, SIZE * 0.8)
+		trophy.position.y = -SIZE * 0.55
+		spin.add_child(trophy)
+		words = "인형 %s개 트로피" % Data.comma(Data.TROPHIES[item.trophy][0])
+	else:
+		var toy := Toys.doll(item.doll, SIZE)
+		toy.position.y = -SIZE * 0.5
+		toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spin.add_child(toy)
 	var label := Toys.label(words, 0.05, color.lerp(Color.WHITE, 0.25), color.darkened(0.55))
 	label.position = Vector3(0, -SIZE * 0.5 - 0.05, 0.05)
 	label.no_depth_test = true
@@ -76,7 +89,7 @@ func _next() -> void:
 		badge.render_priority = 11
 		badge.outline_render_priority = 10
 		stand.add_child(badge)
-	Sfx.play("fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
+	Sfx.play("trophy" if item.has("trophy") else "fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
 	if item.shiny or item.grade >= RARE:
 		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.1)), 40 if item.shiny else 22, 0.22)
 	var time: float = 2.6 if item.shiny else 1.9 if item.grade >= RARE else 1.5

@@ -5,12 +5,19 @@ extends Node3D
 const COLUMNS := 4
 const CELL := 0.62
 
+var trophies: TrophyShelf
 var _cells: Array[Node3D] = []
 var _select: Node3D
 
 
 func _ready() -> void:
-	add_child(Toys.make("machines/drawer"))
+	var chest := Toys.make("machines/drawer")
+	add_child(chest)
+	trophies = TrophyShelf.new()
+	# 아래에서 올려다보아도 받침대까지 보이게 앞쪽 끝에 놓는다.
+	var top := chest.mesh.get_aabb().end
+	trophies.position = Vector3(0, top.y, top.z - 0.16)
+	add_child(trophies)
 	for i in Game.DRAWER_CELLS:
 		var cell := Node3D.new()
 		cell.position = cell_position(i)

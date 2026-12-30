@@ -33,6 +33,9 @@ var _people: VBoxContainer
 var _goal: Label
 var _percent: Label
 var _goal_bar: ProgressBar
+var _trophy_row: Control
+var _trophy_bar: ProgressBar
+var _trophy_goal: Label
 var _missions: VBoxContainer
 var _mission_cards: Array[Dictionary] = []
 var _menu: HBoxContainer
@@ -228,13 +231,23 @@ func _build_goal() -> void:
 	row.add_child(texts)
 	var line := Ui.row(8)
 	texts.add_child(line)
-	_goal = Ui.label("", 24)
+	_goal = Ui.label("", 22)
 	_goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(_goal)
-	_percent = Ui.label("", 24, Color("c98a1e"))
+	_percent = Ui.label("", 22, Color("c98a1e"))
 	line.add_child(_percent)
 	_goal_bar = Ui.bar(Ui.GOLD, 16)
 	texts.add_child(_goal_bar)
+	# 다음 트로피까지 얼마나 남았는지는 작은 막대로 보여 준다.
+	_trophy_row = Ui.row(6)
+	texts.add_child(_trophy_row)
+	_trophy_bar = Ui.bar(Color("ff9dbd"), 8)
+	_trophy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_trophy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_trophy_row.add_child(_trophy_bar)
+	_trophy_goal = Ui.label("", 17, Color("d9658f"))
+	_trophy_row.add_child(_trophy_goal)
+	_trophy_row.add_child(Ui.icon("ui_goal", 22))
 	_missions = Ui.column(8)
 	column.add_child(_missions)
 	for i in Game.MISSION_SLOTS:
@@ -615,6 +628,12 @@ func refresh_goal() -> void:
 	var done := minf(1.0, float(Game.total_dolls) / Data.GOAL)
 	_percent.text = "%.1f%%" % (floorf(done * 1000.0) / 10.0)
 	_goal_bar.value = done
+	var next := Game.trophies()
+	_trophy_row.visible = next < Data.TROPHIES.size()
+	if _trophy_row.visible:
+		var from: int = Data.TROPHIES[next - 1][0] if next > 0 else 0
+		_trophy_bar.value = float(Game.total_dolls - from) / (Data.TROPHIES[next][0] - from)
+		_trophy_goal.text = Data.comma(Data.TROPHIES[next][0])
 
 
 func refresh_missions() -> void:

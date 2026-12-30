@@ -128,6 +128,7 @@ func _ready() -> void:
 	Game.order_changed.connect(_on_order)
 	Game.balloon_changed.connect(_on_balloon)
 	Net.popped.connect(_on_popped)
+	Game.trophy_won.connect(_on_trophy)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
@@ -526,6 +527,15 @@ func _on_fever(on: bool) -> void:
 	for machine: Machine in machines.values():
 		if machine.global_position.distance_to(camera.global_position) < 11.0:
 			Effects.confetti(world, machine.to_global(Vector3(0, 2.7, 1.1)), 34)
+
+
+## 뽑은 인형 수가 이정표에 닿았다. 목표를 이룬 마지막 트로피는 엔딩이 대신 축하한다.
+func _on_trophy(index: int, stars: float) -> void:
+	cabinet.trophies.receive(index)
+	if mode == Mode.TITLE or index == Data.TROPHIES.size() - 1:
+		return
+	showcase.offer_trophy(index)
+	hud.toast("인형 %s개 트로피!%s" % [Data.comma(Data.TROPHIES[index][0]), " +" + Data.short(stars) if stars > 0.0 else ""], Color("d99a1e"), "ui_goal", "ui_star" if stars > 0.0 else "")
 
 
 func _on_order(happy: bool) -> void:
