@@ -241,7 +241,58 @@ def whistle():
     return echo(mix(0.9, *layers), 0.05, 0.14, 2)
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle]
+def step_slipper():
+    """슬리퍼: 찰싹 끌리는 발소리."""
+    return mix(0.2, (0, noise(0.07, 60, 6), 0.8), (0.055, noise(0.06, 85, 2), 0.55), (0, sweep(190, 110, 0.07) * np.exp(-times(0.07) * 40), 0.5))
+
+
+def step_sneaker():
+    """운동화: 통통 튀고 살짝 뽀득거리는 발소리."""
+    t = times(0.05)
+    squeak = np.sin(2 * np.pi * np.cumsum(1500 + 900 * t / 0.05) / RATE) * np.sin(np.pi * t / 0.05) ** 2
+    return mix(0.2, (0, sweep(260, 120, 0.09) * np.exp(-times(0.09) * 38), 0.9), (0, noise(0.04, 110, 8), 0.5), (0.03, squeak, 0.1))
+
+
+def band(seconds, low, high, seed):
+    """이음매 없이 되풀이되는 바람 소리. low~high(Hz)만 남긴다."""
+    count = int(seconds * RATE)
+    source = np.random.default_rng(seed)
+    spectrum = np.zeros(count // 2 + 1, complex)
+    f = np.fft.rfftfreq(count, 1 / RATE)
+    shape = np.exp(-(np.log(np.maximum(f, 1) / np.sqrt(low * high)) / (0.5 * np.log(high / low))) ** 2)
+    spectrum[:] = shape * np.exp(2j * np.pi * source.random(len(f)))
+    raw = np.fft.irfft(spectrum, count)
+    return raw / np.abs(raw).max()
+
+
+def step_skate():
+    """스케이트: 스윽 미끄러지는 소리."""
+    t = times(0.34)
+    glide = band(0.34, 2600, 6800, 3)[:len(t)] * np.sin(np.pi * np.minimum(1, t / 0.34) ** 0.6) ** 2
+    return mix(0.36, (0, glide, 0.9), (0, bell(96, 0.12), 0.05))
+
+
+def ride_roll():
+    """킥보드 바퀴가 구르는 소리. 되풀이해서 튼다."""
+    seconds = 1.6
+    t = times(seconds)
+    body = band(seconds, 180, 700, 5) * 0.8 + band(seconds, 1400, 3600, 6) * 0.22
+    beat = 0.78 + 0.22 * np.sin(2 * np.pi * 10 * t / seconds)
+    return body[:len(t)] * beat
+
+
+def ride_jet():
+    """제트부츠가 부웅 떠서 나아가는 소리. 되풀이해서 튼다."""
+    seconds = 1.6
+    t = times(seconds)
+    hum = sum(np.sin(2 * np.pi * round(f * seconds) / seconds * t) * g for f, g in ((92, 0.5), (138, 0.34), (184, 0.25), (277, 0.12)))
+    air = band(seconds, 700, 2600, 8) * 0.5
+    wave = 0.85 + 0.15 * np.sin(2 * np.pi * 6 * t / seconds)
+    return (hum * 0.6 + air[:len(t)]) * wave
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle,
+          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

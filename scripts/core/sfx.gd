@@ -1,6 +1,7 @@
 extends Node
 ## 효과음과 배경음악(오토로드 Sfx).
 
+const A := "res://assets/audio/"
 const K := "res://assets/kenney/sounds/"
 ## 이름: [파일, 음높이, 음높이 흔들림, 음량(dB)]
 const SOUNDS := {
@@ -8,6 +9,9 @@ const SOUNDS := {
 	"sell": [K + "coin.ogg", 1.25, 0.1, -9.0],
 	"cash": [K + "placement-b.ogg", 1.2, 0.04, -5.0],
 	"step": [K + "land.ogg", 1.5, 0.15, -24.0],
+	"step_slipper": [A + "step_slipper.ogg", 1.0, 0.1, -21.0],
+	"step_sneaker": [A + "step_sneaker.ogg", 1.0, 0.1, -20.0],
+	"step_skate": [A + "step_skate.ogg", 1.0, 0.12, -21.0],
 	"pickup": [K + "jump.ogg", 1.3, 0.1, -14.0],
 	"claw_down": [K + "rotate.ogg", 0.8, 0.03, -8.0],
 	"claw_up": [K + "rotate.ogg", 1.1, 0.03, -10.0],

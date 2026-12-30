@@ -7,7 +7,12 @@ var lift := 0.0
 ## 바라보는 방향. 걷는 방향의 기준이 된다.
 var yaw := 0.0
 
+## 킥보드 바퀴와 제트부츠의 소리: 이동속도 단계 → [파일, 크기].
+const RIDES := {4: ["ride_roll", 0.11], 5: ["ride_jet", 0.1]}
+
 var _avatar: Avatar
+var _ride: AudioStreamPlayer
+var _ride_level := 0
 
 
 func _ready() -> void:
@@ -24,6 +29,9 @@ func _ready() -> void:
 	_avatar = Avatar.create(0, true)
 	_avatar.audible = true
 	add_child(_avatar)
+	_ride = AudioStreamPlayer.new()
+	_ride.bus = &"Sound"
+	add_child(_ride)
 	Game.bag_changed.connect(_show_bag)
 	_show_bag()
 
@@ -45,3 +53,25 @@ func _physics_process(delta: float) -> void:
 	position.y = 0.0
 	_avatar.lift = lift
 	_avatar.animate(delta, yaw, velocity.length())
+	_hum(delta)
+
+
+## 탈것은 빠르게 달릴수록 크고 높은 소리를 낸다.
+func _hum(delta: float) -> void:
+	var level := Game.level("speed")
+	if level != _ride_level:
+		_ride_level = level
+		_ride.stop()
+		if RIDES.has(level):
+			_ride.stream = load("res://assets/audio/%s.ogg" % RIDES[level][0])
+			(_ride.stream as AudioStreamOggVorbis).loop = true
+			_ride.volume_linear = 0.0
+	if not RIDES.has(level):
+		return
+	var rush := clampf(velocity.length() / Data.WALK_SPEED[level], 0.0, 1.0)
+	_ride.volume_linear = lerpf(_ride.volume_linear, RIDES[level][1] * rush, 1.0 - exp(-delta * 7.0))
+	_ride.pitch_scale = 0.8 + 0.3 * rush
+	if rush > 0.05 and not _ride.playing:
+		_ride.play()
+	elif rush <= 0.05 and _ride.playing and _ride.volume_linear < 0.002:
+		_ride.stop()

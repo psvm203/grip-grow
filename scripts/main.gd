@@ -14,6 +14,10 @@ const BACK_SLOTS := {
 }
 const FRONT_Z := 6.2
 const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55, "yut_2": 5.05, "hoop_2": 7.55}
+## 이 빠르기(m/s)부터 시야가 넓어지고, 가장 빠를 때 이만큼(도) 넓어진다. LEAN은 옆으로 1m/s 움직일 때 기우는 정도(라디안)다.
+const RUSH_FROM := 4.0
+const RUSH_FOV := 9.0
+const LEAN := 0.0042
 ## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
@@ -59,6 +63,8 @@ var crowd: Crowd
 var showcase: Showcase
 var bell: ContestBell
 var _contesting := false
+var _wide := 0.0
+var _lean := 0.0
 var _contest_tick := 0
 ## 창을 연 동안 산 업그레이드.
 var _bought: Array[String] = []
@@ -1398,6 +1404,20 @@ func _change_view(seconds := 0.45) -> void:
 	_view_time = seconds
 
 
+## 빨리 달리면 시야가 조금 넓어지고, 탈것을 타고 옆으로 가면 살짝 기운다.
+func _rush(delta: float) -> void:
+	var going := player.velocity if mode == Mode.WALK else Vector3.ZERO
+	var weight := 1.0 - exp(-delta * 5.0)
+	_wide = lerpf(_wide, RUSH_FOV * smoothstep(RUSH_FROM, Data.WALK_SPEED[-1], going.length()), weight)
+	var riding := Game.level("speed") >= 3
+	_lean = lerpf(_lean, -(Basis(Vector3.UP, -look_yaw) * going).x * LEAN if riding else 0.0, weight)
+	# 시야가 넓어져도 손과 가방은 같은 크기로 보이게 한다.
+	var stretch := tan(deg_to_rad(camera.fov + _wide) / 2.0) / tan(deg_to_rad(camera.fov) / 2.0)
+	_hands.scale = Vector3(stretch, stretch, 1.0)
+	camera.fov += _wide
+	camera.rotate_object_local(Vector3.BACK, _lean)
+
+
 func _move_camera(delta: float) -> void:
 	_lift = lerpf(_lift, player.lift, 1.0 - exp(-delta * 9.0))
 	var view := _wanted_view()
@@ -1410,4 +1430,5 @@ func _move_camera(delta: float) -> void:
 	camera.global_transform = view
 	_punch *= exp(-delta * 9.0)
 	camera.fov = fov - PUNCH * _punch
+	_rush(delta)
 	_hands.sway(delta, player.velocity.length())

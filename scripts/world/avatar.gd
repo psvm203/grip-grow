@@ -8,6 +8,9 @@ const TURN := 14.0
 const HUES: Array[float] = [0.0, 0.17, 0.33, 0.5]
 const COLORS: Array[Color] = [Color("ff9fbd"), Color("f2c84b"), Color("8fd46a"), Color("5fcfd8")]
 
+## 신발마다 다른 발소리. 킥보드와 제트부츠는 바퀴와 바람 소리를 Player가 낸다.
+const STEPS: Array[String] = ["step", "step_slipper", "step_sneaker", "step_skate"]
+
 ## 들고 있는 인형. 맨 앞이 가장 나중에 넣은 인형이다.
 var dolls: Array = []
 var lift := 0.0
@@ -137,7 +140,7 @@ func animate(delta: float, yaw: float, moving: float) -> void:
 		if amount > 0.3 and signf(sin(_phase)) != _step_sign:
 			_step_sign = signf(sin(_phase))
 			if audible:
-				Sfx.play("step")
+				Sfx.play(STEPS[level])
 	var swing := sin(_phase) * 0.75 * amount
 	var weight := minf(1.0, delta * 14.0)
 	var carrying := Game.level("bag") == 0 and not dolls.is_empty()

@@ -297,6 +297,20 @@ func _ready() -> void:
 		await _shot("contest_end", "contest")
 		main.leave()
 		main.showcase.clear()
+	if _wants("run"):
+		main.player.global_position = Vector3(-8, 0, 1.5)
+		main.player.reset_physics_interpolation()
+		main.turn_view(-PI / 2, 0.0)
+		await _wait(0.4)
+		await _shot("run_still", "run")
+		Input.action_press("up")
+		await _wait(0.8)
+		await _shot("run_fast", "run")
+		Input.action_release("up")
+		Input.action_press("left")
+		await _wait(0.5)
+		await _shot("run_side", "run")
+		Input.action_release("left")
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()
