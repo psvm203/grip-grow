@@ -204,8 +204,9 @@ func _step_pin(pin: Pin, delta: float) -> void:
 			if not mirror:
 				release(doll)
 			return
-	# 매달린 인형은 도는 동안 살짝 흔들린다.
+	# 매달린 인형은 도는 동안 살짝 흔들리고, 집게가 많이 벌어질수록 버둥거린다.
 	var sway := sin(_time * 2.4 + pin.node.rotation.y * 3.0) * 0.06
+	sway += sin(_time * 13.0 + pin.node.rotation.y * 5.0) * 0.16 * smoothstep(0.55, 0.95, pin.shown) * float(not pin.falling)
 	pin.toy.scale = Vector3.ONE * DOLL * ease(pin.pop, 0.35)
 	pin.toy.position = Vector3(0, -0.1 - DOLL * 1.08 - pin.shown * 0.025 + (pin.fall_y if pin.falling else 0.0), 0.02)
 	pin.toy.rotation = Vector3(pin.fall_y * 0.8 if pin.falling else 0.0, 0, sway + pin.shown * 0.12)

@@ -660,6 +660,11 @@ func _test_machines() -> void:
 			var push := machine as PushMachine
 			check(push.standing().any(func(toy: ShelfMachine.Toy) -> bool: return absf(toy.yaw_goal) > 0.001 or toy.z < push.line_z(0) - 0.01) or push.wins > 0, "인형이 밀렸다")
 			same(push.rod, push.home(), "밀고 나면 봉이 처음 자리로 돌아온다")
+			var edge := ShelfMachine.Toy.new()
+			edge.z = push.line_z(0)
+			var calm := push.brink(edge)
+			edge.z = push.shelf_back + 0.004
+			check(calm == 0.0 and push.brink(edge) > 0.9, "곧 떨어질 인형은 휘청거린다")
 			await _check_turning(push)
 		else:
 			var clip := machine as ClipMachine

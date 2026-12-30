@@ -31,6 +31,9 @@ const TOPPLE := 0.62
 ## 도는 인형이 흔들리는 빠르기와, 흔들림이 잦아드는 정도.
 const SWING := 38.0
 const SWING_BRAKE := 1.5
+## 떨어지기까지 이만큼(m, rad)도 남지 않은 인형은 휘청거린다.
+const BRINK := 0.07
+const BRINK_TILT := 0.2
 const TIERS := 2
 const TIER_GAP := 0.7
 ## 줄 수에 따른 인형 크기. 줄이 많으면 인형이 작고 가벼워져 더 잘 밀리고, 뒤쪽에 떨어질 자리도 남는다.
@@ -222,6 +225,13 @@ func dolls_inside() -> Array:
 	return standing().map(func(toy: Toy) -> Array: return [toy.doll, toy.node])
 
 
+## 곧 떨어질 인형이 휘청거리는 정도(0~1).
+func brink(toy: Toy) -> float:
+	if toy.falling:
+		return 0.0
+	return clampf(maxf(1.0 - (toy.z - shelf_back) / BRINK, 1.0 - (TOPPLE - toy.tilt_target) / BRINK_TILT), 0.0, 1.0)
+
+
 func _place(toy: Toy, delta: float) -> void:
 	if not is_instance_valid(toy.node) or toy.y > 50.0:
 		return
@@ -229,7 +239,8 @@ func _place(toy: Toy, delta: float) -> void:
 	var bounce := ease(toy.pop, 0.35)
 	var base := toy.y if toy.falling else tier_floor(toy.tier)
 	var turn := Basis(Vector3.UP, toy.yaw)
-	var lean := Basis(Vector3.RIGHT, -toy.tilt)
+	var time := Time.get_ticks_msec() / 1000.0 + toy.x * 3.0
+	var lean := Basis(Vector3.RIGHT, -toy.tilt - brink(toy) * (0.09 + 0.08 * sin(time * 4.3) + 0.03 * sin(time * 9.7)))
 	# 뒤쪽 아래 모서리를 축으로 기운다.
 	var pivot := Vector3(0, 0, -radius * 0.7)
 	toy.node.basis = (lean * turn).scaled(Vector3.ONE * size * bounce)
