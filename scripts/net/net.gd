@@ -19,6 +19,8 @@ signal claimed(key: String, ok: bool)
 signal bought(id: String, by: int)
 ## 누군가 풍선을 터뜨려 선물("star", "credit", "fever")을 받았다.
 signal popped(id: int, by: int, gift: String, amount: float)
+## 함께하는 동안 뽑은 인형 수가 바뀌었다. crowned는 뽑기왕이 바뀌었는지 나타낸다.
+signal score_changed(crowned: bool)
 signal found(id: int, by: int, doll: int, fresh: bool, bagged: bool)
 
 enum Role { ALONE, HOST, GUEST }
@@ -72,7 +74,7 @@ var _join_wait := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_profile()
-	people = {HOST_ID: {"name": profile.name, "color": 0}}
+	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
 	lobby = Lobby.new()
 	add_child(lobby)
 	var api := multiplayer as SceneMultiplayer
@@ -135,6 +137,24 @@ func color_of(id: int) -> Color:
 
 func my_color() -> int:
 	return people[my_id()].color if people.has(my_id()) else 0
+
+
+## 함께하는 사람 가운데 가장 많이 뽑은 사람(뽑기왕). 아직 아무도 뽑지 않았거나 혼자면 0.
+func champion() -> int:
+	if people.size() < 2:
+		return 0
+	var best := 0
+	for id: int in people:
+		if people[id].won > (people[best].won if best else 0):
+			best = id
+	return best
+
+
+func _set_score(id: int, won: int) -> void:
+	if people.has(id):
+		var before := champion()
+		people[id].won = won
+		score_changed.emit(champion() != before)
 
 
 ## 다른 사람이 쓰고 있는 기계인지 알려 준다.
@@ -278,7 +298,7 @@ func _leave(reason: String, reachable := true) -> void:
 		_parting = false
 	_hang_up()
 	role = Role.ALONE
-	people = {HOST_ID: {"name": profile.name, "color": 0}}
+	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
 	occupants.clear()
 	asked = 0
 	left.emit(reason)
@@ -362,7 +382,7 @@ func _on_arrived(id: int) -> void:
 	var color := 0
 	while people.values().any(func(person: Dictionary) -> bool: return person.color == color):
 		color += 1
-	people[id] = {"name": info.name, "color": color}
+	people[id] = {"name": info.name, "color": color, "won": 0}
 	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 	if line:
 		line.set_timeout(32, 5000, 12000)
@@ -505,9 +525,13 @@ func win(key: String, doll: int) -> void:
 
 ## 피버 타임에는 두 개로 센다. 자동 기계(by가 0)가 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
-	for i in Game.doll_copies(key if by > 0 else ""):
+	var copies := Game.doll_copies(key if by > 0 else "")
+	for i in copies:
 		Game.win_doll(doll)
 		Game.add_to_tray(key, doll)
+	if by > 0 and people.size() > 1:
+		_tell(_score, [by, int(people[by].won) + copies])
+		_set_score(by, int(people[by].won) + copies)
 	_tell(_won, [key, doll, by])
 	if by > 0:
 		Game.warm_up()
@@ -923,6 +947,12 @@ func _claimed(key: String, ok: bool, state: Dictionary) -> void:
 		if stage:
 			stage.take_over(key, state)
 	claimed.emit(key, ok)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _score(id: int, won: int) -> void:
+	if role == Role.GUEST:
+		_set_score(id, won)
 
 
 @rpc("authority", "call_remote", "reliable")

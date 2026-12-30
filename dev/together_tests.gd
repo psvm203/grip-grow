@@ -656,6 +656,21 @@ func _check_fun() -> void:
 	same([Game.total_dolls - total, (await see(1, "Game.bag.size()")) - bags[0] + (await see(2, "Game.bag.size()")) - bags[1], Game.tray("claw").size()], [1, 1, 0], "함께 찾아도 한 사람의 가방에만 들어간다")
 	same([Game.hider.is_empty(), await see(2, "Game.hider.is_empty()")], [true, true], "숨은 인형이 모두에게서 사라진다")
 
+	# 두 번째 손님이 많이 뽑아 뽑기왕이 된다.
+	var ids: Array = Net.people.keys()
+	for person: Dictionary in Net.people.values():
+		person.won = 0
+	await ask(1, "pop_out", ["claw", 0])
+	await ask(2, "pop_out", ["claw", 0])
+	await ask(2, "pop_out", ["claw", 0])
+	await wait(0.3)
+	var king := Net.champion()
+	same([Net.people[king].won, king in ids and king != Net.my_id()], [2, true], "많이 뽑은 사람이 뽑기왕이 된다")
+	same(await see(1, "Net.champion()"), king, "모두에게 같은 사람이 뽑기왕이다")
+	same([await see(2, "Net.champion() == Net.my_id()"), main.together.friends[king]._crown.visible], [true, true], "뽑기왕은 왕관을 쓴다")
+	Game.tray("claw").clear()
+	Game.tray_changed.emit("claw")
+
 	await ask(1, "go", ["drawer"])
 	await wait(0.3)
 	await see(2, "Net.wave(%d)" % Net.my_id())

@@ -18,6 +18,7 @@ var _track: Array[Array] = []
 var _yaw := 0.0
 var _speed := 0.0
 var _jelly: Jelly
+var _crown: MeshInstance3D
 
 
 static func create(person: Dictionary) -> Friend:
@@ -29,6 +30,11 @@ static func create(person: Dictionary) -> Friend:
 	friend._label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	friend._label.position.y = 1.62
 	friend.add_child(friend._label)
+	friend._crown = Toys.make("decor/wear_crown", 0.5)
+	friend._crown.set_instance_shader_parameter("tint", Color("ffd45c"))
+	friend._crown.position = Vector3(0, 1.36, 0)
+	friend._crown.visible = false
+	friend.avatar.add_child(friend._crown)
 	friend._bill = Bill.create(Data.ATM_NOTES[0][0])
 	friend._bill.pose(Bill.SIZE.y / 2.0, 1.5)
 	friend._bill.position = Vector3(-0.27, 0.62, 0.32)
@@ -44,6 +50,11 @@ static func create(person: Dictionary) -> Friend:
 func rename(person: Dictionary) -> void:
 	_label.text = person.name
 	_label.modulate = Avatar.COLORS[person.color].lightened(0.45)
+
+
+## 뽑기왕의 머리 위에 왕관을 띄운다.
+func crown(on: bool) -> void:
+	_crown.visible = on
 
 
 ## 이름표는 가까이에서도 화면을 덮지 않게 눈에서 가까울수록 작게 보여 준다.
@@ -95,6 +106,8 @@ func dress(look: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_jelly.step(delta)
+	_crown.rotation.y += delta * 1.2
+	_crown.position.y = 1.36 + sin(Time.get_ticks_msec() / 400.0) * 0.02
 	if _track.is_empty():
 		return
 	var time := Time.get_ticks_msec() / 1000.0 - DELAY

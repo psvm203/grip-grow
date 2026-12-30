@@ -520,7 +520,7 @@ func _hoop_scenes(hoop: HoopMachine) -> void:
 
 ## 연결하지 않고 함께하는 사람이 있는 것처럼 꾸며 찍는다.
 func _show_friends() -> void:
-	Net.people = {1: {"name": "나나", "color": 0}, 2: {"name": "곰돌이", "color": 1}, 3: {"name": "토끼", "color": 2}, 4: {"name": "펭귄", "color": 3}}
+	Net.people = {1: {"name": "나나", "color": 0, "won": 12}, 2: {"name": "곰돌이", "color": 1, "won": 31}, 3: {"name": "토끼", "color": 2, "won": 0}, 4: {"name": "펭귄", "color": 3, "won": 8}}
 	Net.role = Net.Role.HOST
 	Game.players = 4
 	Net.room_changed.emit()

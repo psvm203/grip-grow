@@ -121,6 +121,7 @@ func _ready() -> void:
 	Game.goal_reached.connect(_on_goal)
 	Game.order_changed.connect(func(_happy: bool) -> void: refresh_order())
 	Net.room_changed.connect(_on_room)
+	Net.score_changed.connect(_on_score)
 	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
 	Net.person_gone.connect(func(who: String) -> void: toast("%s 님이 나갔어요" % who, Ui.SOFT, "ui_friends"))
 	Net.bought.connect(_on_friend_bought)
@@ -204,8 +205,17 @@ func _build_wallet() -> void:
 
 ## 함께하는 사람을 색과 이름으로 보여 준다. 혼자일 때는 숨긴다.
 func _on_room() -> void:
+	_list_people()
+	# 여럿일 때만 살 수 있는 업그레이드가 나타나거나 사라진다.
+	if upgrades.visible:
+		upgrades.refresh()
+
+
+## 함께하는 사람의 이름과 뽑은 인형 수. 가장 많이 뽑은 사람은 왕관을 쓴다.
+func _list_people() -> void:
 	Ui.clear(_people)
 	if Net.people.size() > 1:
+		var champion := Net.champion()
 		for id: int in Net.people:
 			var chip := Ui.panel(Color(1, 0.98, 0.965, 0.92), 18, 6, 4)
 			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -214,10 +224,22 @@ func _on_room() -> void:
 			chip.add_child(line)
 			line.add_child(Ui.dot(Net.color_of(id)))
 			line.add_child(Ui.label(Net.name_of(id) + ("(나)" if id == Net.my_id() else "") + " ", 20))
+			if Net.people[id].won > 0:
+				line.add_child(Ui.label("%d " % Net.people[id].won, 20, Color("c98a1e")))
+			if id == champion:
+				line.add_child(Ui.icon("wear_crown", 28))
 			_people.add_child(chip)
-	# 여럿일 때만 살 수 있는 업그레이드가 나타나거나 사라진다.
-	if upgrades.visible:
-		upgrades.refresh()
+
+
+## 이만큼 뽑은 뒤부터 뽑기왕이 바뀌면 알려 준다.
+const CROWN_NEWS := 5
+
+
+func _on_score(crowned: bool) -> void:
+	_list_people()
+	var champion := Net.champion()
+	if crowned and champion and Net.people[champion].won >= CROWN_NEWS:
+		toast("%s 뽑기왕이 되었어요!" % ("내가" if champion == Net.my_id() else Net.name_of(champion) + " 님이"), Net.color_of(champion), "wear_crown")
 
 
 func _on_friend_bought(id: String, by: int) -> void:

@@ -30,6 +30,7 @@ func _init(owner_game: Node3D) -> void:
 func _ready() -> void:
 	Net.stage = self
 	Net.room_changed.connect(_match_people)
+	Net.score_changed.connect(func(_crowned: bool) -> void: _crown_champion())
 
 
 func _exit_tree() -> void:
@@ -44,15 +45,23 @@ func _match_people() -> void:
 			friends.erase(id)
 		else:
 			(friends[id] as Friend).rename(Net.people[id])
+	_crown_champion()
 	# 새로 온 사람에게도 내 모습이 보이게 다시 보낸다.
 	_look = {}
 	_pose = []
+
+
+func _crown_champion() -> void:
+	var champion := Net.champion()
+	for id: int in friends:
+		(friends[id] as Friend).crown(id == champion)
 
 
 func _friend(id: int) -> Friend:
 	if not friends.has(id) and Net.people.has(id) and id != Net.my_id():
 		friends[id] = Friend.create(Net.people[id])
 		add_child(friends[id])
+		_crown_champion()
 	return friends.get(id)
 
 
