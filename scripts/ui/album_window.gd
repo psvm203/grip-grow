@@ -1,6 +1,6 @@
 class_name AlbumWindow
 extends GameWindow
-## 도감: 인형마다 1개, 10개, 100개를 모으면 수입이 증가한다.
+## 도감: 인형마다 1개, 10개, 100개를 모으거나 반짝이 인형을 뽑으면 수입이 증가한다.
 
 var _grid: GridContainer
 var _bonus: Label
@@ -12,7 +12,7 @@ func _ready() -> void:
 	_bonus = Ui.label("", 25, Color("3f9a6b"))
 	chip.add_child(_bonus)
 	add_to_title(chip)
-	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p 늘어나요." % [Data.ALBUM_BONUS[0], Data.ALBUM_BONUS[1], Data.ALBUM_BONUS[2]], 21, Ui.SOFT))
+	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p, 반짝이 인형을 뽑으면 +%d%%p 늘어나요." % (Data.ALBUM_BONUS + [Data.ALBUM_SHINY]), 21, Ui.SOFT))
 	_grid = GridContainer.new()
 	_grid.columns = 8
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -28,7 +28,7 @@ func _ready() -> void:
 func refresh() -> void:
 	_bonus.text = "수입 +%d%%p" % Game.album_percent()
 	Ui.clear(_grid)
-	for doll in Data.DOLLS.size():
+	for doll in Data.PLAIN_DOLLS.size():
 		_grid.add_child(_make_card(doll))
 
 
@@ -44,10 +44,16 @@ func _make_card(doll: int) -> Control:
 	var rows := Ui.column(1)
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(rows)
+	var shiny := Data.shiny(doll)
+	var pictures := Ui.row(-14)
+	pictures.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_child(pictures)
 	var picture := Ui.icon("doll_" + info.id, 78)
 	if count == 0:
 		picture.modulate = Color(0.35, 0.28, 0.42, 0.28)
-	rows.add_child(picture)
+	pictures.add_child(picture)
+	if Game.collected[shiny] > 0:
+		pictures.add_child(Ui.icon("doll_" + Data.DOLLS[shiny].id, 78))
 	rows.add_child(Ui.label(info.name if count > 0 else "???", 19, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	var status := "%d개" % count
 	if count == 0:
@@ -57,8 +63,15 @@ func _make_card(doll: int) -> Control:
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
 	rows.add_child(steps)
 	for goal in Data.ALBUM_STEPS:
-		var pip := Ui.panel(Ui.GOLD if count >= goal else Color("e9dfec"), 8, 0, 0)
-		pip.custom_minimum_size = Vector2(36, 18)
-		pip.add_child(Ui.label(str(goal), 13, Color.WHITE if count >= goal else Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		steps.add_child(pip)
+		steps.add_child(_pip(Ui.label(str(goal), 13, Color.WHITE if count >= goal else Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER), count >= goal))
+	var star := Ui.icon("ui_star", 15)
+	star.modulate = Color.WHITE if Game.collected[shiny] > 0 else Color(0.6, 0.55, 0.65, 0.45)
+	steps.add_child(_pip(star, Game.collected[shiny] > 0))
 	return card
+
+
+static func _pip(inside: Control, done: bool) -> Control:
+	var pip := Ui.panel(Ui.GOLD if done else Color("e9dfec"), 8, 0, 0)
+	pip.custom_minimum_size = Vector2(32, 18)
+	pip.add_child(inside)
+	return pip

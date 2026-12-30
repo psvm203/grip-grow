@@ -15,6 +15,12 @@ const UPSET_TIME := 1.3
 const BRAKE := 1.5
 ## 인형을 옮길 때는 기계가 스스로 움직이므로 덜 미끄러진다.
 const CARRY_BRAKE := 3.0
+## 놓치기 전에 인형이 미끄러지는 시간(초). 이때 한 번 더 누르면 꽉 쥐어 놓치지 않는다. 쥘 때마다 짧아진다.
+const SLIDE_TIME: Array[float] = [0.6, 0.45, 0.32]
+## 꽉 쥔 인형이 또 미끄러질 확률.
+const SLIDE_AGAIN := 0.75
+## 미끄러지지 않을 때 누르면 이만큼(초) 다시 쥐지 못한다.
+const CRAMP_TIME := 0.6
 ## 띠 조명이 차례로 바뀌는 색.
 const GLOW_COLORS: Array[Color] = [Color("ff9ecb"), Color("c9a6ff"), Color("93cbff"), Color("9ff0cf"), Color("ffd98f")]
 
@@ -45,6 +51,14 @@ var _cable: MeshInstance3D
 var _trolley: Node3D
 var _rail: Node3D
 var _face: MeshInstance3D
+var _face_size := 1.0
+## 이번 판에 꽉 쥔 횟수.
+var squeezes := 0
+var _cramp := 0.0
+var _squeeze := 0.0
+var _straining := false
+## 인형을 지켰거나 뽑은 뒤 웃는 남은 시간.
+var _glad := 0.0
 ## 인형을 놓친 뒤 우는 표정을 짓는 남은 시간.
 var _upset := 0.0
 var _stick: Node3D
@@ -209,7 +223,7 @@ func _apply_levels() -> void:
 		_fingers.append(arm)
 	_hub.scale = Vector3.ONE * size
 	# 집게를 키워도 얼굴이 기계 천장에 가려지지 않게 몸통은 조금만 커진다.
-	_face.scale = Vector3.ONE * minf(size, 1.1) / size
+	_face_size = minf(size, 1.1) / size
 
 
 func max_speed() -> float:
@@ -231,13 +245,26 @@ func grab_limit() -> int:
 ## 인형을 출구까지 놓치지 않을 확률. accuracy는 0(가장자리) ~ 1(정중앙).
 static func hold_chance(grade: int, accuracy: float) -> float:
 	var force := Game.level("claw_force")
-	var grip := 0.59 + 0.075 * force + 0.05 * Game.level("claw_legs") + 0.02 * Game.level("claw_magnet")
 	var hard := pow(Data.GRADE_HOLD[grade], 1.0 - 0.09 * force)
-	return clampf(grip * (0.3 + 0.8 * accuracy) * hard, 0.02, 0.98)
+	return clampf(_grip() * (0.3 + 0.8 * accuracy) * hard, 0.02, 0.98)
+
+
+## 기본값은 놓치기 전에 꽉 쥐는 사람의 솜씨까지 더해 dev/balance.gd로 맞춘 값이다.
+static func _grip() -> float:
+	return 0.31 + 0.075 * Game.level("claw_force") + 0.05 * Game.level("claw_legs") + 0.02 * Game.level("claw_magnet")
 
 
 func busy() -> bool:
 	return state != State.MOVE
+
+
+func finish_attempt() -> void:
+	super()
+	trick("streak_claw", streak)
+
+
+func dolls_inside() -> Array:
+	return bodies.map(func(body: RigidBody3D) -> Array: return [body.get_meta("doll"), body.get_child(1)])
 
 
 func target_count() -> int:
@@ -280,16 +307,21 @@ func _step(delta: float) -> void:
 				state = State.UP
 				_travel = 0.0
 				_path = (TOP - height) / drop_speed() + pos.distance_to(EXIT) / max_speed() + 0.2
+				for item in _held:
+					# 집게가 아무리 빨라도 미끄러지는 모습은 끝까지 보여 준다.
+					item.slip = maxf(item.slip, 0.06 + _slide_length())
 				sound.emit("claw_up")
 		State.UP:
 			_glide(Vector2.ZERO, delta)
 			height = move_toward(height, TOP, drop_speed() * delta)
+			_hold_tight(delta)
 			_carry(delta)
 			if state == State.UP and height >= TOP:
 				state = State.CARRY
 		State.CARRY:
 			var offset := EXIT - pos
 			_glide(offset.normalized() * minf(max_speed(), sqrt(offset.length() * 2.0 * max_speed() * CARRY_BRAKE)), delta, CARRY_BRAKE)
+			_hold_tight(delta)
 			_carry(delta)
 			if state == State.CARRY and offset.length() < 0.03 + max_speed() * delta:
 				pos = EXIT
@@ -298,6 +330,8 @@ func _step(delta: float) -> void:
 				_timer = 0.5
 				for item in _held:
 					_deliver(item)
+				if not _held.is_empty():
+					_glad = UPSET_TIME
 				_held.clear()
 		State.OPEN:
 			_open = move_toward(_open, 1.0, delta * 4.0)
@@ -336,6 +370,8 @@ func _grab() -> void:
 	var grip := Vector3(claw_at.x, height - REACH * _hub.scale.x, claw_at.y)
 	var radius := grab_radius()
 	var near: Array[Dictionary] = []
+	squeezes = 0
+	_cramp = 0.0
 	for body in bodies:
 		var flat := _flat(body).distance_to(claw_at)
 		if flat <= radius and absf(body.position.y - grip.y) < 0.2:
@@ -360,6 +396,51 @@ func _grab() -> void:
 	if _held.is_empty():
 		_upset = UPSET_TIME
 	sound.emit("grab" if not _held.is_empty() else "claw_empty")
+
+
+## 미끄러지는 시간을 옮기는 길이에 견준 값.
+func _slide_length() -> float:
+	# 꽉 쥐기를 처음 배울 때는 넉넉하게 기다려 준다.
+	var slow := 2.2 if played and not Game.knows("squeeze") else 1.0
+	return SLIDE_TIME[mini(squeezes, SLIDE_TIME.size() - 1)] * slow / _path
+
+
+## 미끄러진 정도(0~1).
+func _slide(item: Dictionary) -> float:
+	return clampf((_travel - item.slip) / _slide_length() + 1.0, 0.0, 1.0) if item.slip < INF else 0.0
+
+
+## 들고 있는 인형이 미끄러지는 중인지. 지금 누르면 꽉 쥔다.
+func sliding() -> bool:
+	return (state == State.UP or state == State.CARRY) and _held.any(func(item: Dictionary) -> bool: return _slide(item) > 0.0)
+
+
+## 미끄러지는 동안 누르면 꽉 쥐어 떨어지지 않게 한다. 엉뚱한 때에 누르면 손에 쥐가 나 잠깐 쥐지 못한다.
+func _hold_tight(delta: float) -> void:
+	_cramp = maxf(0.0, _cramp - delta)
+	if sliding() and not _straining:
+		sound.emit("creak")
+		if played and not Game.knows("squeeze"):
+			message.emit("지금 클릭!", Color("ff86ac"))
+	_straining = sliding()
+	if not input_fire or _cramp > 0.0:
+		return
+	if not _straining:
+		_cramp = CRAMP_TIME
+		sound.emit("clunk")
+		return
+	for item in _held:
+		if _slide(item) > 0.0:
+			var soonest := _travel + _slide_length() + 0.03
+			item.slip = randf_range(soonest, 0.95) if randf() < SLIDE_AGAIN and soonest < 0.95 else INF
+	squeezes += 1
+	_straining = false
+	_squeeze = 1.0
+	_glad = 0.6
+	sound.emit("squeeze")
+	trick("save_claw")
+	if played:
+		Game.learn("squeeze")
 
 
 func _carry(delta: float) -> void:
@@ -427,6 +508,9 @@ func _update_look(delta: float, push: Vector2) -> void:
 	# 다음 조작을 시작할 수 있게 되거나 다른 인형을 아직 들고 있으면 표정이 돌아온다.
 	if state == State.MOVE or not _held.is_empty():
 		_upset = maxf(0.0, _upset - delta)
+	_glad = maxf(0.0, _glad - delta)
+	# 미끄러지기 시작한 것은 _hold_tight가 알아채고 소리를 낸다. 여기서는 끝난 것만 지운다.
+	_straining = _straining and sliding()
 	_draw(delta)
 
 
@@ -439,23 +523,28 @@ func _draw(delta: float) -> void:
 	claw_at = Vector2(hang.x, hang.z)
 	_hub.position = hang
 	_hub.rotation = Vector3(-_swing.y * 0.8, 0, _swing.x * 0.8)
-	var end := hang + Vector3(0, 0.3 * _hub.scale.y * _face.scale.y, 0)
+	var end := hang + Vector3(0, 0.3 * _hub.scale.y * _face_size, 0)
 	var line := anchor - end
 	_cable.position = (anchor + end) / 2.0
 	_cable.scale = Vector3(1, maxf(0.01, line.length()), 1)
 	_cable.rotation = Vector3(atan2(line.z, line.y), 0, -atan2(line.x, line.y))
-	var angle := 0.12 if _holding or not _held.is_empty() else lerpf(0.42, -0.62, _open)
+	# 꽉 쥐는 순간 집게가 움찔하고 다리를 더 오므린다.
+	_squeeze = move_toward(_squeeze, 0.0, delta * 3.5)
+	_face.basis = Basis(Vector3.FORWARD, sin(Time.get_ticks_msec() * 0.06) * 0.07 if _straining else 0.0).scaled(Vector3(1.0 + 0.22 * _squeeze, 1.0 - 0.16 * _squeeze, 1.0 + 0.22 * _squeeze) * _face_size)
+	var angle := 0.12 + 0.2 * _squeeze - (0.1 if _straining else 0.0) if _holding or not _held.is_empty() else lerpf(0.42, -0.62, _open)
 	for arm in _fingers:
 		(arm.get_node("Finger") as Node3D).rotation.x = lerp_angle((arm.get_node("Finger") as Node3D).rotation.x, angle, minf(1.0, delta * 14.0))
 	for item in _held:
 		item.blend = minf(1.0, item.blend + delta * 4.0)
 		var body: RigidBody3D = item.body
 		var sway := Vector3.ZERO
-		if item.slip < INF:
-			# 곧 떨어질 인형은 조금씩 미끄러진다.
-			sway.y = -0.07 * clampf((_travel - item.slip + 0.25) / 0.25, 0.0, 1.0)
+		var slide := _slide(item)
+		if slide > 0.0:
+			# 곧 떨어질 인형은 바들바들 떨면서 미끄러진다.
+			sway = Vector3(sin(Time.get_ticks_msec() * 0.055) * 0.014, -0.085 * slide, 0)
 		body.position = (item.from as Vector3).lerp(hang + Vector3(0, -REACH * _hub.scale.y, 0) + item.offset + sway, item.blend)
-	_face.mesh = Toys.mesh("machines/claw_hub_sad" if _upset > 0.0 else "machines/claw_hub")
+	var mood := "_sad" if _upset > 0.0 else "_strain" if _straining else "_glad" if _glad > 0.0 else ""
+	_face.mesh = Toys.mesh("machines/claw_hub" + mood)
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
 	_marker.visible = played and state <= State.DOWN and Game.level("claw_aim") > 0
 	if _marker.visible:
@@ -594,13 +683,15 @@ func _dropping() -> Array[int]:
 
 
 func _flags() -> int:
-	return state | (8 if not _held.is_empty() else 0) | (16 if _upset > 0.0 else 0)
+	return state | (8 if not _held.is_empty() else 0) | (16 if _upset > 0.0 else 0) | (32 if _straining else 0) | (64 if _glad > 0.0 else 0)
 
 
 func _read_flags(flags: int) -> void:
 	state = mini(flags & 7, State.OPEN) as State
 	_holding = (flags & 8) != 0
 	_upset = 1.0 if (flags & 16) != 0 else 0.0
+	_straining = (flags & 32) != 0
+	_glad = 1.0 if (flags & 64) != 0 else 0.0
 
 
 func _tool() -> PackedFloat32Array:

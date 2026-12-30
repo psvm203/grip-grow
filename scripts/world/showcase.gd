@@ -1,0 +1,90 @@
+class_name Showcase
+extends Node3D
+## 귀하거나 처음 보는 인형을 뽑으면 화면 오른쪽에 크게 보여 준다. 카메라의 자식으로 쓰며, 조작을 막지 않는다.
+
+const PLACE := Vector3(0.33, -0.02, -1.0)
+const SIZE := 0.27
+## 이 등급부터 늘 보여 준다.
+const RARE := 3
+
+var _queue: Array[Dictionary] = []
+var _busy := false
+
+
+## 보여 줄 만한 인형인지 살펴 차례에 넣는다. fresh는 처음 뽑은 인형인지 나타낸다.
+func offer(doll: int, fresh: bool) -> void:
+	var grade: int = Data.DOLLS[doll].grade
+	var shiny := Data.is_shiny(doll)
+	if not shiny and not fresh and grade < RARE:
+		return
+	# 밀려 있으면 귀한 것만 남긴다.
+	if _queue.size() >= 2 and not shiny:
+		return
+	_queue.append({"doll": doll, "fresh": fresh, "shiny": shiny, "grade": grade})
+	if not _busy:
+		_next()
+
+
+func clear() -> void:
+	_queue.clear()
+	for child in get_children():
+		child.queue_free()
+	_busy = false
+
+
+func _next() -> void:
+	_busy = not _queue.is_empty()
+	if not _busy:
+		return
+	var item: Dictionary = _queue.pop_front()
+	var color: Color = Color("ffd45c") if item.shiny else Data.GRADE_COLORS[item.grade]
+	var stand := Node3D.new()
+	stand.position = PLACE
+	add_child(stand)
+	var rays := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * (0.8 if item.shiny or item.grade >= RARE else 0.6)
+	rays.mesh = quad
+	var glow := ShaderMaterial.new()
+	glow.shader = load("res://shaders/rays.gdshader")
+	glow.set_shader_parameter("color", color)
+	glow.set_shader_parameter("rainbow", 1.0 if item.shiny else 0.0)
+	glow.set_shader_parameter("power", 0.6 if item.shiny else 0.85)
+	glow.render_priority = 9
+	rays.material_override = glow
+	rays.position.z = -0.12
+	rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stand.add_child(rays)
+	var toy := Toys.doll(item.doll, SIZE)
+	toy.position.y = -SIZE * 0.5
+	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spin := Node3D.new()
+	spin.add_child(toy)
+	stand.add_child(spin)
+	var words := "%s %s" % [Data.GRADES[item.grade], Data.DOLLS[item.doll].name]
+	var label := Toys.label(words, 0.05, color.lerp(Color.WHITE, 0.25), color.darkened(0.55))
+	label.position = Vector3(0, -SIZE * 0.5 - 0.05, 0.05)
+	label.no_depth_test = true
+	label.render_priority = 11
+	label.outline_render_priority = 10
+	stand.add_child(label)
+	if item.fresh:
+		var badge := Toys.label("NEW!", 0.062, Color("fff4b8"), Color("d9527c"))
+		badge.position = Vector3(-0.15, SIZE * 0.5 + 0.02, 0.06)
+		badge.rotation.z = 0.2
+		badge.no_depth_test = true
+		badge.render_priority = 11
+		badge.outline_render_priority = 10
+		stand.add_child(badge)
+	Sfx.play("fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
+	if item.shiny or item.grade >= RARE:
+		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.1)), 40 if item.shiny else 22, 0.22)
+	var time: float = 2.6 if item.shiny else 1.9 if item.grade >= RARE else 1.5
+	stand.scale = Vector3.ONE * 0.05
+	var tween := stand.create_tween()
+	tween.tween_property(stand, "scale", Vector3.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(spin, "rotation:y", TAU * (1.0 + time * 0.35), time).from(-PI).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(stand, "scale", Vector3.ONE * 0.01, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void:
+		stand.queue_free()
+		_next())

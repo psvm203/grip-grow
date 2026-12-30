@@ -1,0 +1,172 @@
+class_name Customer
+extends Node3D
+## 인형을 주문하러 온 손님. 판매대 옆에 서서 말풍선으로 원하는 인형을 보여 주고, 받으면 안고 돌아간다.
+## 판매대의 자식으로 쓴다.
+
+const SPOT := Vector3(-1.72, 0, 1.2)
+const DOOR := Vector3(-0.9, 0, 4.6)
+## 주문한 인형을 받을 때는 잘 보이게 판매대 위로 뛰어오른다.
+const STAGE := Vector3(-1.02, 0.99, -0.02)
+const SIZE := 1.25
+## 뛰는 횟수와 걸리는 시간(초): [오갈 때, 판매대에 뛰어오를 때]
+const HOPS: Array[int] = [5, 1]
+const WALK_TIME: Array[float] = [1.7, 0.42]
+## 받기로 한 인형이 오지 않아도 이만큼(초) 뒤에는 돌아간다.
+const LAST_WAIT := 4.0
+const THANKS: Array[String] = ["고마워요!\n꼭 갖고 싶었어요!", "와, 이거예요!\n이거!", "드디어 만났다!", "평생 아낄게요!", "최고의 가게예요!", "꼬옥… 행복해요."]
+
+enum Mood { AWAY, COMING, WAITING, CLIMBING, CHEERING, LEAVING }
+
+var mood := Mood.AWAY
+## 바라볼 곳(주인공의 위치).
+var watch := Vector3.ZERO
+
+var _body: Node3D
+var _toy: MeshInstance3D
+var _jelly: Jelly
+var _bubble: SpeechBubble
+var _walk := 1.0
+var _from := DOOR
+var _to := SPOT
+var _phase := 0.0
+var _wait := 0.0
+
+
+func _ready() -> void:
+	_bubble = SpeechBubble.new()
+	add_child(_bubble)
+	visible = false
+	if not Game.order.is_empty():
+		_dress()
+		_stay()
+
+
+## 새로 온 손님을 맞는다.
+func come() -> void:
+	_dress()
+	_set_out(Mood.COMING, DOOR, SPOT)
+	_puff()
+
+
+## 주문한 인형을 받기로 했다. 판매대 위로 뛰어올라 기다린다.
+func expect() -> void:
+	if mood == Mood.WAITING or mood == Mood.COMING:
+		_bubble.hush()
+		_wait = LAST_WAIT
+		_set_out(Mood.CLIMBING, SPOT, STAGE)
+
+
+func go() -> void:
+	if mood != Mood.AWAY and mood != Mood.LEAVING:
+		_bubble.hush()
+		_set_out(Mood.LEAVING, position, DOOR)
+
+
+## 인형을 안는 자리(판매대 기준).
+static func arms() -> Vector3:
+	return STAGE + Vector3(0.1, 0.4, 0.4)
+
+
+## 기다리던 인형을 품에 안았다.
+func receive(doll: int) -> void:
+	if mood != Mood.CLIMBING and mood != Mood.CHEERING:
+		return
+	mood = Mood.CHEERING
+	position = STAGE
+	_wait = 2.0
+	if is_instance_valid(_toy):
+		_toy.queue_free()
+	_toy = Toys.doll(doll, 0.36)
+	_toy.position = Vector3(0, 0.3, 0.45)
+	_body.add_child(_toy)
+	_jelly.kick(1.6)
+	_bubble.position = Vector3(0.55, SIZE + 0.16, 0.2)
+	_bubble.say(THANKS.pick_random())
+	Effects.burst(get_parent(), to_global(Vector3(0, 1.2, 0.3)), Color.WHITE, 18, "heart", 3.0, 0.2)
+	Effects.burst(get_parent(), to_global(Vector3(0, 0.8, 0.3)), Color("ffe28a"), 22, "sparkle", 3.2, 0.18)
+
+
+func _set_out(next: Mood, from: Vector3, to: Vector3) -> void:
+	mood = next
+	_from = from
+	_to = to
+	_walk = 0.0
+	_step()
+
+
+func _dress() -> void:
+	if is_instance_valid(_body):
+		_body.queue_free()
+	_body = Node3D.new()
+	add_child(_body)
+	var look := DrawerCabinet.dressed_doll({"doll": int(Game.order.who), "wear": int(Game.order.wear), "wear_color": int(Game.order.color)}, SIZE, Vector3.ZERO)
+	_body.add_child(look)
+	_jelly = Jelly.new(look)
+	_bubble.position = Vector3(0.1, SIZE + 0.62, 0)
+	visible = true
+
+
+func _stay() -> void:
+	mood = Mood.WAITING
+	position = SPOT
+	_bubble.ask("doll_" + String(Data.DOLLS[int(Game.order.doll)].id), "×%d" % Game.order_price())
+
+
+func _puff() -> void:
+	if is_inside_tree():
+		Effects.burst(get_parent(), get_parent().to_global(DOOR + Vector3(0, 0.6, 0)), Color("fff6fb"), 16, "sparkle", 2.0, 0.28)
+
+
+## 통통 뛰며 오간다. 문 앞에서는 작아져 사라진다.
+func _step() -> void:
+	var climb := int(mood == Mood.CLIMBING)
+	position = _from.lerp(_to, _walk) + Vector3(0, absf(sin(_walk * PI * HOPS[climb])) * [0.28, 0.5][climb], 0)
+	# 판매대 위에서는 화면을 가리지 않게 조금 작아진다.
+	var small := 0.8 if position.y > 0.5 or mood == Mood.CLIMBING else 1.0
+	scale = Vector3.ONE * maxf(0.001, small * smoothstep(0.0, 0.9, position.distance_to(DOOR)))
+
+
+func _process(delta: float) -> void:
+	if mood == Mood.AWAY:
+		return
+	_phase += delta
+	_jelly.step(delta)
+	var way: Vector3 = (get_parent() as Node3D).to_local(watch) - position
+	var turn := atan2(way.x, way.z)
+	match mood:
+		Mood.COMING, Mood.CLIMBING, Mood.LEAVING:
+			var climb := int(mood == Mood.CLIMBING)
+			var hop := floori(_walk * HOPS[climb])
+			_walk = minf(1.0, _walk + delta / WALK_TIME[climb])
+			_step()
+			if floori(_walk * HOPS[climb]) != hop:
+				_jelly.kick(0.9)
+			if climb == 0:
+				turn = atan2(_to.x - _from.x, _to.z - _from.z)
+			if _walk >= 1.0:
+				_arrive()
+		Mood.WAITING:
+			# 가끔 발돋움하며 가게 안을 두리번거린다.
+			var peek := smoothstep(0.75, 1.0, sin(_phase * 0.9))
+			_body.position.y = absf(sin(_phase * 8.0)) * 0.07 * peek
+			_body.rotation.z = sin(_phase * 1.6) * 0.03
+		Mood.CHEERING:
+			if is_instance_valid(_toy):
+				_body.position.y = absf(sin(_phase * 8.5)) * 0.2
+				_body.rotation.z = sin(_phase * 8.5) * 0.08
+			_wait -= delta
+			if _wait <= 0.0:
+				_body.position.y = 0.0
+				_body.rotation.z = 0.0
+				go()
+	_body.rotation.y = lerp_angle(_body.rotation.y, turn, 1.0 - exp(-delta * 7.0))
+
+
+func _arrive() -> void:
+	match mood:
+		Mood.COMING: _stay()
+		Mood.CLIMBING: mood = Mood.CHEERING
+		Mood.LEAVING:
+			_puff()
+			mood = Mood.AWAY
+			visible = false

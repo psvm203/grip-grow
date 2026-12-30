@@ -26,6 +26,7 @@ var wallet: Callable
 var muted := false
 ## 점원이 바라볼 곳.
 var watch := Vector3.ZERO
+var customer: Customer
 
 var _keeper: Node3D
 var _keeper_jelly: Jelly
@@ -94,10 +95,11 @@ func has_room() -> bool:
 
 
 ## 인형 하나를 판다. hurry(0~1)가 클수록 빨리 넘긴다. to_player가 참이면 별이 주인공에게 날아온다.
-func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
+func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool, wanted := false) -> void:
 	pending += price
 	_toys += 1
-	_talk(doll)
+	if not wanted:
+		_talk(doll)
 	var spot := SPOTS[_next % SPOTS.size()]
 	_next += 1
 	var start := to_local(from)
@@ -116,15 +118,22 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool)
 	tween.tween_property(toy, "scale", size, lerpf(0.34, 0.1, hurry)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(func() -> void:
 		pending = maxf(0.0, pending - price)
-		_ring(doll, price, hurry, to_player))
-	# 점원이 인형을 받아 안는다.
+		_ring(doll, price, 0.0 if wanted else hurry, to_player, wanted))
+	# 점원이 인형을 받아 안는다. 주문한 인형은 손님이 받아 안는다.
 	var arms := KEEPER + Vector3(0, 0.98, 0.5)
+	if wanted and customer:
+		arms = Customer.arms()
 	tween.tween_interval(lerpf(0.12, 0.0, hurry))
 	tween.tween_method(func(t: float) -> void:
 		toy.position = spot.lerp(arms, t) + Vector3(0, sin(t * PI) * 0.2, 0)
 		toy.scale = size * lerpf(1.0, 0.75, t)
 		toy.rotation.y = t * TAU, 0.0, 1.0, lerpf(0.34, 0.2, hurry))
 	tween.tween_callback(func() -> void:
+		if wanted and customer:
+			customer.receive(doll)
+			Sfx.play("order_done")
+			toy.visible = false
+			return
 		_joy = 1.0
 		_keeper_jelly.kick(1.1)
 		if _heart_wait <= 0.0:
@@ -151,7 +160,7 @@ func _talk(doll: int) -> void:
 
 
 ## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.
-func _ring(doll: int, price: float, hurry: float, to_player: bool) -> void:
+func _ring(doll: int, price: float, hurry: float, to_player: bool, wanted: bool) -> void:
 	_open = 1.0
 	_display.text = Data.short(price)
 	_display.pixel_size = minf(0.09, 0.62 / maxf(1.0, _display.text.length())) / 96.0
@@ -162,7 +171,7 @@ func _ring(doll: int, price: float, hurry: float, to_player: bool) -> void:
 		Effects.burst(self, to_global(REGISTER + Vector3(0, 0.2, 0.3)), Color("ffe28a"), 8, "sparkle", 1.7, 0.11)
 	if not to_player or not wallet.is_valid():
 		return
-	var count := clampi(2 + int(Data.DOLLS[doll].grade), 2, 8)
+	var count := clampi(2 + int(Data.DOLLS[doll].grade) + (6 if wanted else 0) + (6 if Data.is_shiny(doll) else 0), 2, 14)
 	if hurry > 0.5:
 		count = ceili(count / 3.0)
 	for i in mini(count, MAX_STARS - _stars):

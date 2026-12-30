@@ -17,6 +17,8 @@ signal person_gone(person_name: String)
 signal claimed(key: String, ok: bool)
 ## 다른 사람이 업그레이드를 샀다.
 signal bought(id: String, by: int)
+## 누군가 풍선을 터뜨려 선물("star", "credit", "fever")을 받았다.
+signal popped(id: int, by: int, gift: String, amount: float)
 
 enum Role { ALONE, HOST, GUEST }
 
@@ -155,7 +157,7 @@ func load_profile() -> void:
 	profile.name = clean_name(profile.name)
 	if profile.id.is_empty():
 		profile.id = Crypto.new().generate_random_bytes(8).hex_encode()
-		profile.name = clean_name(Data.DOLLS.pick_random().name)
+		profile.name = clean_name(Data.PLAIN_DOLLS.pick_random().name)
 
 
 func save_profile() -> void:
@@ -500,16 +502,56 @@ func win(key: String, doll: int) -> void:
 		_count_win(key, doll, 0 if key.begins_with("auto_") else HOST_ID)
 
 
+## 피버 타임에는 두 개로 센다. 자동 기계(by가 0)가 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
-	Game.win_doll(doll)
-	Game.add_to_tray(key, doll)
+	for i in Game.doll_copies():
+		Game.win_doll(doll)
+		Game.add_to_tray(key, doll)
 	_tell(_won, [key, doll, by])
+	if by > 0:
+		Game.warm_up()
 	if by != HOST_ID and stage:
 		stage.show_win(key, doll, by)
 
 
-func tell_sale(doll: int, from: Vector3, price: float, hurry: float, by: int) -> void:
-	_tell(_sold, [doll, from, price, hurry, by])
+## 사람이 기계로 솜씨를 보였다. value가 0 이상이면 이어서 해낸 횟수, 아니면 한 번 더 해낸 것이다.
+func trick(type: String, value := -1) -> void:
+	if role == Role.GUEST:
+		_trick.rpc_id(HOST_ID, type, value)
+	else:
+		_count_trick(type, value)
+
+
+func _count_trick(type: String, value: int) -> void:
+	if value < 0:
+		Game.progress_missions([type], 1.0)
+	else:
+		Game.reach_mission(type, value)
+
+
+func tell_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
+	_tell(_sold, [doll, from, price, hurry, by, wanted])
+
+
+## 떠다니는 풍선을 터뜨린다.
+func pop(id: int) -> void:
+	if role == Role.GUEST:
+		_pop.rpc_id(HOST_ID, id)
+	else:
+		_open_gift(id, HOST_ID)
+
+
+## 크레딧은 터뜨린 사람의 지갑에 넣는다.
+func _open_gift(id: int, by: int) -> void:
+	var gift := Game.pop_balloon(id)
+	if gift.is_empty():
+		return
+	if gift[0] == "credit" and by == HOST_ID:
+		Game.add_credit(gift[1])
+	elif gift[0] == "credit":
+		_record(by).coins += gift[1]
+	_tell(_popped, [id, by, gift[0], gift[1]])
+	popped.emit(id, by, gift[0], gift[1])
 
 
 func tell_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
@@ -643,10 +685,18 @@ func _sell(doll: int, from: Vector3, hurry: float) -> void:
 	bag.remove_at(place)
 	from = _inside(from)
 	hurry = clampf(hurry, 0.0, 1.0) if is_finite(hurry) else 0.0
+	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
 	if stage:
-		stage.show_sale(doll, from, price, hurry, id)
-	tell_sale(doll, from, price, hurry, id)
+		stage.show_sale(doll, from, price, hurry, id, wanted)
+	tell_sale(doll, from, price, hurry, id, wanted)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _pop(balloon: int) -> void:
+	var id := _asker()
+	if id:
+		_open_gift(balloon, id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -654,6 +704,12 @@ func _win(key: String, doll: int) -> void:
 	var id := _asker()
 	if id and _is_doll(doll) and stage and stage.has_machine(key):
 		_count_win(key, doll, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _trick(type: String, value: int) -> void:
+	if _asker() and Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type)):
+		_count_trick(type, mini(value, 100))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -828,9 +884,18 @@ func _won(key: String, doll: int, by: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sold(doll: int, from: Vector3, price: float, hurry: float, by: int) -> void:
+func _sold(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
 	if role == Role.GUEST and stage:
-		stage.show_sale(doll, from, price, hurry, by)
+		stage.show_sale(doll, from, price, hurry, by, wanted)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _popped(id: int, by: int, gift: String, amount: float) -> void:
+	if role != Role.GUEST:
+		return
+	if gift == "credit" and by == my_id():
+		Game.add_credit(int(amount))
+	popped.emit(id, by, gift, amount)
 
 
 @rpc("authority", "call_remote", "reliable")

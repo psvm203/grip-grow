@@ -209,6 +209,11 @@ func _push(toy: Toy) -> void:
 	toy.yaw_goal += signf(arm) * MAX_TURN * (1.0 - straight)
 
 
+func _on_fallen(toy: Toy) -> void:
+	if toy.tier == TIERS - 1:
+		trick("top_push")
+
+
 func _save_state() -> Dictionary:
 	var result := super()
 	result.x = rod.x

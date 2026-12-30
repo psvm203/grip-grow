@@ -244,6 +244,7 @@ func _hop() -> void:
 
 func _take_prize() -> void:
 	_taken = number_at(at)
+	trick("far_yut", _taken)
 	sound.emit("stop")
 	_enter(State.PRIZE)
 
@@ -263,6 +264,10 @@ func _reset_game() -> void:
 
 
 # ------------------------------------------------------------------ 상품
+func dolls_inside() -> Array:
+	return range(PRIZES).filter(func(i: int) -> bool: return prizes[i] >= 0).map(func(i: int) -> Array: return [prizes[i], _dolls[i]])
+
+
 func _roll_prize(number: int) -> int:
 	var top := Data.top_grade(Game.level("shop"))
 	var grade := top if number == PRIZES else PRIZE_GRADES[number - 1]
@@ -280,11 +285,7 @@ func _roll_prize(number: int) -> int:
 			low = maxi(low, other)
 		elif i > number - 1:
 			high = mini(high, other)
-	return _doll_of(clampi(grade, low, maxi(low, high)))
-
-
-func _doll_of(grade: int) -> int:
-	return Data.dolls_of(kind).filter(func(doll: int) -> bool: return Data.DOLLS[doll].grade == grade).pick_random()
+	return Game.maybe_shiny(Game.doll_of(kind, clampi(grade, low, maxi(low, high))))
 
 
 func refill(instant := false) -> void:
@@ -309,7 +310,7 @@ func _raise_prizes() -> void:
 		var grade := clampi(old + (1 if randf() < RAISE else 0), low, top)
 		low = grade
 		if grade != old:
-			prizes[i] = _doll_of(grade)
+			prizes[i] = Data.shiny(Game.doll_of(kind, grade)) if Data.is_shiny(prizes[i]) else Game.doll_of(kind, grade)
 			_pops[i] = 0.0
 
 

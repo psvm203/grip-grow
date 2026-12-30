@@ -187,12 +187,12 @@ func show_win(key: String, doll: int, by: int) -> void:
 	game.celebrate(game.machines[key])
 	Sfx.play("win", -14.0)
 	var info := Data.DOLLS[doll]
-	if by > 0 and int(info.grade) >= RARE:
+	if by > 0 and (int(info.grade) >= RARE or Data.is_shiny(doll)):
 		game.hud.toast("%s 님이 %s %s 뽑았어요!" % [Net.name_of(by), Data.GRADES[info.grade], Data.with_eul(info.name)], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 
-func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int) -> void:
-	game.show_sale(doll, from, price, hurry, by == Net.my_id())
+func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
+	game.show_sale(doll, from, price, hurry, by == Net.my_id(), wanted)
 
 
 func show_given(key: String, doll: int) -> void:

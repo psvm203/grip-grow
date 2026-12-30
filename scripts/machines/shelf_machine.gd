@@ -210,12 +210,16 @@ func _step_falling(toy: Toy, delta: float) -> void:
 		toy.y = 99.0
 		toy.drop = Vector3.ZERO
 		_refill_wait = maxf(_refill_wait, 0.4)
-		_on_fallen()
+		_on_fallen(toy)
 		release(doll)
 
 
-func _on_fallen() -> void:
+func _on_fallen(_toy: Toy) -> void:
 	pass
+
+
+func dolls_inside() -> Array:
+	return standing().map(func(toy: Toy) -> Array: return [toy.doll, toy.node])
 
 
 func _place(toy: Toy, delta: float) -> void:

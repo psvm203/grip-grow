@@ -45,7 +45,11 @@ var atm_show: AtmShow
 var exchange_show: ExchangeShow
 var counter_show: CounterShow
 var together: Together
+var customer: Customer
+var balloon: GiftBalloon
+var showcase: Showcase
 
+var _marks: WishMarks
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
 var look_yaw := 0.0
@@ -105,6 +109,8 @@ func _ready() -> void:
 	add_child(camera)
 	_hands = Hands.new()
 	camera.add_child(_hands)
+	showcase = Showcase.new()
+	camera.add_child(showcase)
 	hud = Hud.new()
 	add_child(hud)
 	together = Together.new(self)
@@ -118,6 +124,10 @@ func _ready() -> void:
 	hud.drawer.closed.connect(leave)
 	hud.drawer.cell_changed.connect(func(index: int) -> void: cabinet.select(index))
 	Game.upgraded.connect(_on_upgraded)
+	Game.fever_changed.connect(_on_fever)
+	Game.order_changed.connect(_on_order)
+	Game.balloon_changed.connect(_on_balloon)
+	Net.popped.connect(_on_popped)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
@@ -136,7 +146,12 @@ func start_game() -> void:
 	mode = Mode.WALK
 	_change_view(1.1)
 	_update_frozen()
-	Sfx.play_music()
+	_play_music()
+
+
+func _play_music() -> void:
+	if mode != Mode.TITLE:
+		Sfx.play_music("fever" if Game.in_fever() else Data.SHOP_MUSIC[Game.level("shop")])
 
 
 func _restart() -> void:
@@ -236,6 +251,8 @@ func _clear_world() -> void:
 	conveyor = null
 	front_conveyor = null
 	cabinet = null
+	balloon = null
+	showcase.clear()
 	if world:
 		world.free()
 		world = null
@@ -272,6 +289,7 @@ func build_world() -> void:
 	(_guide as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(_guide as MeshInstance3D).set_instance_shader_parameter("glow", 0.35)
 	world.add_child(_guide)
+	_play_music()
 
 
 ## 혼자일 때는 놓지 않는 추가 기계 앞에 인형이 남아 있으면 처음 기계로 옮긴다.
@@ -309,6 +327,13 @@ func _add_shows() -> void:
 		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
 		hud.bump("star"))
 	stations.counter.add_child(counter_show)
+	customer = Customer.new()
+	stations.counter.add_child(customer)
+	counter_show.customer = customer
+	_marks = WishMarks.new()
+	_marks.machines = machines
+	world.add_child(_marks)
+	_on_balloon()
 
 
 ## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
@@ -398,6 +423,9 @@ func _place_machine(key: String) -> void:
 	station.add_child(machine)
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
+	machine.won.connect(func(doll: int) -> void:
+		if machine == current:
+			showcase.offer(doll, Game.collected[doll] == 0))
 	if not auto:
 		machine.attempt_started.connect(func() -> void: Game.learn(kind))
 	machines[key] = machine
@@ -487,6 +515,63 @@ func celebrate(machine: Machine) -> void:
 	Effects.burst(world, machine.to_global(Machine.TRAY_AT + Vector3(0, 0.3, 0.1)), Color("fff0a8"), 14, "sparkle", 2.2)
 
 
+# ------------------------------------------------------------------ 피버 타임, 손님, 풍선
+func _on_fever(on: bool) -> void:
+	if mode == Mode.TITLE:
+		return
+	Sfx.play("fever_start" if on else "fever_end")
+	_play_music()
+	if not on:
+		return
+	for machine: Machine in machines.values():
+		if machine.global_position.distance_to(camera.global_position) < 11.0:
+			Effects.confetti(world, machine.to_global(Vector3(0, 2.7, 1.1)), 34)
+
+
+func _on_order(happy: bool) -> void:
+	if not Game.order.is_empty():
+		customer.come()
+		if mode != Mode.TITLE:
+			Sfx.play("order_come")
+			hud.toast("손님이 %s 찾아요!" % Data.with_eul(Data.DOLLS[int(Game.order.doll)].name), Color("e0668a"), "doll_" + String(Data.DOLLS[int(Game.order.doll)].id))
+	elif happy:
+		customer.expect()
+	else:
+		customer.go()
+
+
+func _on_balloon() -> void:
+	if Game.balloon.is_empty():
+		if is_instance_valid(balloon):
+			balloon.leave()
+		return
+	balloon = GiftBalloon.create(Game.balloon, Shop.extra(Game.level("shop")))
+	world.add_child(balloon)
+	if mode != Mode.TITLE:
+		Sfx.play("balloon_come")
+		hud.toast("선물 풍선이 떠다녀요!", Color("ff86ac"), "prop_balloon")
+
+
+## 풍선을 바라보고 있으면 클릭해서 터뜨릴 수 있다.
+func _aims_balloon() -> bool:
+	return is_instance_valid(balloon) and not balloon.leaving and mode == Mode.WALK and balloon.is_aimed(camera.global_position, -camera.global_basis.z)
+
+
+func _on_popped(id: int, by: int, gift: String, amount: float) -> void:
+	if not is_instance_valid(balloon) or balloon.id != id:
+		return
+	var at := balloon.global_position
+	balloon.burst()
+	balloon = null
+	Sfx.play("balloon_pop")
+	var mine := by == Net.my_id()
+	if not mine:
+		hud.toast("%s 님이 선물 풍선을 터뜨렸어요!" % Net.name_of(by), Net.color_of(by), "prop_balloon")
+	if gift == "star" or gift == "credit" and mine:
+		var label := Effects.float_text(world, at, "+" + Data.short(amount), Color("ffe48a") if gift == "star" else Color("e9ecff"), 0.4)
+		Effects.set_icon(label, "ui_" + gift)
+
+
 # ------------------------------------------------------------------ 입력
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fullscreen"):
@@ -551,6 +636,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _interact() -> void:
+	if _aims_balloon():
+		Game.learn("balloon")
+		Net.pop(balloon.id)
+		return
 	var near := _near_station()
 	if near == null or not _faces(near):
 		return
@@ -599,6 +688,7 @@ func leave() -> void:
 	if current:
 		current.set_played(false)
 		current = null
+		showcase.clear()
 	if cabinet and mode == Mode.DRAWER:
 		cabinet.select(-1)
 	hud.drawer.visible = false
@@ -682,6 +772,7 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_move_camera(delta)
+	FeverLights.update(delta)
 	if mode == Mode.TITLE:
 		_guide.visible = false
 		_feed_conveyor()
@@ -691,6 +782,8 @@ func _process(delta: float) -> void:
 		(stations[key] as Station).set_active(stations[key] == near)
 	counter_show.watch = player.global_position
 	counter_show.muted = mode == Mode.MACHINE
+	customer.watch = player.global_position
+	_marks.eye = camera.global_position
 	_run_atm(near, delta)
 	_run_exchanger(near, delta)
 	_run_counter(near, delta)
@@ -800,24 +893,26 @@ func _run_counter(near: Station, delta: float) -> void:
 		# 방 주인이 값을 치르면 함께하는 모두의 화면에 판매하는 모습이 나온다.
 		Net.ask_sell(doll, from, hurry)
 		return
+	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
-	show_sale(doll, from, price, hurry, true)
-	Net.tell_sale(doll, from, price, hurry, Net.HOST_ID)
+	show_sale(doll, from, price, hurry, true, wanted)
+	Net.tell_sale(doll, from, price, hurry, Net.HOST_ID, wanted)
 
 
 ## 컨베이어로 도착한 인형을 판다.
 func _sell(doll: int, at: Vector3) -> void:
 	if Net.is_guest():
 		return
+	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
-	show_sale(doll, at, price, 0.6, false)
-	Net.tell_sale(doll, at, price, 0.6, 0)
+	show_sale(doll, at, price, 0.6, false, wanted)
+	Net.tell_sale(doll, at, price, 0.6, 0, wanted)
 
 
 ## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다.
-func show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool) -> void:
-	if counter_show.has_room() and camera.global_position.distance_to(from) < 15.0:
-		counter_show.sell(doll, from, price, hurry, to_player)
+func show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool, wanted: bool) -> void:
+	if wanted or counter_show.has_room() and camera.global_position.distance_to(from) < 15.0:
+		counter_show.sell(doll, from, price, hurry, to_player, wanted)
 		return
 	_sold_sum += price
 	if mode != Mode.MACHINE:
@@ -931,7 +1026,10 @@ func _update_guide(near: Station) -> void:
 	var hint := ""
 	var ready := false
 	if mode == Mode.WALK and hud.open_window() == null:
-		if near and machines.has(near.kind) and _faces(near):
+		if _aims_balloon():
+			ready = true
+			hint = "" if Game.knows("balloon") else "클릭해서 선물 풍선 터뜨리기"
+		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
 			ready = not machine.auto and not Net.is_taken(near.kind)
 			if ready:

@@ -3,6 +3,8 @@ extends RefCounted
 ## 평균 실력으로 기계를 조작하는 로봇. 자동 기계와 밸런스 측정이 함께 사용한다.
 
 const CLAW_ERROR := 0.072
+## 미끄러지는 인형을 제때 꽉 쥘 확률. 이어서 미끄러질수록 늦기 쉽다.
+const CLAW_SAVES: Array[float] = [0.5, 0.35, 0.2]
 const PUSH_ERROR := Vector2(0.075, 0.06)
 const CLIP_ERROR := 0.075
 const GUN_ERROR := Vector2(0.06, 0.07)
@@ -16,6 +18,8 @@ var machine: Machine
 var think_time := 0.15
 ## 사격과 농구에서 한 발마다 조준하거나, 윷놀이에서 다시 던질지 고르는 시간(초).
 var aim_time := 0.6
+## 미끄러지는 인형을 꽉 쥐는 솜씨. 1이면 평균, 0이면 한 번도 쥐지 않는다.
+var saves := 1.0
 
 var _target := Vector2.INF
 var _think := 0.0
@@ -24,6 +28,7 @@ var _clip_error := INF
 var _seen_attempts := -1
 ## 윷놀이에서 이번 판의 어림이 틀린 정도.
 var _bias := 1.0
+var _noticed := false
 
 
 func _init(owner: Machine) -> void:
@@ -34,6 +39,8 @@ func drive(delta: float) -> void:
 	machine.input_move = Vector2.ZERO
 	machine.input_aiming = false
 	if machine.busy() and not (machine is GunMachine or machine is YutMachine or machine is HoopMachine):
+		if machine is ClawMachine:
+			_save_doll(machine)
 		_target = Vector2.INF
 		_think = think_time
 		_clip_error = INF
@@ -89,6 +96,13 @@ func _drive_claw(claw: ClawMachine) -> void:
 	else:
 		claw.input_move = _steer(gap, claw.vel, claw.max_speed(), ClawMachine.BRAKE)
 		_give_up_when_stuck(claw.vel.length())
+
+
+func _save_doll(claw: ClawMachine) -> void:
+	var sliding := claw.sliding()
+	if sliding and not _noticed and randf() < CLAW_SAVES[mini(claw.squeezes, CLAW_SAVES.size() - 1)] * saves:
+		claw.input_fire = true
+	_noticed = sliding
 
 
 func _give_up_when_stuck(speed: float) -> void:

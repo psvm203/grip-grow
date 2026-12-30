@@ -53,6 +53,14 @@ const SOUNDS := {
 	"star": [K + "coin.ogg", 1.0, 0.0, -13.0],
 	"move_shop": [K + "removal-a.ogg", 0.9, 0.0, -2.0],
 }
+## tools/make_sounds.py로 만든 소리: 이름 → 음량(dB). 음높이는 바꾸지 않는다.
+const MADE := {
+	"fanfare_new": -7.0, "fanfare_rare": -6.0, "fanfare_shiny": -4.0, "fever_start": -4.0, "fever_end": -8.0,
+	"order_come": -7.0, "order_done": -6.0, "balloon_come": -9.0, "balloon_pop": -5.0, "creak": -12.0, "squeeze": -6.0,
+}
+## 배경음악의 크기(dB)와 곡이 바뀌는 데 걸리는 시간(초).
+const MUSIC_VOLUME := -8.5
+const MUSIC_FADE := 1.4
 const VOICES := 14
 ## 같은 소리가 겹쳐 커지지 않도록 두는 최소 간격(초).
 const MIN_GAP := 0.045
@@ -61,7 +69,9 @@ var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _streams := {}
 var _last := {}
-var _music: AudioStreamPlayer
+## 지금 흐르는 곡과, 곡마다 하나씩 두는 재생기.
+var _tune := ""
+var _tunes := {}
 
 
 func _ready() -> void:
@@ -71,20 +81,17 @@ func _ready() -> void:
 		player.bus = &"Sound"
 		add_child(player)
 		_players.append(player)
-	_music = AudioStreamPlayer.new()
-	_music.bus = &"Music"
-	add_child(_music)
 
 
 ## pitch는 원래 음높이에 곱한다. 연달아 모이는 동전 소리를 점점 높일 때 쓴다.
 func play(sound: String, gain := 0.0, pitch := 1.0) -> void:
-	if not SOUNDS.has(sound):
+	if not SOUNDS.has(sound) and not MADE.has(sound):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - float(_last.get(sound, -1.0)) < MIN_GAP:
 		return
 	_last[sound] = now
-	var info: Array = SOUNDS[sound]
+	var info: Array = SOUNDS[sound] if SOUNDS.has(sound) else ["res://assets/audio/%s.ogg" % sound, 1.0, 0.0, MADE[sound]]
 	if not _streams.has(sound):
 		_streams[sound] = load(info[0])
 	var player := _players[_next]
@@ -95,12 +102,37 @@ func play(sound: String, gain := 0.0, pitch := 1.0) -> void:
 	player.play()
 
 
-func play_music() -> void:
-	if _music.playing:
+## 곡을 부드럽게 바꾼다. 가게 음악은 멈춘 데서 이어 가고, 피버 타임의 음악은 늘 처음부터 튼다.
+func play_music(tune: String) -> void:
+	if tune == _tune:
 		return
-	_music.stream = load("res://assets/audio/music.wav")
-	_music.volume_db = -10.0
-	_music.play()
+	if _tunes.has(_tune):
+		_fade(_tunes[_tune], false)
+	_tune = tune
+	if not _tunes.has(tune):
+		var made := AudioStreamPlayer.new()
+		made.bus = &"Music"
+		made.stream = load("res://assets/audio/music_%s.ogg" % tune)
+		(made.stream as AudioStreamOggVorbis).loop = true
+		made.volume_linear = 0.0
+		add_child(made)
+		_tunes[tune] = made
+	var player: AudioStreamPlayer = _tunes[tune]
+	player.stream_paused = false
+	if tune == "fever" or not player.playing:
+		player.play()
+	_fade(player, true)
+
+
+func _fade(player: AudioStreamPlayer, heard: bool) -> void:
+	if player.has_meta("fade"):
+		(player.get_meta("fade") as Tween).kill()
+	var tween := create_tween()
+	player.set_meta("fade", tween)
+	var quick: bool = _tune == "fever" or player == _tunes.get("fever")
+	tween.tween_property(player, "volume_linear", db_to_linear(MUSIC_VOLUME) if heard else 0.0, MUSIC_FADE * (0.3 if quick else 1.0))
+	if not heard:
+		tween.tween_property(player, "stream_paused", true, 0.0)
 
 
 func apply_volume() -> void:

@@ -10,6 +10,8 @@ instance uniform float glow = 0.0;
 instance uniform float hue = 0.0;
 // 1이면 옷 색(파랑~분홍)만 돌리고 피부, 머리카락, 볼의 색은 그대로 둔다.
 instance uniform float clothes_only = 0.0;
+// 1이면 반짝이 인형. 금빛으로 바뀌고 빛줄기와 별빛이 지나간다.
+instance uniform float shiny = 0.0;
 
 varying vec3 local_position;
 varying vec3 paint;
@@ -57,9 +59,23 @@ void fragment() {
 	base *= 1.0 + (detail - 0.5) * 0.22 * grain * cloth;
 	// 가장자리의 보송한 털
 	float rim = pow(1.0 - facing, 2.6) * fuzz * cloth;
-	ALBEDO = mix(base, mix(base, vec3(1.0), 0.65), rim);
 	ROUGHNESS = mix(0.22, 0.92, cloth);
 	SPECULAR = mix(0.6, 0.15, cloth);
+	vec3 sheen = vec3(0.0);
+	if (shiny > 0.5) {
+		// 어두운 눈과 입은 알아볼 수 있게 남기고 밝은 곳만 금빛으로 바꾼다.
+		float light = dot(base, vec3(0.3, 0.59, 0.11));
+		base = mix(base, mix(vec3(0.3, 0.09, 0.01), vec3(1.0, 0.56, 0.07), smoothstep(0.03, 0.75, light)), 0.8);
+		float sweep = fract((local_position.y + local_position.x * 0.5) * 0.7 - TIME * 0.45);
+		vec3 cell = floor(local_position * 24.0);
+		float glint = step(0.9, hash(cell)) * pow(max(0.0, sin(TIME * 2.6 + hash(cell + 5.0) * 6.283)), 10.0);
+		vec3 pearl = 0.5 + 0.5 * cos(6.283 * (facing * 1.1 + local_position.y * 0.5 + vec3(0.0, 0.33, 0.67)));
+		sheen = vec3(1.0, 0.93, 0.7) * (smoothstep(0.0, 0.05, sweep) * smoothstep(0.15, 0.07, sweep) * 0.35 + glint * 0.9);
+		sheen += pearl * pow(1.0 - facing, 2.2) * 0.3 + base * 0.1;
+		ROUGHNESS = 0.3;
+		SPECULAR = 0.7;
+	}
+	ALBEDO = mix(base, mix(base, vec3(1.0), 0.65), rim * (1.0 - shiny * 0.7));
 	BACKLIGHT = base * 0.12 * cloth;
-	EMISSION = base * glow + base * rim * 0.10;
+	EMISSION = base * glow + base * rim * 0.10 + sheen;
 }

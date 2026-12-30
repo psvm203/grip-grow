@@ -22,7 +22,7 @@ const GRADE_HOLD: Array[float] = [1.0, 0.88, 0.76, 0.64, 0.53, 0.43, 0.34]
 
 const KINDS: Array[String] = ["claw", "push", "clip", "gun", "yut", "hoop"]
 const MACHINES := {
-	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기"},
+	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기. 미끄러지면 한 번 더 눌러 꽉 쥐기"},
 	"push": {"name": "밀어내기", "shop": 1, "mult": 1.1, "color": Color("5cc6a0"), "hint": "A/D 좌우, W/S 높이, 클릭·스페이스바로 밀기"},
 	"clip": {"name": "빨래집게", "shop": 2, "mult": 0.8, "color": Color("5fa9ef"), "hint": "화살표 아래에 왔을 때 클릭·스페이스바"},
 	"gun": {"name": "사격", "shop": 3, "mult": 1.1, "color": Color("9c82ea"), "hint": "마우스나 WASD로 조준하고, 클릭·스페이스바로 발사"},
@@ -30,7 +30,8 @@ const MACHINES := {
 	"hoop": {"name": "농구", "shop": 5, "mult": 0.8, "color": Color("f5835a"), "hint": "마우스나 A/D로 겨누고, 클릭·스페이스바를 눌렀다 놓아 던지기"},
 }
 
-const DOLLS: Array[Dictionary] = [
+## 원래 인형. 게임에서 쓰는 목록은 반짝이 인형까지 이은 DOLLS다.
+const PLAIN_DOLLS: Array[Dictionary] = [
 	{"id": "rabbit", "name": "토끼", "kind": "claw", "grade": 0},
 	{"id": "bear", "name": "곰돌이", "kind": "claw", "grade": 0},
 	{"id": "cat", "name": "고양이", "kind": "claw", "grade": 1},
@@ -80,8 +81,37 @@ const DOLLS: Array[Dictionary] = [
 	{"id": "wing_shoe", "name": "날개 운동화", "kind": "hoop", "grade": 5},
 	{"id": "saturn", "name": "토성", "kind": "hoop", "grade": 6},
 ]
+## 원래 인형 뒤에 같은 순서로 반짝이 인형을 이은 목록. 반짝이 인형의 번호는 원래 번호에 PLAIN_DOLLS.size()를 더한 값이다.
+static var DOLLS: Array[Dictionary] = _all_dolls()
+
+## 반짝이 인형의 가치 배수와 나올 확률. 이만큼 연달아 나오지 않으면 다음 인형은 꼭 반짝인다.
+const SHINY_VALUE := 10.0
+const SHINY_CHANCE := 0.02
+const SHINY_LATEST := 75
+
+## 피버 타임: 직접 뽑은 인형 수만큼 불빛이 차오르고, 다 차면 정해진 시간(초) 동안 인형이 두 개씩 나온다.
+const FEVER_FIRST := 8
+const FEVER_MORE := 4
+const FEVER_MOST := 80
+const FEVER_TIME: Array[int] = [30, 36, 43, 52, 62, 75]
+
+## 손님이 주문한 인형에 쳐 주는 값의 배수와, 기다리는 시간(초).
+const ORDER_PRICE: Array[int] = [4, 6, 9, 13, 20, 30]
+const ORDER_PATIENCE := 300.0
+const ORDER_REST := Vector2(20.0, 45.0)
+## 이보다 드물게 나오는 등급은 주문하지 않는다.
+const ORDER_CHANCE := 0.04
+
+## 선물 풍선이 가게를 지나가는 시간과, 다음 풍선이 올 때까지 쉬는 시간(초).
+const BALLOON_TIME := 42.0
+const BALLOON_REST := Vector2(80.0, 150.0)
+## 풍선에 든 스타: 인형 몇 개의 값인지와, 최근 수입 몇 초어치인지 가운데 큰 쪽.
+const BALLOON_DOLLS := 5.0
+const BALLOON_SECONDS := 45.0
 
 const SHOPS: Array[String] = ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]
+## 가게마다 흐르는 배경음악(assets/audio/music_<이름>.ogg).
+const SHOP_MUSIC: Array[String] = ["alley", "stationery", "arcade", "mall", "park", "space"]
 
 const CATEGORIES: Array[Dictionary] = [
 	{"id": "move", "name": "이동"},
@@ -114,6 +144,9 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 10, "cost": 4.0, "grow": 4.0, "desc": "인형을 더 비싸게 판다.",
 		"names": ["기본", "예쁜 가격표", "반짝 스티커", "이름표", "리본 장식", "선물 상자", "향기 카드", "정품 인증서", "장인의 바느질", "한정판", "세상에 하나뿐"]},
 	{"id": "luck", "cat": "doll", "name": "높은 등급 확률", "max": 5, "cost": 60.0, "grow": 15.8, "desc": "등급이 높은 인형이 더 자주 나온다."},
+	{"id": "shiny", "cat": "doll", "name": "반짝이 확률", "max": 5, "cost": 90.0, "grow": 14.0, "desc": "10배로 비싼 반짝이 인형이 더 자주 나온다."},
+	{"id": "order", "cat": "doll", "name": "단골 손님", "max": 5, "cost": 40.0, "grow": 13.0, "desc": "손님이 주문한 인형의 값을 더 쳐 준다."},
+	{"id": "fever", "cat": "doll", "name": "피버 타임", "max": 5, "cost": 70.0, "grow": 13.0, "desc": "인형이 두 개씩 나오는 피버 타임이 길어진다."},
 	{"id": "claw_aim", "cat": "claw", "name": "집게 예상 위치", "max": 1, "cost": 5.0, "grow": 1.0, "desc": "집게가 내려갈 자리를 바닥에 보여 준다.", "kind": "claw"},
 	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 50.0, "grow": 1.0, "desc": "인형을 놓치거나 빈손이어도 출구로 가지 않고 그 자리에서 다시 시작한다.", "kind": "claw"},
 	{"id": "claw_h", "cat": "claw", "name": "레버 수평 속도", "max": 5, "cost": 5.0, "grow": 8.7, "desc": "레버가 앞뒤좌우로 빠르게 움직인다.", "kind": "claw"},
@@ -199,6 +232,7 @@ const AUTO_WAIT_CUT := 0.8
 
 ## 한 단계마다 곱해지는 비율.
 const BOOST := {
+	"shiny": 1.35,
 	"claw_h": 1.27, "claw_v": 1.27,
 	"push_speed": 1.3, "push_force": 1.31, "push_slick": 1.24,
 	"clip_arrow": 1.25, "clip_loose": 1.4,
@@ -207,9 +241,10 @@ const BOOST := {
 	"hoop_size": 1.1, "hoop_slow": 0.86, "hoop_reload": 0.74,
 }
 
-## 도감: 같은 인형을 이만큼 모으면 수입이 %p씩 증가한다.
+## 도감: 같은 인형을 이만큼 모으면 수입이 %p씩 증가한다. 반짝이 인형은 종류마다 처음 뽑았을 때 한 번 증가한다.
 const ALBUM_STEPS: Array[int] = [1, 10, 100]
 const ALBUM_BONUS: Array[int] = [4, 8, 16]
+const ALBUM_SHINY := 10
 
 const WALLPAPERS: Array[String] = ["민무늬", "줄무늬", "물방울", "체크", "하트", "별"]
 const WEARS: Array[Dictionary] = [
@@ -238,6 +273,36 @@ const PALETTE: Array[Color] = [
 
 static var _upgrades := {}
 static var _dolls_by_kind := {}
+
+
+static func _all_dolls() -> Array[Dictionary]:
+	var list := PLAIN_DOLLS.duplicate()
+	for info in PLAIN_DOLLS:
+		list.append({"id": info.id + "_shiny", "name": "반짝이 " + info.name, "kind": info.kind, "grade": info.grade, "plain": info.id})
+	return list
+
+
+static func is_shiny(doll: int) -> bool:
+	return doll >= PLAIN_DOLLS.size()
+
+
+## 반짝이 인형이면 원래 인형의 번호.
+static func plain(doll: int) -> int:
+	return doll % PLAIN_DOLLS.size()
+
+
+static func shiny(doll: int) -> int:
+	return plain(doll) + PLAIN_DOLLS.size()
+
+
+## 일반 등급을 1로 본 인형의 가치.
+static func worth(doll: int) -> float:
+	return GRADE_VALUE[DOLLS[doll].grade] * (SHINY_VALUE if is_shiny(doll) else 1.0)
+
+
+## 모델의 이름. 반짝이 인형은 원래 인형의 모델에 색만 다르게 입힌다.
+static func shape(doll: int) -> String:
+	return PLAIN_DOLLS[plain(doll)].id
 
 
 static func upgrade(id: String) -> Dictionary:
@@ -275,6 +340,8 @@ static func effect(id: String, level: int) -> String:
 		"bet": return "×%d" % BET[level]
 		"claw_count": return "%d개" % DOLL_COUNT[level]
 		"price": return "×%s" % String.num(PRICE_MULT[level], 1)
+		"order": return "값 ×%d" % ORDER_PRICE[level]
+		"fever": return "%d초" % FEVER_TIME[level]
 		"luck": return "희귀 이상 ×%s" % String.num(pow(1.0 + LUCK_STEP * level, 2.0), 1)
 		"claw_legs": return "%d개" % (2 + level)
 		"claw_size": return "폭 %dcm" % (30 + 6 * level)
@@ -313,12 +380,13 @@ static func rod_radius(level: int) -> float:
 	return 0.03 + 0.028 * level
 
 
+## 기계에서 나오는 원래 인형의 번호.
 static func dolls_of(kind: String) -> Array:
 	if _dolls_by_kind.is_empty():
 		for key in KINDS:
 			_dolls_by_kind[key] = []
-		for i in DOLLS.size():
-			_dolls_by_kind[DOLLS[i].kind].append(i)
+		for i in PLAIN_DOLLS.size():
+			_dolls_by_kind[PLAIN_DOLLS[i].kind].append(i)
 	return _dolls_by_kind[kind]
 
 

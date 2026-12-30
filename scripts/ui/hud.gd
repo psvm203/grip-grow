@@ -51,6 +51,13 @@ var _corks: Array[TextureRect] = []
 var _machine_hint: Label
 var _pop: Label
 var _toasts: VBoxContainer
+var _fever: Control
+var _fever_bar: ProgressBar
+var _fever_label: Label
+var _fever_edge: ColorRect
+var _order: PanelContainer
+var _order_icon: TextureRect
+var _order_label: Label
 var _title: Control
 var _fade: ColorRect
 var _fade_label: Label
@@ -75,6 +82,7 @@ func _ready() -> void:
 	_build_hint()
 	_build_crosshair()
 	_build_machine()
+	_build_fever()
 	drawer = DrawerPanel.new()
 	_root.add_child(drawer)
 	upgrades = UpgradeWindow.new()
@@ -97,12 +105,16 @@ func _ready() -> void:
 	ending.closed.connect(func() -> void: window_changed.emit())
 	_build_fade()
 	Game.wallet_changed.connect(refresh_wallet)
-	Game.upgraded.connect(func(_id: String) -> void: refresh_wallet())
+	Game.upgraded.connect(func(id: String) -> void:
+		refresh_wallet()
+		if id == "order":
+			refresh_order())
 	Game.doll_won.connect(func(_doll: int, _kind: String) -> void: refresh_goal())
 	Game.missions_changed.connect(refresh_missions)
 	Game.mission_done.connect(_on_mission_done)
 	Game.album_reached.connect(_on_album)
 	Game.goal_reached.connect(_on_goal)
+	Game.order_changed.connect(func(_happy: bool) -> void: refresh_order())
 	Net.room_changed.connect(_on_room)
 	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
 	Net.person_gone.connect(func(who: String) -> void: toast("%s 님이 나갔어요" % who, Ui.SOFT, "ui_friends"))
@@ -116,6 +128,7 @@ func refresh_all() -> void:
 	refresh_wallet()
 	refresh_goal()
 	refresh_missions()
+	refresh_order()
 
 
 func _process(delta: float) -> void:
@@ -129,6 +142,7 @@ func _process(delta: float) -> void:
 	if _dot_wait <= 0.0:
 		_dot_wait = 0.3
 		_dot.visible = UpgradeWindow.any_affordable()
+	_update_fever(delta)
 
 
 # ------------------------------------------------------------------ 만들기
@@ -157,6 +171,17 @@ func _build_wallet() -> void:
 	line.add_child(Ui.icon("ui_credit", 38))
 	_coins = Ui.label("", 24)
 	line.add_child(_coins)
+	_order = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 8, 8)
+	_order.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_order.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_order)
+	var order := Ui.row(6)
+	_order.add_child(order)
+	_order_icon = Ui.icon("prop_gift", 60)
+	order.add_child(_order_icon)
+	_order_label = Ui.label("", 26, Color("e0668a"))
+	order.add_child(_order_label)
+	order.add_child(Ui.label(" ", 4))
 	_people = Ui.column(6)
 	column.add_child(_people)
 
@@ -396,6 +421,59 @@ func _build_machine() -> void:
 	_play.add_child(_pop)
 
 
+## 피버 타임: 화면 가장자리의 무지갯빛과, 위쪽의 남은 시간.
+func _build_fever() -> void:
+	_fever_edge = ColorRect.new()
+	_fever_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fever_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fever_edge.material = ShaderMaterial.new()
+	(_fever_edge.material as ShaderMaterial).shader = load("res://shaders/fever_edge.gdshader")
+	_play.add_child(_fever_edge)
+	_play.move_child(_fever_edge, 0)
+	_fever = Ui.column(2)
+	_fever.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_fever.offset_top = 14
+	_fever.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_play.add_child(_fever)
+	_fever_label = Ui.outlined(Ui.label("피버 타임!", 58, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 16)
+	_fever.add_child(_fever_label)
+	_fever_bar = Ui.bar(Ui.PINK, 18)
+	_fever_bar.custom_minimum_size.x = 380
+	_fever.add_child(_fever_bar)
+	var perks := Ui.outlined(Ui.label("인형이 두 개씩, 크레딧은 공짜!", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
+	_fever.add_child(perks)
+	_fever.visible = false
+	_fever_edge.visible = false
+
+
+func _update_fever(delta: float) -> void:
+	var on := Game.in_fever()
+	var edge := _fever_edge.material as ShaderMaterial
+	var power := move_toward(float(edge.get_shader_parameter("power") if edge.get_shader_parameter("power") else 0.0), float(on), delta * 2.0)
+	edge.set_shader_parameter("power", power)
+	_fever_edge.visible = power > 0.0
+	_fever.visible = on
+	# 알림이 남은 시간과 겹치지 않게 비켜 준다.
+	_toasts.offset_top = 150.0 if on and _play.visible else 24.0
+	if not on:
+		return
+	var time := Time.get_ticks_msec() / 1000.0
+	var color := Color.from_hsv(fposmod(time * 0.4, 1.0), 0.55, 1.0)
+	_fever_bar.value = Game.glow()
+	(_fever_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = color
+	_fever_label.add_theme_color_override("font_color", color.darkened(0.12))
+	_fever_label.pivot_offset = _fever_label.size / 2.0
+	_fever_label.scale = Vector2.ONE * (1.0 + 0.05 * absf(sin(time * 6.5)))
+
+
+## 손님이 기다리는 인형과 값의 배수.
+func refresh_order() -> void:
+	_order.visible = not Game.order.is_empty()
+	if _order.visible:
+		_order_icon.texture = Ui.texture("doll_" + String(Data.DOLLS[int(Game.order.doll)].id))
+		_order_label.text = "값 ×%d" % Game.order_price()
+
+
 func _build_toasts() -> void:
 	_toasts = Ui.column(8)
 	_toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -632,7 +710,8 @@ func toast(text: String, color: Color, picture := "", tail := "") -> void:
 
 func _on_album(doll: int, step: int) -> void:
 	var info := Data.DOLLS[doll]
-	var text := "새 인형 %s! 수입 +%d%%p" % [info.name, Data.ALBUM_BONUS[step]] if step == 0 else "%s %d개 달성! 수입 +%d%%p" % [info.name, Data.ALBUM_STEPS[step], Data.ALBUM_BONUS[step]]
+	var bonus := Game.album_bonus(doll, step)
+	var text := "새 인형 %s! 수입 +%d%%p" % [info.name, bonus] if step == 0 else "%s %d개 달성! 수입 +%d%%p" % [info.name, Data.ALBUM_STEPS[step], bonus]
 	toast(text, Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 

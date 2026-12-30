@@ -47,6 +47,7 @@ var goals := 0
 var crowd: Array[int] = []
 ## 쉬지 않고 이어서 넣은 골. 불꽃 슛이 있으면 이만큼 뜨거워져, 다음 골을 여러 골로 친다.
 var hot := 0
+var _in_a_row := 0
 
 var _phase := 0.0
 var _charge_clock := 0.0
@@ -178,6 +179,16 @@ func can_throw() -> bool:
 
 func busy() -> bool:
 	return _in_attempt
+
+
+func dolls_inside() -> Array:
+	var list := []
+	if rider >= 0:
+		list.append([rider, _rider_node])
+	for i in crowd.size():
+		if crowd[i] >= 0:
+			list.append([crowd[i], _seats[i]])
+	return list
 
 
 func shots() -> Array[int]:
@@ -355,6 +366,8 @@ func _fly(ball: Dictionary, delta: float) -> void:
 		ball.live = false
 		if not mirror:
 			hot = 0
+			_in_a_row = 0
+			trick("streak_hoop", 0)
 	# 벽, 천장, 관중석과 바닥
 	for side: Array in [[Vector3.AXIS_X, -0.99 + BALL, 0.99 - BALL], [Vector3.AXIS_Y, -9.0, 2.43 - BALL], [Vector3.AXIS_Z, -0.88 + BALL, 0.8 - BALL]]:
 		var axis: int = side[0]
@@ -402,6 +415,8 @@ func _score() -> void:
 	_scores = (_scores + 1) % 256
 	goals += 1 + hot
 	hot = mini(hot + 1, Game.level("hoop_fire"))
+	_in_a_row += 1
+	trick("streak_hoop", _in_a_row)
 	if hot > 0:
 		sound.emit("fire")
 

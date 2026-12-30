@@ -52,6 +52,50 @@ static func burst(parent: Node3D, at: Vector3, color: Color, amount := 18, sprit
 	particles.finished.connect(particles.queue_free)
 
 
+## 알록달록한 종이 가루. 피버 타임이나 풍선처럼 크게 축하할 때 쓴다. size는 퍼지는 정도다.
+static func confetti(parent: Node3D, at: Vector3, amount := 40, size := 1.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var paper := QuadMesh.new()
+	paper.size = Vector2(0.075, 0.05) * size
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	paper.material = material
+	var particles := CPUParticles3D.new()
+	particles.mesh = paper
+	particles.amount = amount
+	particles.lifetime = 1.8
+	particles.one_shot = true
+	particles.explosiveness = 0.96
+	particles.direction = Vector3.UP
+	particles.spread = 80.0
+	particles.initial_velocity_min = 1.4 * size
+	particles.initial_velocity_max = 4.2 * size
+	particles.gravity = Vector3(0, -3.2, 0) * size
+	particles.damping_min = 0.8
+	particles.damping_max = 1.6
+	particles.angular_velocity_min = -420.0
+	particles.angular_velocity_max = 420.0
+	particles.angle_max = 360.0
+	particles.particle_flag_rotate_y = true
+	var colors := Gradient.new()
+	colors.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
+	colors.colors = PackedColorArray([Color("ff9fbd"), Color("ffd45c"), Color("8ed9b5"), Color("9ccbf7"), Color("c9b7f5")])
+	colors.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	particles.color_initial_ramp = colors
+	var fade := Curve.new()
+	for point: Vector2 in [Vector2(0, 1), Vector2(0.75, 1), Vector2(1, 0)]:
+		fade.add_point(point)
+	particles.scale_amount_curve = fade
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(particles)
+	particles.global_position = at
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)
+
+
 ## 다른 물건에 가려지지 않고 늘 화면을 바라보는 글자.
 static func big_text(parent: Node3D, at: Vector3, size: float, color: Color, text := "") -> Label3D:
 	var label := Toys.label(text, size, color, Color("5c4a68"))
@@ -64,7 +108,7 @@ static func big_text(parent: Node3D, at: Vector3, size: float, color: Color, tex
 	return label
 
 
-static func float_text(parent: Node3D, at: Vector3, text: String, color: Color, size := 0.34) -> void:
+static func float_text(parent: Node3D, at: Vector3, text: String, color: Color, size := 0.34) -> Label3D:
 	var label := big_text(parent, at, size, color, text)
 	label.scale = Vector3.ONE * 0.4
 	var tween := label.create_tween()
@@ -72,6 +116,7 @@ static func float_text(parent: Node3D, at: Vector3, text: String, color: Color, 
 	tween.parallel().tween_property(label, "global_position", at + Vector3(0, 0.45, 0), 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(label, "transparency", 1.0, 0.25)
 	tween.tween_callback(label.queue_free)
+	return label
 
 
 ## 글자 왼쪽에 아이콘을 붙인다. 글자가 바뀌면 다시 불러 자리를 맞춘다.

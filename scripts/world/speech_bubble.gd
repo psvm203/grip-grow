@@ -1,12 +1,15 @@
 class_name SpeechBubble
 extends Node3D
-## 점원의 말풍선. 말을 걸면 톡 튀어나왔다가 잠시 뒤 사라진다.
+## 점원과 손님의 말풍선. 말을 걸면 톡 튀어나왔다가 잠시 뒤 사라진다.
 
 const TEXT_SIZE := 0.13
 const PADDING := Vector2(0.24, 0.17)
 const TAIL := 0.12
+## 그림을 보여 줄 때의 그림 크기(m).
+const PICTURE := 0.5
 
 var _label: Label3D
+var _picture: Sprite3D
 var _board: MeshInstance3D
 var _quad: QuadMesh
 var _material: ShaderMaterial
@@ -29,13 +32,47 @@ func _ready() -> void:
 	_label.no_depth_test = true
 	_label.render_priority = 8
 	add_child(_label)
+	_picture = Sprite3D.new()
+	_picture.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_picture.no_depth_test = true
+	_picture.render_priority = 8
+	add_child(_picture)
 	visible = false
 
 
 func say(text: String) -> void:
+	_picture.visible = false
 	_label.text = text
-	var wide := _label.font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size) * _label.pixel_size
-	var body := wide + PADDING
+	_label.offset = Vector2.ZERO
+	_label.pixel_size = TEXT_SIZE / _label.font_size
+	_fit(_label.font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size) * _label.pixel_size)
+	_tween.tween_interval(time_for(text))
+	_close()
+
+
+## 그림과 짧은 글을 hush를 부를 때까지 계속 보여 준다.
+func ask(picture: String, text: String) -> void:
+	_picture.texture = Ui.texture(picture)
+	_picture.visible = true
+	_picture.pixel_size = PICTURE / _picture.texture.get_height()
+	_label.text = text
+	_label.pixel_size = TEXT_SIZE * 1.6 / _label.font_size
+	var wide := _label.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * _label.pixel_size
+	_picture.offset.x = -wide / 2.0 / _picture.pixel_size
+	_label.offset.x = PICTURE / 2.0 / _label.pixel_size
+	_fit(Vector2(wide + PICTURE, PICTURE - 0.06))
+
+
+func hush() -> void:
+	if visible:
+		_tween.kill()
+		_tween = create_tween()
+		_close()
+
+
+## 말풍선을 내용에 맞추고 톡 튀어나오게 한다.
+func _fit(inside: Vector2) -> void:
+	var body := inside + PADDING
 	_quad.size = body + Vector2(0.04, TAIL * 2.0 + 0.04)
 	_material.set_shader_parameter("board", _quad.size)
 	_material.set_shader_parameter("body", body)
@@ -45,7 +82,9 @@ func say(text: String) -> void:
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_property(self, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_tween.tween_interval(time_for(text))
+
+
+func _close() -> void:
 	_tween.tween_property(self, "scale", Vector3.ONE * 0.05, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	_tween.tween_callback(func() -> void: visible = false)
 

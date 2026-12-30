@@ -173,6 +173,8 @@ func _press() -> void:
 			pin.falling = true
 			pin.fall_speed = 0.0
 			pin.fall_y = 0.0
+	if exact:
+		trick("exact_clip")
 	sound.emit("exact" if exact else "near")
 
 
@@ -213,6 +215,10 @@ func _hang(pin: Pin, doll: int, open: float) -> void:
 	pin.open = open
 	pin.toy.visible = true
 	Toys.set_doll(pin.toy, doll)
+
+
+func dolls_inside() -> Array:
+	return pins.filter(func(pin: Pin) -> bool: return pin.doll >= 0 and not pin.falling).map(func(pin: Pin) -> Array: return [pin.doll, pin.toy])
 
 
 func refill(instant := false) -> void:

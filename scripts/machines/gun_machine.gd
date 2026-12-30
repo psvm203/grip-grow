@@ -211,6 +211,7 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	toy.yaw_goal += side * 0.7 * power
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
+		trick("head_gun")
 		toy.tilt_target += 0.265 * force * (0.35 + rel)
 		toy.vel += Vector2(-side * 0.1, -1.0) * slide_speed(0.025 * force)
 	else:

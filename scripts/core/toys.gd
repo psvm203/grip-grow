@@ -6,6 +6,7 @@ static var _meshes := {}
 static var _soft: ShaderMaterial
 static var _glass: StandardMaterial3D
 static var _pastel := {}
+static var _twinkle: QuadMesh
 
 
 static func soft() -> ShaderMaterial:
@@ -46,11 +47,47 @@ static func make(path: String, scale := 1.0) -> MeshInstance3D:
 
 
 static func doll(index: int, size: float) -> MeshInstance3D:
-	return make("dolls/" + Data.DOLLS[index].id, size)
+	var node := make("dolls/" + Data.shape(index), size)
+	_polish(node, Data.is_shiny(index))
+	return node
 
 
 static func set_doll(node: MeshInstance3D, index: int) -> void:
-	node.mesh = mesh("dolls/" + Data.DOLLS[index].id)
+	node.mesh = mesh("dolls/" + Data.shape(index))
+	_polish(node, Data.is_shiny(index))
+
+
+## 반짝이 인형은 금빛으로 칠하고 둘레에 별빛을 띄운다.
+static func _polish(node: MeshInstance3D, shiny: bool) -> void:
+	if shiny == node.has_node("Twinkle"):
+		return
+	node.set_instance_shader_parameter("shiny", 1.0 if shiny else 0.0)
+	if not shiny:
+		node.get_node("Twinkle").free()
+		return
+	var lights := CPUParticles3D.new()
+	lights.name = "Twinkle"
+	lights.amount = 5
+	lights.lifetime = 1.1
+	lights.local_coords = true
+	lights.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+	lights.emission_sphere_radius = 0.52
+	lights.position.y = 0.5
+	lights.gravity = Vector3.ZERO
+	lights.angle_max = 90.0
+	lights.scale_amount_min = 0.6
+	var swell := Curve.new()
+	for point: Vector2 in [Vector2(0, 0), Vector2(0.4, 1), Vector2(1, 0)]:
+		swell.add_point(point)
+	lights.scale_amount_curve = swell
+	lights.color = Color("fff3b8")
+	if _twinkle == null:
+		_twinkle = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.34)
+		# 별빛의 크기를 인형의 크기에 맞춘다.
+		(_twinkle.material as StandardMaterial3D).billboard_keep_scale = true
+	lights.mesh = _twinkle
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(lights)
 
 
 ## Kenney 모델에 파스텔 재질을 입힌다.

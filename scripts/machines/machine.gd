@@ -9,6 +9,8 @@ signal attempt_started
 signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
+## 인형이 나왔다. 아직 개수를 세기 전에 알린다.
+signal won(doll: int)
 
 const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
@@ -47,6 +49,8 @@ var input_stop := false
 
 var attempts := 0
 var wins := 0
+## 이어서 성공한 횟수.
+var streak := 0
 var _attempt_wins := 0
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
@@ -96,6 +100,7 @@ func _ready() -> void:
 	lamp.omni_range = 2.4
 	lamp.omni_attenuation = 0.8
 	add_child(lamp)
+	add_child(FeverLights.new())
 	_tray_label = Toys.label("", 0.2, Color.WHITE, Color("6b5a78"))
 	_tray_label.position = Vector3(-0.66, 0.72, 1.12)
 	_tray_label.no_depth_test = true
@@ -211,17 +216,26 @@ func pay() -> bool:
 
 
 func finish_attempt() -> void:
+	streak = streak + 1 if _attempt_wins > 0 else 0
 	attempt_ended.emit(_attempt_wins)
+
+
+## 사람이 직접 조작해 해낸 일을 미션에 알린다. value는 이어서 해낸 횟수처럼 그대로 적을 값이다.
+func trick(type: String, value := -1) -> void:
+	if played and not auto and not mirror:
+		Net.trick(type, value)
 
 
 ## 인형이 배출구로 나왔다.
 func release(doll: int) -> void:
 	wins += 1
 	_attempt_wins += 1
+	won.emit(doll)
+	var copies := Game.doll_copies()
 	Net.win(key, doll)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
-	message.emit("%s %s!" % [Data.GRADES[info.grade], info.name], Data.GRADE_COLORS[info.grade])
+	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
 
 
 func update_tray() -> void:
@@ -370,6 +384,8 @@ func _free_slot() -> int:
 
 
 # 아래는 기계마다 다르게 만든다.
+## 아직 뽑지 않은 인형: [[인형, 모습], ...]
+func dolls_inside() -> Array: return []
 ## 다른 사람에게 넘겨도 될 만큼 움직임이 끝났는지 알려 준다.
 func settled() -> bool: return not busy()
 ## 넘겨받은 상태로 맞춘다.
