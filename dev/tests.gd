@@ -1826,6 +1826,13 @@ func _check_crowd() -> void:
 	check(main._aims_toy(), "구경꾼을 바라본다")
 	await click()
 	check(guest._bubble.visible, "구경꾼을 건드리면 말을 한다")
+	same(guest.dodge, Vector3.ZERO, "가만히 바라보면 비키지 않는다")
+	main.player.global_position = Vector3(guest.position.x + 0.1, 0, guest.position.z + 2.6)
+	Input.action_press("up")
+	check(await until(func() -> bool: return guest.dodged().length() > 0.7, 3.0), "걸어가면 옆으로 길을 비켜 준다")
+	Input.action_release("up")
+	main.player.global_position.z += 6.0
+	check(await until(func() -> bool: return guest.dodged() == Vector3.ZERO, 3.0), "지나가면 제자리로 돌아온다")
 	guest.life = 0.0
 	var before := crowd.visitors.size()
 	check(await until(func() -> bool: return crowd.visitors.size() == before - 1, 9.0), "구경을 마치면 돌아간다")

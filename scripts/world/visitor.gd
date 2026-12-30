@@ -18,6 +18,8 @@ var leaving := false
 var gone := false
 ## 벨트 위에서는 그만큼 높이 뛴다.
 var lift := 0.0
+## 주인공에게 길을 비켜 주려고 옆으로 옮겨 설 만큼.
+var dodge := Vector3.ZERO
 
 var _body: Node3D
 var _jelly: Jelly
@@ -57,6 +59,11 @@ func is_idle() -> bool:
 	return _walk >= 1.0 and not leaving
 
 
+## 지금 비켜 서 있는 만큼.
+func dodged() -> Vector3:
+	return Vector3(_body.position.x, 0, _body.position.z)
+
+
 func go(to: Vector3, facing: Vector3) -> void:
 	_from = Vector3(position.x, 0, position.z)
 	goal = to
@@ -83,11 +90,11 @@ func poke() -> void:
 	_joy = 0.6
 	_bubble.say(LINES.pick_random())
 	Sfx.play("giggle", -4.0, randf_range(0.8, 1.25))
-	Effects.burst(get_parent(), to_global(Vector3(0, _size, 0.2)), Color.WHITE, 5, "heart", 1.8, 0.14)
+	Effects.burst(get_parent(), to_global(Vector3(0, _size, 0.2) + dodged()), Color.WHITE, 5, "heart", 1.8, 0.14)
 
 
 func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return visible and not leaving and Shop.aim_gap(self, AABB(Vector3(-0.4, 0, -0.4), Vector3(0.8, _size, 0.8)), from, way) < Shop.POKE_REACH
+	return visible and not leaving and Shop.aim_gap(_body, AABB(Vector3(-0.4, 0, -0.4), Vector3(0.8, _size, 0.8)), from, way) < Shop.POKE_REACH
 
 
 func _process(delta: float) -> void:
@@ -109,6 +116,11 @@ func _process(delta: float) -> void:
 	else:
 		stay -= delta
 		position.y = lerpf(position.y, lift, minf(1.0, delta * 12.0))
+	var aside := dodged().lerp(dodge, 1.0 - exp(-delta * 9.0))
+	if dodge.length() > 0.2 and dodged() == Vector3.ZERO:
+		_jelly.kick(1.0)
+	_body.position = aside if aside.length() > 0.001 else Vector3.ZERO
+	_bubble.position = Vector3(aside.x, _bubble.position.y, aside.z)
 	_body.position.y = absf(sin(_phase * 8.5)) * 0.17 * smoothstep(0.0, 0.4, _joy)
 	_body.rotation.z = sin(_phase * 1.7) * 0.03 + sin(_phase * 8.5) * 0.08 * smoothstep(0.0, 0.4, _joy)
 	if Vector2(facing.x, facing.z).length() > 0.05:

@@ -13,6 +13,9 @@ const SEE := 6.5
 const SPACE := 0.8
 const PAD_SPACE := 0.95
 const FOUNTAIN_SPACE := 1.7
+## 주인공 앞의 이 거리(m) 안에 있으면 시선에서 이만큼(m) 옆으로 비켜 준다. 주인공이 빠를수록 멀리서 비킨다.
+const DODGE_NEAR := 1.5
+const DODGE_SIDE := 1.1
 ## 뜸하게 외치고 박수친다(초).
 const LOUD_REST := 2.5
 
@@ -45,13 +48,30 @@ func _process(delta: float) -> void:
 			visitors.remove_at(i)
 			continue
 		visitor.lift = game.lift_at(visitor.position)
-		visitor.visible = not game.together.in_the_way(visitor.position)
+		visitor.dodge = _sidestep(visitor)
+		visitor.visible = not game.together.in_the_way(visitor.position + visitor.dodged())
 		if not visitor.is_idle():
 			continue
 		if visitor.life <= 0.0:
 			visitor.leave(_door())
 		elif visitor.stay <= 0.0 or visitor.position.distance_to(game.player.global_position) < SPACE:
 			_send(visitor, "")
+
+
+## 주인공이 걸어가는 앞이거나 주인공의 눈앞을 지나가는 중이면 옆으로 비켜 설 만큼.
+func _sidestep(visitor: Visitor) -> Vector3:
+	var speed: float = game.player.velocity.length()
+	if game.current or speed < 1.0 and visitor.is_idle():
+		return Vector3.ZERO
+	var ahead: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, game.look_yaw)
+	var gap: Vector3 = visitor.position - game.player.global_position
+	gap.y = 0.0
+	var front := gap.dot(ahead)
+	if front < -0.3 or gap.length() > DODGE_NEAR + speed * 0.25:
+		return Vector3.ZERO
+	var side := gap - ahead * front
+	var way := side.normalized() if side.length() > 0.05 else ahead.cross(Vector3.UP)
+	return way * maxf(0.0, DODGE_SIDE - side.length())
 
 
 ## 새 구경꾼이 온다.
