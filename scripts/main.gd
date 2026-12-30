@@ -424,6 +424,7 @@ func _add_shows() -> void:
 	_on_hider()
 	crowd = Crowd.new(self)
 	world.add_child(crowd)
+	shop.danced.connect(crowd.dance)
 
 
 ## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.

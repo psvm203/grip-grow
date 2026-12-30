@@ -1343,6 +1343,7 @@ func _test_fun() -> void:
 	await _check_bought()
 	await _check_contest()
 	await _check_wheel()
+	await _check_pokes()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -2003,6 +2004,29 @@ func _check_contest() -> void:
 	Game.trays.clear()
 	main.showcase.clear()
 	await wait(0.1)
+
+
+## 모든 가게의 소품을 건드려도 재롱이 끝나면 제자리로 돌아오고 남는 것이 없다.
+func _check_pokes() -> void:
+	for shop_level in Data.SHOPS.size():
+		Game.reset()
+		Game.levels.shop = shop_level
+		main.build_world()
+		await wait(0.1)
+		var shop: Shop = main.shop
+		var guest: Visitor = main.crowd.invite()
+		var before := shop.get_child_count()
+		var places := shop.toys.map(func(toy: Dictionary) -> Transform3D: return (toy.node as Node3D).transform)
+		for turn in 2:
+			for i in shop.toys.size():
+				shop.poke(i)
+			await wait(0.3)
+		if shop.toys.any(func(toy: Dictionary) -> bool: return toy.kind == "dance_machine"):
+			check(guest._joy > 3.0, "춤 기계를 건드리면 구경꾼이 춤춘다")
+		check(await until(func() -> bool: return shop.get_child_count() == before, 9.0), "%s: 재롱이 끝나면 치운다" % Data.SHOPS[shop_level])
+		check(await until(func() -> bool: return range(shop.toys.size()).all(func(i: int) -> bool: return (shop.toys[i].node as Node3D).transform.is_equal_approx(places[i])), 5.0), "%s: 소품이 제자리로 돌아온다" % Data.SHOPS[shop_level])
+	Game.reset()
+	main.build_world()
 
 
 func _check_wheel() -> void:

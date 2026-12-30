@@ -127,6 +127,12 @@ func _is_free(at: Vector3, visitor: Visitor) -> bool:
 	return true
 
 
+## 모두 그 자리에서 춤춘다.
+func dance(seconds: float) -> void:
+	for visitor in visitors:
+		visitor.dance(seconds)
+
+
 ## 모두 그 자리에서 박수친다.
 func applaud() -> void:
 	for visitor in visitors:

@@ -85,6 +85,11 @@ func cheer(aloud: bool) -> void:
 		_bubble.say(CHEERS.pick_random())
 
 
+func dance(seconds: float) -> void:
+	_joy = maxf(_joy, seconds + randf_range(-0.6, 0.6))
+	_jelly.kick(1.4)
+
+
 func poke() -> void:
 	_jelly.kick(2.2)
 	_joy = 0.6

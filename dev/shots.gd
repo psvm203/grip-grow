@@ -180,6 +180,8 @@ func _ready() -> void:
 			main._interact()
 			await _wait(0.09)
 			await _shot("poke_%02d_%s" % [i, toy.kind], "poke")
+			await _wait(0.75)
+			await _shot("trick_%02d_%s" % [i, toy.kind], "poke")
 		main.player.global_position = main.stations.counter.pad_position()
 		main.turn_view(main.stations.counter.global_rotation.y, -0.05)
 		await _wait(0.2)
