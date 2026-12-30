@@ -10,7 +10,7 @@ const PEEK := 0.5
 ## 이보다 멀면 웃음소리가 거의 들리지 않는다.
 const EAR := 16.0
 ## 숨지 않는 소품. 가늘거나 구석에 있어 찾기 어렵다.
-const BARE := ["lamp_post"]
+const BARE := ["lamp_post", "rocket"]
 ## 높거나 가는 소품에서는 위가 아니라 옆으로 고개를 내민다.
 const SLIM := ["mannequin", "pencils", "balloon_cart", "fountain"]
 

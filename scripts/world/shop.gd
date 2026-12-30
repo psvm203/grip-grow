@@ -50,6 +50,7 @@ const POKES := {
 	"pencils": ["tip", 0.9, "ffe28a"], "gumball": ["clink", 0.7, "ffb3cb"], "arcade": ["beep", 1.0, "b9a7f5"],
 	"dance_machine": ["cheer", 1.2, "ff9fc6"], "vending": ["dispense", 0.8, "a9d8f5"], "fountain": ["hop", 0.7, "a9e0fa"],
 	"mannequin": ["talk", 0.6, "f7d9c9"], "balloon_cart": ["spring", 0.7, "ffc2da"], "moon_rock": ["bounce", 0.7, "d3c7f5"],
+	"rocket": ["beep", 0.8, "ffc2da"],
 }
 ## 소품에 다시 동전이 숨기까지 걸리는 시간(초): [가장 짧게, 가장 길게]
 const COIN_REST: Array[float] = [150.0, 320.0]
@@ -220,8 +221,13 @@ func _prop(model: String, at: Vector3, turn := 0.0, size := 1.0) -> MeshInstance
 	if bounds(level).has_point(Vector2(at.x, at.z)):
 		_block(node)
 		if POKES.has(model):
-			toys.append({"node": node, "jelly": Jelly.new(node), "box": node.mesh.get_aabb(), "kind": model, "rest": randf_range(0.0, COIN_REST[0])})
+			_tease(node, model)
 	return node
+
+
+## 건드릴 수 있는 소품으로 삼는다.
+func _tease(node: MeshInstance3D, model: String) -> void:
+	toys.append({"node": node, "jelly": Jelly.new(node), "box": node.mesh.get_aabb(), "kind": model, "rest": randf_range(0.0, COIN_REST[0])})
 
 
 ## 가게 안의 소품은 걸어서 통과하지 못하게 한다.
@@ -433,7 +439,8 @@ func _park() -> void:
 
 
 func _space() -> void:
-	_prop("rocket", Vector3(-16.5, 0, -9.8), 20.0, 1.5)
+	# 울타리 밖에 있지만 손이 닿는다.
+	_tease(_prop("rocket", Vector3(-16.5, 0, -9.8), 20.0, 1.5), "rocket")
 	var big := _prop("planet_ring", Vector3(4.0, 6.5, -24.0), 0.0, 3.6)
 	_spin(big, Vector3.UP, 0.05)
 	var small := _prop("planet_moon", Vector3(-9.0, 8.5, -28.0), 0.0, 2.2)

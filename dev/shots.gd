@@ -368,6 +368,16 @@ func _ready() -> void:
 		await _wait(0.8)
 		await _shot("eager_2", "eager")
 		main.leave()
+	if _wants("rocket") and shop == 5:
+		main.player.global_position = Vector3(-13.0, 0, -4.4)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.62, 0.22)
+		await _wait(0.3)
+		main.shop.poke(main.shop.toys.find_custom(func(toy: Dictionary) -> bool: return toy.kind == "rocket"))
+		await _wait(0.8)
+		await _shot("rocket_1", "rocket")
+		await _wait(1.55)
+		await _shot("rocket_2", "rocket")
 	if _wants("stickers"):
 		Game.records = {"streak": 12, "many": 3, "shiny": 4, "gift": 21, "order": 5, "balloon": 1, "fever": 23, "poke": 33, "save_claw": 230, "contest_top": 17, "head_gun": 81}
 		main.hud.open_album()

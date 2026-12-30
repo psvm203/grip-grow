@@ -2087,8 +2087,17 @@ func _check_pokes() -> void:
 			await wait(0.3)
 		if shop.toys.any(func(toy: Dictionary) -> bool: return toy.kind == "dance_machine"):
 			check(guest._joy > 3.0, "춤 기계를 건드리면 구경꾼이 춤춘다")
+		var rocket := shop.toys.find_custom(func(toy: Dictionary) -> bool: return toy.kind == "rocket")
+		if rocket >= 0:
+			main.player.global_position = Vector3(-15.7, 0, -4.6)
+			Input.action_press("up")
+			main.turn_view(0.0, 0.1)
+			await wait(1.2)
+			Input.action_release("up")
+			var eye: Vector3 = main.player.global_position + Vector3(0, 1.5, 0)
+			same(shop.aimed_toy(eye, (places[rocket].origin + Vector3(0, 2.5, 0) - eye).normalized()), rocket, "교환기 옆에서 로켓에 손이 닿는다")
 		check(await until(func() -> bool: return shop.get_child_count() == before, 9.0), "%s: 재롱이 끝나면 치운다" % Data.SHOPS[shop_level])
-		check(await until(func() -> bool: return range(shop.toys.size()).all(func(i: int) -> bool: return (shop.toys[i].node as Node3D).transform.is_equal_approx(places[i])), 5.0), "%s: 소품이 제자리로 돌아온다" % Data.SHOPS[shop_level])
+		check(await until(func() -> bool: return range(shop.toys.size()).all(func(i: int) -> bool: return (shop.toys[i].node as Node3D).transform.is_equal_approx(places[i])), 10.0), "%s: 소품이 제자리로 돌아온다" % Data.SHOPS[shop_level])
 	Game.reset()
 	main.build_world()
 

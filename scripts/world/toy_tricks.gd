@@ -31,6 +31,8 @@ static func play(shop: Shop, toy: Dictionary, top: Vector3) -> void:
 			_move(toy, 0.9, func(t: float) -> Array: return [Vector3(0, sin(t * PI) * 0.25, 0), Vector3(0, TAU * (1.0 - pow(1.0 - t, 3.0)), 0)])
 		"moon_rock":
 			_move(toy, 3.4, func(t: float) -> Array: return [Vector3(0, pow(sin(t * PI), 0.8) * 1.1, 0), Vector3(sin(t * TAU) * 0.3, sin(t * PI) * 0.9, 0)])
+		"rocket":
+			_launch(shop, toy)
 		"crates":
 			_move(toy, 0.7, func(t: float) -> Array: return [Vector3(0, absf(sin(t * TAU)) * 0.16 * (1.0 - t), 0), Vector3(0, 0, sin(t * PI * 4.0) * 0.09 * (1.0 - t))])
 		"lamp_post":
@@ -179,6 +181,39 @@ static func _peek(shop: Shop, at: Vector3, front: Vector3) -> void:
 	tween.tween_property(cat, "rotation:z", 0.0, 0.2)
 	tween.tween_property(cat, "position:y", low.y, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tween.tween_callback(cat.queue_free)
+
+
+## 셋을 세고 하늘 높이 솟았다가 사뿐히 내려앉는다. 나는 동안에는 다시 건드려도 그대로 난다.
+static func _launch(shop: Shop, toy: Dictionary) -> void:
+	if toy.has("moving") and (toy.moving as Tween).is_running():
+		return
+	var node: Node3D = toy.node
+	var count := 1.5
+	_move(toy, 7.5, func(t: float) -> Array:
+		var now := t * 7.5
+		var shake := minf(now / count, 1.0) * 0.05 * float(now < 3.0 or now > 5.2 and now < 7.0)
+		var high := 0.0
+		if now > count:
+			high = 32.0 * pow(clampf((now - count) / 2.2, 0.0, 1.0), 2.4) if now < 4.7 else 32.0 * pow(clampf(1.0 - (now - 4.7) / 2.4, 0.0, 1.0), 2.2)
+		return [Vector3(sin(now * 61.0) * shake, high, cos(now * 53.0) * shake), Vector3(0, high * 0.12, 0)])
+	var at := node.global_position + Vector3(1.0, 2.6, 1.4)
+	var tween := shop.create_tween()
+	for word: String in ["3", "2", "1"]:
+		tween.tween_callback(func() -> void:
+			Sfx.play("beep", 0.0, 0.9)
+			Effects.float_text(shop, at, word, Color("ffe48a"), 0.42))
+		tween.tween_interval(count / 3.0)
+	tween.tween_callback(func() -> void:
+		Sfx.play("fire", 4.0, 0.55)
+		Sfx.play("cheer")
+		shop.danced.emit(1.5)
+		Effects.float_text(shop, at, "발사!", Color("ff9ec4"), 0.5))
+	for i in 34:
+		tween.tween_callback(func() -> void:
+			if node.position.y < 14.0:
+				Effects.burst(shop, node.global_position + Vector3(0, 0.3, 0), Color("ffc06b") if i % 2 else Color("ff8fa8"), 9, "sparkle", 2.6, 0.42))
+		tween.tween_interval(0.16)
+	tween.tween_callback(Sfx.play.bind("bounce", 0.0, 0.7))
 
 
 ## 풍선 하나가 줄을 놓치고 하늘로 떠오른다.
