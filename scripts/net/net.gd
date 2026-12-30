@@ -99,6 +99,8 @@ func _ready() -> void:
 			_tell(_bought, [id, _buyer])
 			if _buyer != HOST_ID:
 				bought.emit(id, _buyer))
+	Game.sticker_won.connect(func(type: String, step: int, stars: float) -> void:
+		_tell(_sticker, [type, step, stars]))
 	Game.mission_done.connect(func(index: int, reward: float) -> void:
 		if role == Role.HOST:
 			_tell(_mission, [index, reward]))
@@ -677,6 +679,7 @@ func cheer(key: String) -> void:
 
 
 func _pass_cheer(key: String) -> void:
+	Game.note("robot", 1)
 	_tell(_cheered, [key])
 	if stage:
 		stage.show_cheer(key)
@@ -867,7 +870,7 @@ func _win(key: String, doll: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _trick(type: String, value: int) -> void:
-	if _asker() and Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type)):
+	if _asker() and (type in ["streak", "many", "poke"] or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
 		_count_trick(type, mini(value, 100))
 
 
@@ -1006,6 +1009,12 @@ func _shared(news: Dictionary) -> void:
 func _bought(id: String, by: int) -> void:
 	if role == Role.GUEST and by != my_id():
 		bought.emit(id, by)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sticker(type: String, step: int, stars: float) -> void:
+	if role == Role.GUEST:
+		Game.sticker_won.emit(type, step, stars)
 
 
 @rpc("authority", "call_remote", "reliable")

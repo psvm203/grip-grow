@@ -159,6 +159,34 @@ const WHEEL: Array[Array] = [["star", 4, 1.0], ["gift", 3, 0.0], ["again", 2, 0.
 const WHEEL_DOLLS := 4.0
 const WHEEL_SECONDS := 25.0
 
+## 스티커 북: 기록이 세 목표에 닿을 때마다 동, 은, 금 스티커를 붙이고 스타를 받는다. 이름은 미션의 종류와 같다.
+## 종류 → [그림, 할 일, 세 목표, 가장 좋은 기록인지(아니면 모두 더한 수), 나타나는 때(기계, 업그레이드, 가게 단계. 처음부터면 비워 둔다)]
+const STICKERS := {
+	"streak": ["ui_goal", "%d번 이어서 뽑기", [5, 10, 25], true, ""],
+	"many": ["up_claw_count", "한 번에 %d개 뽑기", [2, 5, 12], true, ""],
+	"shiny": ["up_shiny", "반짝이 인형 %d개 뽑기", [3, 15, 60], false, ""],
+	"gift": ["doll_gift", "선물 상자 %d개 열기", [3, 20, 80], false, ""],
+	"order": ["up_order", "손님 주문 %d번 들어주기", [3, 12, 40], false, ""],
+	"balloon": ["prop_balloon", "선물 풍선 %d개 터뜨리기", [3, 12, 40], false, ""],
+	"hider": ["doll_ghost", "숨은 인형 %d개 찾기", [2, 8, 25], false, ""],
+	"fever": ["up_fever", "피버 타임 %d번 열기", [5, 20, 60], false, ""],
+	"poke": ["prop_flower", "소품 %d번 건드리기", [15, 60, 200], false, ""],
+	"save_claw": ["up_claw_force", "미끄러지는 인형 %d번 꽉 쥐기", [10, 50, 200], false, "claw"],
+	"top_push": ["up_push_lines", "위 선반의 인형 %d개 밀어내기", [5, 30, 120], false, "push"],
+	"contest_top": ["ui_bell", "뽑기 대회에서 %d개 뽑기", [5, 15, 40], true, CONTEST_SHOP],
+	"exact_clip": ["up_clip_loose", "빨래집게 %d번 활짝 벌리기", [10, 50, 200], false, "clip"],
+	"wheel": ["ui_wheel", "돌림판 %d번 돌리기", [2, 10, 30], false, WHEEL_SHOP],
+	"head_gun": ["up_gun_steady", "코르크로 머리 %d번 맞히기", [15, 80, 300], false, "gun"],
+	"far_yut": ["up_yut_speed", "윷놀이에서 %d번 상품까지 가기", [3, 6, 10], true, "yut"],
+	"streak_hoop": ["up_hoop_fire", "농구공 %d번 이어서 넣기", [4, 8, 16], true, "hoop"],
+	"robot": ["up_auto_claw", "로봇 %d번 응원하기", [3, 15, 50], false, "auto"],
+}
+const STICKER_NAMES: Array[String] = ["동", "은", "금"]
+const STICKER_COLORS: Array[Color] = [Color("e2a37c"), Color("aebbdb"), Color("ffc545")]
+## 스티커마다 받는 스타: 인형 몇 개의 값인지와, 최근 수입 몇 초어치인지 가운데 큰 쪽.
+const STICKER_DOLLS: Array[float] = [4.0, 8.0, 16.0]
+const STICKER_SECONDS: Array[float] = [20.0, 40.0, 80.0]
+
 ## 트로피: 인형을 이만큼 뽑을 때마다 서랍장 위에 황금 인형이 하나씩 놓이고 스타를 받는다. [뽑은 수, 인형]
 const TROPHIES: Array[Array] = [
 	[10, "rabbit"], [50, "bear"], [100, "cat"], [200, "duck"], [350, "penguin"], [500, "shiba"], [750, "pudding"],

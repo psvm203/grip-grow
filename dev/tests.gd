@@ -1344,6 +1344,7 @@ func _test_fun() -> void:
 	await _check_contest()
 	await _check_wheel()
 	await _check_pokes()
+	await _check_stickers()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -2027,6 +2028,46 @@ func _check_contest() -> void:
 	Game.trays.clear()
 	main.showcase.clear()
 	await wait(0.1)
+
+
+func _check_stickers() -> void:
+	Game.reset()
+	var got: Array = []
+	var note := func(type: String, step: int, stars: float) -> void: got.append([type, step, stars > 0.0])
+	Game.sticker_won.connect(note)
+	for type: String in Data.STICKERS:
+		var info: Array = Data.STICKERS[type]
+		check(Ui.texture(info[0]) != null and info[2].size() == 3 and info[2][0] < info[2][1] and info[2][1] < info[2][2], "%s 스티커의 그림과 목표" % type)
+	Game.progress_missions(["order"], 1.0)
+	Net.trick("streak", 4)
+	Net.trick("streak", 2)
+	same([Game.records, got], [{"order": 1, "streak": 4}, []], "횟수는 더하고 기록은 가장 좋은 것만 남긴다")
+	var purse := Game.money
+	Net.trick("streak", 11)
+	same(got, [["streak", 0, true], ["streak", 1, true]], "한꺼번에 넘은 목표의 스티커를 모두 받는다")
+	check(Game.money > purse and Game.sticker_steps("streak") == 2 and Game.sticker_count() == 2, "스티커마다 스타를 받는다")
+	Game.note("fever", 5)
+	Game.note("nothing", 9)
+	same([got.size(), Game.records.has("nothing")], [3, false], "모르는 기록은 적지 않는다")
+	same([Game.is_sticker_open("save_claw"), Game.is_sticker_open("head_gun"), Game.is_sticker_open("wheel"), Game.is_sticker_open("robot")], [true, false, false, false], "만나지 못한 기계의 스티커는 숨긴다")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	got.clear()
+	Game.from_dict(kept)
+	same([Game.records, got], [{"order": 1, "streak": 11, "fever": 5}, []], "저장해도 기록이 남고 다시 받지 않는다")
+	kept.erase("records")
+	kept.fevers = 6
+	Game.from_dict(kept)
+	same(Game.records, {"fever": 6}, "스티커 북이 없던 저장은 세어 둔 것만 옮긴다")
+	main.hud.open_album()
+	main.hud.album.show_tab(1)
+	await wait(0.1)
+	same(main.hud.album._bonus.text, "스티커 1/54", "모은 스티커 수를 보여 준다")
+	same((main.hud.album._list.get_child(0) as GridContainer).get_child_count(), Data.STICKERS.keys().filter(Game.is_sticker_open).size(), "만난 것만 보여 준다")
+	main.hud.album.show_tab(0)
+	main.hud.close_windows()
+	Game.sticker_won.disconnect(note)
+	Game.reset()
+	main.build_world()
 
 
 ## 모든 가게의 소품을 건드려도 재롱이 끝나면 제자리로 돌아오고 남는 것이 없다.

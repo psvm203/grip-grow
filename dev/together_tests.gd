@@ -706,6 +706,13 @@ func _check_fun() -> void:
 	await wait(0.5)
 	same([await see(1, "Game.bag.size()"), await see(2, "Game.spin.is_empty()")], [bag_was + 1, true], "인형은 돌린 사람의 가방에 들어간다")
 	same(await see(1, "Array(Game.bag)"), Game.guest(Net._members[await see(1, "Net.my_id()")]).bag, "방 주인도 그 가방을 똑같이 알고 있다")
+
+	# 스티커 북의 기록도 함께 쓴다.
+	await see(1, "Net.trick('streak', 6)")
+	await see(2, "Net.trick('poke')")
+	await wait(0.4)
+	check(int(Game.records.get("streak", 0)) >= 6 and int(Game.records.get("poke", 0)) >= 1 and int(Game.records.get("contest_top", 0)) == 2, "손님이 해낸 일도 기록한다")
+	same([await see(1, "Game.records"), await see(2, "Game.sticker_count()")], [Game.records, Game.sticker_count()], "모두가 같은 스티커 북을 본다")
 	Game.levels.shop = 0
 	Game.tray("claw").clear()
 	Game.tray_changed.emit("claw")

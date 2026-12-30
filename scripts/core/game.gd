@@ -29,6 +29,8 @@ signal lucky_changed
 signal contest_changed
 ## 뽑기 대회가 끝났다. scores는 사람마다 뽑은 인형 수, record는 신기록인지, stars는 상금이다.
 signal contest_over(scores: Dictionary, record: bool, stars: float)
+## 스티커 북에 새 스티커를 붙였다.
+signal sticker_won(type: String, step: int, stars: float)
 ## 돌림판의 전구가 켜지거나, 돌기 시작하거나, 멈췄다.
 signal wheel_changed
 ## 돌림판이 멈췄다. 방 주인의 게임에서만 알리고, 선물은 Net이 나누어 준다.
@@ -108,6 +110,8 @@ var contest_best := 0
 var lamps := 0
 var spin := {}
 var spin_left := 0.0
+## 스티커 북의 기록: 종류 → 횟수나 가장 좋은 기록.
+var records := {}
 var _bell_ready := false
 ## 마지막 반짝이 인형 뒤로 나온 인형 수.
 var shiny_wait := 0
@@ -215,6 +219,7 @@ func reset() -> void:
 	lamps = 0
 	spin = {}
 	spin_left = 0.0
+	records = {}
 	_bell_ready = false
 	# 첫 반짝이 인형은 조금 일찍 만난다.
 	shiny_wait = 45
@@ -753,6 +758,7 @@ func _end_contest() -> void:
 		add_money(stars)
 		progress_missions(["contest"], 1.0)
 	contest_best = maxi(contest_best, top)
+	note("contest_top", top)
 	contest = {}
 	contest_wait = Data.CONTEST_REST
 	contest_changed.emit()
@@ -777,6 +783,7 @@ func spin_wheel(by: int) -> void:
 	spin = {"slot": slot, "at": randf_range(0.05, 0.95), "by": by}
 	spin_left = Data.WHEEL_TIME
 	wheel_changed.emit()
+	note("wheel", 1)
 
 
 ## 못 사이의 칸 수. 모든 칸의 폭을 더한 값이다.
@@ -916,6 +923,39 @@ func find_hider(id: int) -> int:
 	return doll
 
 
+# ------------------------------------------------------------------ 스티커 북
+## 기록을 적고, 목표에 닿으면 스티커를 붙인다.
+func note(type: String, value: int) -> void:
+	if not Data.STICKERS.has(type) or value <= 0:
+		return
+	var had := sticker_steps(type)
+	var old := int(records.get(type, 0))
+	records[type] = maxi(old, value) if Data.STICKERS[type][3] else old + value
+	for step in range(had, sticker_steps(type)):
+		var stars := Data.nice(maxf(mean_price() * Data.STICKER_DOLLS[step], _pace * Data.STICKER_SECONDS[step]))
+		add_money(stars)
+		sticker_won.emit(type, step, stars)
+
+
+## 이 종류에서 받은 스티커의 수(0~3).
+func sticker_steps(type: String) -> int:
+	return (Data.STICKERS[type][2] as Array).filter(func(goal: int) -> bool: return int(records.get(type, 0)) >= goal).size()
+
+
+func sticker_count() -> int:
+	return Data.STICKERS.keys().reduce(func(sum: int, type: String) -> int: return sum + sticker_steps(type), 0)
+
+
+## 아직 만나지 못한 기계나 사건의 스티커는 보여 주지 않는다.
+func is_sticker_open(type: String) -> bool:
+	var from: Variant = Data.STICKERS[type][4]
+	if from is int:
+		return level("shop") >= from
+	if from == "auto":
+		return Data.KINDS.any(func(kind: String) -> bool: return level("auto_" + kind) > 0)
+	return from == "" or has_machine(from)
+
+
 # ------------------------------------------------------------------ 미션
 const MISSION_SLOTS := 3
 ## 미션에 필요한 인형 값 대비 보상의 비율.
@@ -1044,6 +1084,8 @@ func _tire_missions(delta: float) -> void:
 
 
 func progress_missions(types: Array, amount: float) -> void:
+	for type: String in types:
+		note(type, int(amount))
 	var changed := false
 	for i in missions.size():
 		if types.has(missions[i].type):
@@ -1057,6 +1099,7 @@ func progress_missions(types: Array, amount: float) -> void:
 
 ## 이어서 해낸 횟수처럼 지금까지의 값을 그대로 적는 미션.
 func reach_mission(type: String, value: float) -> void:
+	note(type, int(value))
 	for i in missions.size():
 		if missions[i].type == type and missions[i].now != value:
 			missions[i].now = minf(missions[i].goal, value)
@@ -1135,7 +1178,7 @@ func shared() -> Dictionary:
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
 		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "hider": hider, "lucky": lucky,
-		"contest": [contest, can_ring(), contest_best], "wheel": [lamps, spin],
+		"contest": [contest, can_ring(), contest_best], "wheel": [lamps, spin], "records": records,
 	}
 
 
@@ -1189,6 +1232,7 @@ func apply_shared(news: Dictionary) -> void:
 		_bell_ready = news.contest[1]
 		contest_best = news.contest[2]
 		contest_changed.emit()
+	records = news.get("records", records)
 	if news.has("wheel"):
 		if spin.is_empty():
 			spin_left = Data.WHEEL_TIME
@@ -1303,7 +1347,7 @@ func to_dict() -> Dictionary:
 		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
 		"contest": contest, "contest_left": contest_left, "contest_wait": contest_wait, "contest_best": contest_best,
 		# 도는 중에 저장하면 돌리기 전으로 되돌려 둔다.
-		"lamps": lamps + (0 if spin.is_empty() else Data.WHEEL_LAMPS),
+		"lamps": lamps + (0 if spin.is_empty() else Data.WHEEL_LAMPS), "records": records,
 	}
 
 
@@ -1375,6 +1419,12 @@ func _load_visitors(data: Dictionary) -> void:
 	contest_wait = clampf(float(data.get("contest_wait", 0.0)), 0.0, Data.CONTEST_REST)
 	contest_best = int(data.get("contest_best", 0))
 	lamps = int(data.get("lamps", 0))
+	# 스티커 북이 없던 때의 저장은 세어 둔 것만 옮겨 적는다.
+	var shinies := range(Data.PLAIN_DOLLS.size()).reduce(func(sum: int, doll: int) -> int: return sum + collected[Data.shiny(doll)], 0) as int
+	var saved_records: Dictionary = data.get("records", {"fever": fevers, "order": orders_done, "contest_top": contest_best, "shiny": shinies})
+	for type: String in saved_records:
+		if Data.STICKERS.has(type) and int(saved_records[type]) > 0:
+			records[type] = int(saved_records[type])
 	var running: Dictionary = data.get("contest", {})
 	if running.get("scores") is Dictionary:
 		contest = {"scores": {}}

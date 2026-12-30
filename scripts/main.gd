@@ -1022,6 +1022,7 @@ func _poke() -> void:
 	var index := shop.aimed_toy(camera.global_position, way)
 	if index < 0:
 		return
+	Net.trick("poke")
 	var at: Variant = shop.poke(index)
 	if at != null and not Game.level("card"):
 		var amount := Data.COIN_VALUE[Game.level("coin")]

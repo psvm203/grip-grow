@@ -368,6 +368,17 @@ func _ready() -> void:
 		await _wait(0.8)
 		await _shot("eager_2", "eager")
 		main.leave()
+	if _wants("stickers"):
+		Game.records = {"streak": 12, "many": 3, "shiny": 4, "gift": 21, "order": 5, "balloon": 1, "fever": 23, "poke": 33, "save_claw": 230, "contest_top": 17, "head_gun": 81}
+		main.hud.open_album()
+		main.hud.album.show_tab(1)
+		await _wait(0.5)
+		await _shot("stickers")
+		main.hud.album.show_tab(0)
+		main.hud.close_windows()
+		Game.note("order", 7)
+		await _wait(0.6)
+		await _shot("sticker_won", "stickers")
 	if _wants("streak"):
 		main.player.global_position = main.stations.claw.pad_position()
 		await _wait(0.2)

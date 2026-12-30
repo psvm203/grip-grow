@@ -305,6 +305,9 @@ func release(doll: int) -> void:
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
+	trick("many", _attempt_wins)
+	if _attempt_wins == 1:
+		trick("streak", streak + 1)
 	# 한 번도 놓치지 않고 이어서 뽑으면 축하한다.
 	if _attempt_wins == 1 and streak + 1 >= STREAK_CHEER:
 		streak_reached.emit(streak + 1)

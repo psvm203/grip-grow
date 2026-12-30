@@ -120,6 +120,7 @@ func _ready() -> void:
 	Game.doll_won.connect(func(_doll: int, _kind: String) -> void: refresh_goal())
 	Game.missions_changed.connect(refresh_missions)
 	Game.mission_done.connect(_on_mission_done)
+	Game.sticker_won.connect(_on_sticker_won)
 	Game.album_reached.connect(_on_album)
 	Game.goal_reached.connect(_on_goal)
 	Game.order_changed.connect(func(_happy: bool) -> void: refresh_order())
@@ -743,6 +744,12 @@ func refresh_missions() -> void:
 func _on_mission_done(_index: int, reward: float) -> void:
 	Sfx.play("mission")
 	toast("미션 완료! +%s" % Data.short(reward), Color("ffb84d"), "ui_mission", "ui_star")
+
+
+func _on_sticker_won(type: String, step: int, stars: float) -> void:
+	Sfx.play("fanfare_new", -3.0)
+	var info: Array = Data.STICKERS[type]
+	toast("%s 스티커! %s +%s" % [Data.STICKER_NAMES[step], info[1] % info[2][step], Data.short(stars)], Data.STICKER_COLORS[step].darkened(0.22), info[0], "ui_star")
 
 
 ## angle은 목적지 방향(라디안, 0이 정면). NAN이면 화살표를 숨긴다.
