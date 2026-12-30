@@ -11,16 +11,16 @@ var _queue: Array[Dictionary] = []
 var _busy := false
 
 
-## 보여 줄 만한 인형인지 살펴 차례에 넣는다. fresh는 처음 뽑은 인형인지 나타낸다.
-func offer(doll: int, fresh: bool) -> void:
+## 보여 줄 만한 인형인지 살펴 차례에 넣는다. fresh는 처음 뽑은 인형인지, boxed는 선물 상자에 들어 있었는지 나타낸다.
+func offer(doll: int, fresh: bool, boxed := false) -> void:
 	var grade: int = Data.DOLLS[doll].grade
 	var shiny := Data.is_shiny(doll)
-	if not shiny and not fresh and grade < RARE:
+	if not shiny and not fresh and not boxed and grade < RARE:
 		return
 	# 밀려 있으면 귀한 것만 남긴다.
 	if _queue.size() >= 2 and not shiny:
 		return
-	_queue.append({"doll": doll, "fresh": fresh, "shiny": shiny, "grade": grade})
+	_queue.append({"doll": doll, "fresh": fresh, "shiny": shiny, "grade": grade, "boxed": boxed})
 	if not _busy:
 		_next()
 
@@ -44,6 +44,42 @@ func _next() -> void:
 	if not _busy:
 		return
 	var item: Dictionary = _queue.pop_front()
+	if item.get("boxed", false):
+		_unwrap(item)
+	else:
+		_present(item)
+
+
+## 선물 상자가 덜컹거리다가 터지면서 인형이 나온다.
+func _unwrap(item: Dictionary) -> void:
+	var box := Toys.doll(Data.GIFT, SIZE)
+	box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var stand := Node3D.new()
+	stand.position = PLACE + Vector3(0, -SIZE * 0.5, 0)
+	add_child(stand)
+	stand.add_child(box)
+	Sfx.play("rattle")
+	var tween := stand.create_tween()
+	tween.tween_property(stand, "scale", Vector3.ONE, 0.18).from(Vector3.ONE * 0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 덜컹거릴 때마다 조금씩 부풀어 오른다.
+	for i in 3:
+		var side := 0.2 if i % 2 == 0 else -0.2
+		tween.tween_property(box, "rotation:z", side, 0.07)
+		tween.parallel().tween_property(box, "position:y", 0.03 + 0.01 * i, 0.07)
+		tween.tween_property(box, "rotation:z", -side, 0.07)
+		tween.parallel().tween_property(box, "position:y", 0.0, 0.07)
+		tween.tween_property(box, "rotation:z", 0.0, 0.05)
+		tween.parallel().tween_property(box, "scale", Vector3.ONE * SIZE * (1.0 + 0.09 * (i + 1)), 0.05)
+	tween.tween_property(box, "scale", Vector3(1.35, 0.6, 1.35) * SIZE, 0.08)
+	tween.tween_property(box, "scale", Vector3(0.7, 1.5, 0.7) * SIZE, 0.05)
+	tween.tween_callback(func() -> void:
+		stand.queue_free()
+		Sfx.play("balloon_pop", -6.0)
+		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.05, -0.2)), 60, 0.6)
+		_present(item))
+
+
+func _present(item: Dictionary) -> void:
 	var color: Color = Color("ffd45c") if item.shiny else Data.GRADE_COLORS[item.grade]
 	var stand := Node3D.new()
 	stand.position = PLACE
@@ -91,7 +127,7 @@ func _next() -> void:
 		stand.add_child(badge)
 	Sfx.play("trophy" if item.has("trophy") else "fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
 	if item.shiny or item.grade >= RARE:
-		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.1)), 40 if item.shiny else 22, 0.22)
+		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.2)), 64 if item.shiny else 40, 0.6)
 	var time: float = 2.6 if item.shiny else 1.9 if item.grade >= RARE else 1.5
 	stand.scale = Vector3.ONE * 0.05
 	var tween := stand.create_tween()

@@ -89,6 +89,15 @@ const SHINY_VALUE := 10.0
 const SHINY_CHANCE := 0.02
 const SHINY_LATEST := 75
 
+## 선물 상자: 기계 속 인형들 사이에 섞여 있다가, 뽑으면 열리면서 그 기계의 인형이 나온다. 번호는 목록의 맨 끝이다.
+static var GIFT := PLAIN_DOLLS.size() * 2
+const GIFT_CHANCE := 0.08
+## 이만큼(개)마다 한 상자까지 함께 들어 있다.
+const GIFT_ROOM := 30
+## 이 횟수만큼 뽑아 가장 귀한 인형을 담고, 이 확률로 반짝이 인형을 담는다.
+const GIFT_ROLLS := 4
+const GIFT_SHINY := 0.1
+
 ## 피버 타임: 직접 뽑은 인형 수만큼 불빛이 차오르고, 다 차면 정해진 시간(초) 동안 인형이 두 개씩 나온다.
 const FEVER_FIRST := 8
 const FEVER_MORE := 4
@@ -309,16 +318,17 @@ static func _all_dolls() -> Array[Dictionary]:
 	var list := PLAIN_DOLLS.duplicate()
 	for info in PLAIN_DOLLS:
 		list.append({"id": info.id + "_shiny", "name": "반짝이 " + info.name, "kind": info.kind, "grade": info.grade, "plain": info.id})
+	list.append({"id": "gift", "name": "선물 상자", "kind": "", "grade": 1})
 	return list
 
 
 static func is_shiny(doll: int) -> bool:
-	return doll >= PLAIN_DOLLS.size()
+	return doll >= PLAIN_DOLLS.size() and doll < GIFT
 
 
 ## 반짝이 인형이면 원래 인형의 번호.
 static func plain(doll: int) -> int:
-	return doll % PLAIN_DOLLS.size()
+	return doll if doll == GIFT else doll % PLAIN_DOLLS.size()
 
 
 static func shiny(doll: int) -> int:
@@ -332,7 +342,7 @@ static func worth(doll: int) -> float:
 
 ## 모델의 이름. 반짝이 인형은 원래 인형의 모델에 색만 다르게 입힌다.
 static func shape(doll: int) -> String:
-	return PLAIN_DOLLS[plain(doll)].id
+	return DOLLS[plain(doll)].id
 
 
 static func upgrade(id: String) -> Dictionary:

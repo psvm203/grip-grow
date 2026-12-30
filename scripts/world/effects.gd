@@ -62,6 +62,10 @@ static func confetti(parent: Node3D, at: Vector3, amount := 40, size := 1.0) -> 
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.vertex_color_use_as_albedo = true
+	# 눈앞까지 날아온 종이가 화면을 가리지 않게 한다.
+	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	material.distance_fade_min_distance = 0.45
+	material.distance_fade_max_distance = 0.8
 	paper.material = material
 	var particles := CPUParticles3D.new()
 	particles.mesh = paper

@@ -153,7 +153,7 @@ func open() -> void:
 
 ## 지금까지 모은 인형 가운데 등급이 높은 것부터 행진한다.
 func _pick_parade() -> void:
-	var owned := range(Data.DOLLS.size()).filter(func(doll: int) -> bool: return Game.collected[doll] > 0)
+	var owned := range(Data.GIFT).filter(func(doll: int) -> bool: return Game.collected[doll] > 0)
 	if owned.is_empty():
 		owned = [0]
 	owned.sort_custom(func(a: int, b: int) -> bool: return Data.DOLLS[a].grade > Data.DOLLS[b].grade)

@@ -1,4 +1,4 @@
-"""인형 48종을 만든다.
+"""인형 48종과 선물 상자를 만든다.
 
 blender --background --factory-startup --python tools/blender/make_dolls.py [-- 이름 ... 확인용.png]
 이름을 주면 그것만 만든다.
@@ -939,6 +939,21 @@ def saturn():
     little_limbs("#ffb98a", x=0.36, y=-0.2, arm_z=0.24)
 
 
+def gift():
+    """무엇이 들었는지 모르는 선물 상자. 뽑으면 열려서 인형이 나온다."""
+    body, lid, ribbon = "#d9c4ff", "#c3a4fb", "#ffe07a"
+    box((0, 0, 0.36), (0.66, 0.6, 0.56), body, 0.1, seg=4)
+    box((0, 0, 0.68), (0.76, 0.7, 0.18), lid, 0.07, seg=4)
+    box((0, 0.02, 0.695), (0.15, 0.73, 0.19), ribbon, 0.035, gloss=True)
+    box((0, 0, 0.695), (0.79, 0.15, 0.19), ribbon, 0.035, gloss=True)
+    for side in (-1, 1):
+        prism(heart_outline(0.2), 0.12, ribbon, pos=(side * 0.17, 0, 0.9), rot=(0, side * 62, 0), bevel=0.045, gloss=True)
+        ball((side * 0.33, 0, 0.36), (0.02, 0.075, 0.27), ribbon, gloss=True, seg=12)
+    ball((0, 0, 0.82), (0.085, 0.085, 0.075), "#ffd04f", gloss=True, seg=14)
+    face((0, 0, 0.36), (0.4, 0.315, 3), spread=0.13, height=0.03, eye=0.05, mouth="open", mouth_drop=0.09)
+    little_limbs(lid, x=0.38, arm_z=0.3, foot_x=0.17)
+
+
 DOLLS = [
     rabbit, bear, cat, shiba, panda, fox, unicorn, moon_rabbit,
     bread, strawberry, pudding, donut, ice_cream, cake, macaron, star_candy,
@@ -946,6 +961,7 @@ DOLLS = [
     duck, frog, ghost, cactus, dino, robot, dragon, alien,
     pig, sapsal, sheep, calf, pony, tiger, phoenix, haetae,
     tennis, baseball, soccer, rugby, bowling, trophy, wing_shoe, saturn,
+    gift,
 ]
 
 if __name__ == "__main__":

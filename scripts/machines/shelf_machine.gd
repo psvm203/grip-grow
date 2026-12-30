@@ -252,7 +252,7 @@ func refill(instant := false) -> void:
 		var spot := _free_spot()
 		if spot == Vector3.INF:
 			return
-		_add_toy(Game.roll_doll(kind), int(spot.y), spot.x, spot.z).pop = 1.0 if instant else 0.0
+		_add_toy(next_doll(), int(spot.y), spot.x, spot.z).pop = 1.0 if instant else 0.0
 		if not instant:
 			_refill_wait = 0.2
 			return

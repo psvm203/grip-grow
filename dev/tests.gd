@@ -1338,6 +1338,7 @@ func _test_fun() -> void:
 	await _check_away()
 	await _check_crowd()
 	await _check_streak()
+	await _check_gift()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1363,7 +1364,7 @@ func _test_fun() -> void:
 func _check_shiny() -> void:
 	Game.reset()
 	var count := Data.PLAIN_DOLLS.size()
-	same([Data.DOLLS.size(), Data.shiny(3), Data.plain(count + 3), Data.is_shiny(3), Data.is_shiny(count + 3)], [count * 2, count + 3, 3, false, true], "반짝이 인형의 번호")
+	same([Data.GIFT, Data.shiny(3), Data.plain(count + 3), Data.is_shiny(3), Data.is_shiny(count + 3)], [count * 2, count + 3, 3, false, true], "반짝이 인형의 번호")
 	check(Data.DOLLS.size() < 255, "인형 번호를 한 바이트로 보낼 수 있다")
 	for doll in count:
 		var shiny := Data.shiny(doll)
@@ -1808,7 +1809,7 @@ func _check_crowd() -> void:
 			check(station.pad_position().distance_to(one.goal) >= Crowd.PAD_SPACE, "%s의 원을 막지 않는다" % station.kind)
 		for other in crowd.visitors:
 			check(other == one or other.goal.distance_to(one.goal) >= Crowd.SPACE, "서로 겹쳐 서지 않는다")
-	main.machines.claw.won.emit(0)
+	main.machines.claw.won.emit(0, false)
 	check(crowd.visitors.any(func(one: Visitor) -> bool: return one._joy > 0.0), "인형이 뽑히면 기뻐한다")
 	var guest: Visitor = crowd.visitors[0]
 	main.player.global_position = guest.position + (guest.position - main.machines.claw.global_position).normalized() * 0.5 * Vector3(1, 0, 1)
@@ -1917,6 +1918,45 @@ func _check_streak() -> void:
 	claw.finish_attempt()
 	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
 	await press("back")
+	Game.trays.clear()
+
+
+func _check_gift() -> void:
+	check(not Data.is_shiny(Data.GIFT) and Data.plain(Data.GIFT) == Data.GIFT and Data.shape(Data.GIFT) == "gift", "선물 상자의 번호")
+	Game.total_sold = 0
+	Game.events_enabled = true
+	check(range(200).all(func(_i: int) -> bool: return Game.stock_doll("claw", [], 10) != Data.GIFT), "첫 판매를 하기 전에는 선물 상자가 없다")
+	Game.total_sold = 1
+	var boxes := range(3000).filter(func(_i: int) -> bool: return Game.stock_doll("claw", [], 10) == Data.GIFT).size()
+	check(boxes > 160 and boxes < 330, "가끔 선물 상자가 섞인다(%d/3000)" % boxes)
+	check(range(200).all(func(_i: int) -> bool: return Game.stock_doll("claw", [Data.GIFT], 10) != Data.GIFT), "한 기계에 하나만 들어 있다")
+	var total := [0.0, 0.0]
+	for i in 600:
+		var doll := Game.open_gift("claw")
+		check(doll < Data.GIFT and Data.DOLLS[doll].kind == "claw" and Data.DOLLS[doll].grade <= Data.top_grade(Game.level("shop")), "상자에는 그 기계의 인형이 들어 있다")
+		total[0] += Data.worth(doll)
+		total[1] += Data.worth(Game.roll_doll("claw"))
+	check(total[0] > total[1] * 1.15, "상자에는 더 귀한 인형이 들어 있다(%.0f, %.0f)" % total)
+	Game.events_enabled = false
+	Game.bag.clear()
+	for kind: String in ["claw", "push", "clip", "gun", "hoop"]:
+		if not main.machines.has(kind):
+			continue
+		var machine: Machine = main.machines[kind]
+		Game.trays.clear()
+		var won: Array = []
+		var note := func(doll: int, boxed: bool) -> void: won.append([doll, boxed])
+		machine.won.connect(note)
+		var before := Game.total_dolls
+		machine.release(Data.GIFT)
+		machine.won.disconnect(note)
+		check(won.size() == 1 and won[0][1] and won[0][0] < Data.GIFT, "%s에서 뽑은 상자가 열린다" % kind)
+		same([Game.total_dolls, Game.tray(kind)], [before + 1, [won[0][0]]], "%s의 상자에서 나온 인형이 앞에 놓인다" % kind)
+		machine.finish_attempt()
+	main.showcase.clear()
+	main.showcase.offer(0, false, true)
+	check(await until(func() -> bool: return main.showcase._busy, 0.5), "흔한 인형이라도 상자가 열리는 모습을 보여 준다")
+	check(await until(func() -> bool: return not main.showcase._busy, 6.0), "다 보여 주면 사라진다")
 	Game.trays.clear()
 
 

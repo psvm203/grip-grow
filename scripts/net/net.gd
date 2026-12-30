@@ -692,7 +692,7 @@ func _record(id: int) -> Dictionary:
 
 
 static func _is_doll(doll: int) -> bool:
-	return doll >= 0 and doll < Data.DOLLS.size()
+	return doll >= 0 and doll < Data.GIFT
 
 
 ## 가게 안의 위치로 바꾼다.

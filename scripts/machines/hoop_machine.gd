@@ -492,10 +492,10 @@ func _step_falls(delta: float) -> void:
 func refill(instant := false) -> void:
 	for seat in crowd.size():
 		if crowd[seat] < 0:
-			crowd[seat] = Game.roll_doll(kind)
+			crowd[seat] = next_doll()
 			_pops[seat] = 1.0 if instant else 0.0
 	if instant and rider < 0:
-		rider = Game.roll_doll(kind)
+		rider = next_doll()
 		_hop = 1.0
 
 
@@ -601,7 +601,7 @@ func _load_state(data: Dictionary) -> void:
 
 func _known(value: Variant) -> int:
 	var doll := int(value)
-	return doll if doll >= 0 and doll < Data.DOLLS.size() and Data.DOLLS[doll].kind == kind else -1
+	return doll if doll >= 0 and doll < Data.DOLLS.size() and Data.DOLLS[doll].kind in [kind, ""] else -1
 
 
 ## 공이 남아 있어도 날아가는 것이 없으면 다음 사람이 이어서 던질 수 있다.

@@ -153,7 +153,7 @@ func reset() -> void:
 	for item in Data.UPGRADES:
 		levels[item.id] = 0
 	collected = []
-	collected.resize(Data.DOLLS.size())
+	collected.resize(Data.GIFT)
 	collected.fill(0)
 	total_dolls = 0
 	total_sold = 0
@@ -391,15 +391,17 @@ func pay_play() -> bool:
 
 # ------------------------------------------------------------------ 인형
 func roll_doll(kind: String) -> int:
+	return maybe_shiny(doll_of(kind, _roll_grade()))
+
+
+func _roll_grade() -> int:
 	var chances := Data.grade_chances(level("shop"), level("luck"))
 	var pick := randf()
-	var grade := 0
-	for i in chances.size():
-		pick -= chances[i]
+	for grade in chances.size():
+		pick -= chances[grade]
 		if pick <= 0.0:
-			grade = i
-			break
-	return maybe_shiny(doll_of(kind, grade))
+			return grade
+	return 0
 
 
 ## 정해진 등급의 인형. 일반 등급은 두 종류 가운데 하나다.
@@ -416,6 +418,22 @@ func maybe_shiny(doll: int) -> int:
 		return doll
 	shiny_wait = 0
 	return Data.shiny(doll)
+
+
+## 기계에 새로 넣을 인형. 사람이 하는 기계에는 가끔 선물 상자를 섞는다. inside는 이미 들어 있는 인형이다.
+func stock_doll(kind: String, inside: Array, room: int) -> int:
+	if events_enabled and total_sold > 0 and randf() < Data.GIFT_CHANCE and inside.count(Data.GIFT) <= room / Data.GIFT_ROOM:
+		return Data.GIFT
+	return roll_doll(kind)
+
+
+## 선물 상자를 연다. 여러 번 뽑은 것 가운데 가장 귀한 인형이 들어 있다.
+func open_gift(kind: String) -> int:
+	var best := 0
+	for i in Data.GIFT_ROLLS:
+		best = maxi(best, _roll_grade())
+	var doll := doll_of(kind, best)
+	return Data.shiny(doll) if randf() < Data.GIFT_SHINY else doll
 
 
 func win_doll(doll: int) -> void:
@@ -753,7 +771,7 @@ const TRICKS := {
 const EVENTS := {
 	"fever": [1, 1, "피버 타임 %d번 열기"], "order": [1, 4, "손님 주문 %d번 들어주기"],
 	"balloon": [1, 3, "선물 풍선 %d개 터뜨리기"], "shiny": [1, 2, "반짝이 인형 %d개 뽑기"],
-	"hider": [1, 2, "숨은 인형 %d개 찾기"],
+	"hider": [1, 2, "숨은 인형 %d개 찾기"], "gift": [1, 3, "선물 상자 %d개 열기"],
 }
 ## 반짝이 인형 미션은 이만큼 뽑은 뒤부터 나온다.
 const SHINY_MISSION := 60
@@ -911,7 +929,7 @@ func is_cell_value(index: int, field: String, value: int) -> bool:
 	if index < 0 or index >= DRAWER_CELLS:
 		return false
 	match field:
-		"doll": return value == -1 or (value >= 0 and value < Data.DOLLS.size() and collected[value] > 0)
+		"doll": return value == -1 or (value >= 0 and value < Data.GIFT and collected[value] > 0)
 		"wear": return value >= 0 and value < Data.WEARS.size()
 		"prop": return value >= 0 and value < Data.PROPS.size()
 		"paper": return value >= 0 and value < Data.WALLPAPERS.size()
@@ -1085,7 +1103,7 @@ func to_dict() -> Dictionary:
 
 func _collected_by_id() -> Dictionary:
 	var result := {}
-	for i in Data.DOLLS.size():
+	for i in Data.GIFT:
 		result[Data.DOLLS[i].id] = collected[i]
 	return result
 
@@ -1104,7 +1122,7 @@ func from_dict(data: Dictionary) -> void:
 	for item in Data.UPGRADES:
 		levels[item.id] = clampi(int(saved_levels.get(item.id, 0)), 0, item.max)
 	var saved_collected: Dictionary = data.get("collected", {})
-	for i in Data.DOLLS.size():
+	for i in Data.GIFT:
 		collected[i] = int(saved_collected.get(Data.DOLLS[i].id, 0))
 	total_dolls = int(data.get("total_dolls", 0))
 	total_sold = int(data.get("total_sold", 0))
@@ -1157,7 +1175,7 @@ func _load_visitors(data: Dictionary) -> void:
 		_balloons = int(floating.get("id", 0))
 		balloon = {"id": _balloons, "way": float(floating.get("way", 0.0))}
 	var hidden: Dictionary = data.get("hider", {})
-	if int(hidden.get("doll", -1)) in range(Data.DOLLS.size()):
+	if int(hidden.get("doll", -1)) in range(Data.GIFT):
 		_hiders = int(hidden.get("id", 0))
 		hider = {"id": _hiders, "doll": int(hidden.doll), "spot": float(hidden.get("spot", 0.0))}
 
@@ -1239,7 +1257,7 @@ static func _split_upgrades(data: Dictionary, version: int) -> void:
 
 static func _valid_dolls(list: Array) -> Array:
 	return list.map(func(value: Variant) -> int: return int(value)).filter(
-		func(doll: int) -> bool: return doll >= 0 and doll < Data.DOLLS.size())
+		func(doll: int) -> bool: return doll >= 0 and doll < Data.GIFT)
 
 
 func save_game() -> void:

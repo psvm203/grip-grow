@@ -189,7 +189,7 @@ func _step_pin(pin: Pin, delta: float) -> void:
 			return
 		pin.wait -= delta
 		if pin.wait <= 0.0:
-			_hang(pin, Game.roll_doll(kind), 0.0)
+			_hang(pin, next_doll(), 0.0)
 			pin.pop = 0.0
 		return
 	if pin.falling:
@@ -228,7 +228,7 @@ func refill(instant := false) -> void:
 		return
 	for pin in pins:
 		if pin.doll < 0:
-			_hang(pin, Game.roll_doll(kind), 0.0)
+			_hang(pin, next_doll(), 0.0)
 
 
 func _save_state() -> Dictionary:

@@ -9,10 +9,10 @@ signal attempt_started
 signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
-## 인형이 나왔다. 아직 개수를 세기 전에 알린다.
 ## 무언가에 부딪히거나 맞았다. at은 기계 안의 위치, power는 세기(0~1)다.
 signal impact(at: Vector3, power: float, color: Color)
-signal won(doll: int)
+## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
+signal won(doll: int, boxed: bool)
 ## 한 번도 놓치지 않고 이어서 뽑은 횟수가 STREAK_CHEER 이상이다.
 signal streak_reached(count: int)
 
@@ -258,11 +258,20 @@ func trick(type: String, value := -1) -> void:
 		Net.trick(type, value)
 
 
-## 인형이 배출구로 나왔다.
+## 새로 채울 인형을 고른다.
+func next_doll() -> int:
+	return Game.roll_doll(kind) if auto else Game.stock_doll(kind, dolls_inside().map(func(pair: Array) -> int: return pair[0]), target_count())
+
+
+## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다.
 func release(doll: int) -> void:
 	wins += 1
 	_attempt_wins += 1
-	won.emit(doll)
+	var boxed := doll == Data.GIFT
+	if boxed:
+		doll = Game.open_gift(kind)
+		trick("gift")
+	won.emit(doll, boxed)
 	var copies := Game.doll_copies("" if auto else key)
 	Net.win(key, doll)
 	sound.emit("win")
@@ -326,7 +335,7 @@ func hand_over() -> Dictionary:
 func hand_in() -> void:
 	if not mirror:
 		for doll in _dropping():
-			Net.win(key, doll)
+			Net.win(key, Game.open_gift(kind) if doll == Data.GIFT else doll)
 
 
 func write_net(full: bool) -> PackedByteArray:

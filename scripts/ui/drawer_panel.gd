@@ -88,7 +88,7 @@ func refresh() -> void:
 	match tab:
 		"doll":
 			_option("비우기", null, data.doll < 0, func() -> void: _apply("doll", -1))
-			for doll in Data.DOLLS.size():
+			for doll in Data.GIFT:
 				if Game.collected[doll] > 0:
 					_option(Data.DOLLS[doll].name, Ui.texture("doll_" + Data.DOLLS[doll].id), data.doll == doll, func() -> void: _apply("doll", doll))
 			if _content.get_child_count() == 1:

@@ -208,7 +208,19 @@ def clap():
     return echo(mix(1.7, *layers), 0.05, 0.18, 2)
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap]
+def rattle():
+    """선물 상자가 덜컹거리는 소리."""
+    layers = []
+    for i in range(3):
+        start = 0.18 + i * 0.19
+        for k, (offset, f) in enumerate(((0, 230), (0.07, 190))):
+            t = times(0.09)
+            knock = np.sin(2 * np.pi * np.cumsum(f * (1 + i * 0.16) * (1.25 - 2.2 * t)) / RATE) * np.exp(-t * 42)
+            layers += [(start + offset, knock, 0.8), (start + offset, noise(0.05, 80, 5), 0.3), (start + offset, bell(88 + i * 3 + k * 2, 0.25), 0.12)]
+    return echo(mix(1.0, (0, sweep(260, 620, 0.12) * np.exp(-times(0.12) * 10), 0.4), *layers), 0.05, 0.12, 2)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

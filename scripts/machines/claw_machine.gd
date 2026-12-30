@@ -560,7 +560,7 @@ func refill(instant := false) -> void:
 	if missing <= 0:
 		return
 	if not instant:
-		_spawn(Game.roll_doll(kind), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55)))
+		_spawn(next_doll(), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55)))
 		_spawn_wait = 0.25
 		return
 	# 첫 층은 자리를 섞어 인형이 골고루 놓이게 한다.
@@ -573,7 +573,7 @@ func refill(instant := false) -> void:
 		if spot.x < EXIT_EDGE.x + BODY and spot.z > EXIT_EDGE.y - BODY:
 			spot.x += 0.55
 			spot.y += 0.3
-		_spawn(Game.roll_doll(kind), spot + Vector3(randf_range(-0.02, 0.02), 0, randf_range(-0.02, 0.02)))
+		_spawn(next_doll(), spot + Vector3(randf_range(-0.02, 0.02), 0, randf_range(-0.02, 0.02)))
 
 
 func _spawn(doll: int, at: Vector3, turn := Vector3.INF, slot := -1) -> RigidBody3D:

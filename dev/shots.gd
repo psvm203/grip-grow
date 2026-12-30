@@ -216,7 +216,7 @@ func _ready() -> void:
 			main.crowd.invite()
 		await _wait(5.0)
 		await _shot("crowd")
-		main.machines.claw.won.emit(0)
+		main.machines.claw.won.emit(0, false)
 		main.crowd.cheer("claw", true)
 		await _wait(3.0)
 		main.crowd._loud = 0.0
@@ -236,6 +236,27 @@ func _ready() -> void:
 		for i in 4:
 			await _wait(0.3)
 			await _shot("robot_cheer_%d" % i, "robot")
+	if _wants("gift"):
+		for kind in Data.KINDS:
+			if not main.machines.has(kind) or kind == "yut":
+				continue
+			main.player.global_position = main.stations[kind].pad_position()
+			main.player.reset_physics_interpolation()
+			await _wait(0.1)
+			main._interact()
+			if kind == "hoop":
+				main.current.rider = Data.GIFT
+			else:
+				Toys.set_doll(main.current.dolls_inside()[4][1], Data.GIFT)
+			await _wait(1.0)
+			await _shot("gift_" + kind, "gift")
+			main.leave()
+			await _wait(0.2)
+		main.showcase.offer(Data.dolls_of("claw")[3], true, true)
+		for i in 7:
+			await _wait(0.16)
+			await _shot("gift_open_%d" % i, "gift")
+		main.showcase.clear()
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()

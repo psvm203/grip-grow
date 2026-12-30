@@ -474,10 +474,10 @@ func _place_machine(key: String) -> void:
 	machine.sound.connect(_on_machine_sound.bind(machine))
 	machine.impact.connect(_on_machine_impact.bind(machine))
 	machine.streak_reached.connect(_on_streak.bind(machine))
-	machine.won.connect(func(doll: int) -> void:
+	machine.won.connect(func(doll: int, boxed: bool) -> void:
 		if machine == current:
-			showcase.offer(doll, Game.collected[doll] == 0)
-		crowd.cheer(key, not auto and (Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= Showcase.RARE)))
+			showcase.offer(doll, Game.collected[doll] == 0, boxed)
+		crowd.cheer(key, not auto and (boxed or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= Showcase.RARE)))
 	if not auto:
 		machine.attempt_started.connect(func() -> void: Game.learn(kind))
 	machines[key] = machine
