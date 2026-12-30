@@ -477,23 +477,50 @@ def bench():
         box((x, 0.32, 0.65), (0.08, 0.07, 0.6), "#a99fc4", 0.03, rot=(-8, 0, 0))
 
 
+def gift_balloon():
+    """가게를 떠다니는 선물 풍선. 원점은 풍선 바로 아래다."""
+    ball((0, 0, 0.42), (0.36, 0.36, 0.41), "#ff9fbd", gloss=True, seg=28)
+    for i in range(3):
+        # 세로 줄무늬
+        angle = i / 3 * math.pi
+        points = []
+        for j in range(25):
+            t = j / 24 * math.tau
+            points.append((math.cos(angle) * math.sin(t) * 0.362, math.sin(angle) * math.sin(t) * 0.362, 0.42 + math.cos(t) * 0.412))
+        tube(points[:-1], 0.012, WHITE, closed=True, sides=6, gloss=True)
+    cyl((0, 0, 0.0), 0.05, 0.07, "#ff86ac", top=0.015, seg=12, gloss=True)
+    face((0, 0, 0.42), (0.36, 0.36, 0.41), spread=0.13, eye=0.036, mouth_drop=0.09)
+    for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        tube([(x * 0.03, y * 0.03, 0.0), (x * 0.13, y * 0.12, -0.26)], 0.008, WHITE, sides=5)
+    box((0, 0, -0.4), (0.34, 0.32, 0.27), "#ffe28a", 0.04)
+    box((0, 0, -0.285), (0.38, 0.36, 0.075), "#ffd45c", 0.03)
+    box((0, 0, -0.4), (0.075, 0.332, 0.282), "#ff86ac", 0.012)
+    box((0, 0, -0.283), (0.08, 0.372, 0.082), "#ff86ac", 0.012)
+    for side in (-1, 1):
+        ball((side * 0.085, -0.03, -0.215), (0.085, 0.045, 0.05), "#ff86ac", rot=(0, side * -24, 0), gloss=True)
+    ball((0, -0.035, -0.22), (0.036, 0.04, 0.036), "#ff6f9c", gloss=True)
+
+
 PLAYER = [player_head, player_body, player_arm, player_leg, shoe_1, shoe_2, shoe_3, shoe_4, shoe_5, kickboard,
           bag_1, bag_2, bag_3, bag_4, bag_5]
 DECOR = [wear_ribbon, wear_scarf, wear_cape, wear_tutu, wear_crown, wear_party_hat, wear_glasses,
          prop_flower, prop_balloon, prop_books, prop_teacup, prop_lamp, prop_star, prop_gift]
 PROPS = [lamp_post, trash_cans, crates, vending, notebooks_shelf, pencils, gumball, arcade, dance_machine, mannequin,
-         planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench]
+         planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench,
+         gift_balloon]
 
 if __name__ == "__main__":
     reset()
     results = []
+    names, sheet = chosen()
     for makers, folder in ((PLAYER, "player"), (DECOR, "decor"), (PROPS, "props")):
         for maker in makers:
+            if names and maker.__name__ not in names:
+                continue
             maker()
             obj = finish(maker.__name__, folder)
             size = max(obj.dimensions)
             obj.scale = (1.15 / size,) * 3
             results.append(obj)
-    extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if extra:
-        contact_sheet(results, extra[0], columns=11, size=(1900, 900))
+    if sheet:
+        contact_sheet(results, sheet, columns=11, size=(1900, 900))

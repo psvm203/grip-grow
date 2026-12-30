@@ -1,0 +1,180 @@
+"""귀한 인형, 피버 타임, 손님, 풍선처럼 축하하는 소리를 만든다. python tools/make_sounds.py [이름 ...]
+
+배경음악과 어울리게 모두 다장조로 맞추고, 오르골과 종소리를 쓴다. 결과는 assets/audio/이름.ogg에 저장한다.
+"""
+import os
+import sys
+
+import numpy as np
+import soundfile
+
+RATE = 44100
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "audio")
+rng = np.random.default_rng(5)
+
+
+def freq(note):
+    return 440 * 2 ** ((note - 69) / 12)
+
+
+def times(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def bell(note, seconds=1.2, bright=1.0):
+    """오르골. 높은 배음이 먼저 사라진다."""
+    t = times(seconds)
+    f = freq(note)
+    tone = np.sin(2 * np.pi * f * t) * np.exp(-t * 4) + 0.4 * bright * np.sin(2 * np.pi * f * 3.01 * t) * np.exp(-t * 9) + 0.18 * bright * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 18)
+    return tone * np.minimum(1, t * 600)
+
+
+def pluck(note, seconds=0.6):
+    t = times(seconds)
+    f = freq(note)
+    wave = sum(np.sin(2 * np.pi * f * k * t) / k for k in (1, 2, 3, 4))
+    return wave * np.exp(-t * 7) * np.minimum(1, t * 300) * 0.6
+
+
+def brass(note, seconds):
+    """부드러운 나팔. 살짝 벌어지는 두 음을 겹친다."""
+    t = times(seconds)
+    f = freq(note)
+    body = np.zeros_like(t)
+    for detune in (0.997, 1.003):
+        for k in range(1, 7):
+            body += np.sin(2 * np.pi * f * detune * k * t + 0.3 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, t * 3)) / k ** (1.25 + 0.7 * np.exp(-t * 14))
+    envelope = np.minimum(1, t * 45) * np.minimum(1, (t[-1] - t) * 14)
+    return body * envelope * 0.28
+
+
+def noise(seconds, decay, smooth=1):
+    t = times(seconds)
+    raw = rng.normal(size=len(t) + smooth)
+    raw = np.convolve(raw, np.ones(smooth) / smooth, "same")[:len(t)]
+    return raw * np.exp(-t * decay)
+
+
+def shimmer(seconds, low=84, high=103, count=26):
+    """반짝이는 별가루: 높은 종소리를 흩뿌린다."""
+    out = np.zeros(int((seconds + 0.6) * RATE))
+    scale = [n for n in range(low, high) if n % 12 in (0, 2, 4, 7, 9)]
+    for i in range(count):
+        at = int((i / count) ** 0.8 * seconds * RATE)
+        sound = bell(int(rng.choice(scale)), 0.5, 0.4) * (0.35 + 0.4 * rng.random()) * (1 - i / count * 0.6)
+        out[at:at + len(sound)] += sound[:len(out) - at]
+    return out
+
+
+def sweep(start, end, seconds, curve=1.0):
+    t = times(seconds)
+    f = start * (end / start) ** ((t / seconds) ** curve)
+    return np.sin(2 * np.pi * np.cumsum(f) / RATE)
+
+
+def mix(length, *layers):
+    """layers는 (시작 초, 소리, 크기)."""
+    out = np.zeros(int(length * RATE))
+    for start, sound, gain in layers:
+        at = int(start * RATE)
+        end = min(len(out), at + len(sound))
+        out[at:end] += sound[:end - at] * gain
+    tail = int(0.03 * RATE)
+    out[-tail:] *= np.linspace(1, 0, tail)
+    return out
+
+
+def echo(sound, delay=0.16, gain=0.28, count=3):
+    out = np.concatenate([sound, np.zeros(int(delay * count * RATE))])
+    for i in range(1, count + 1):
+        at = int(delay * i * RATE)
+        out[at:at + len(sound)] += sound * gain ** i
+    return out
+
+
+def fanfare_new():
+    """처음 만난 인형: 솔-도-미."""
+    return echo(mix(0.95, (0, bell(79, 0.5), 0.6), (0.09, bell(84, 0.5), 0.7), (0.18, bell(88, 0.8), 0.9), (0.18, bell(91, 0.8), 0.45)))
+
+
+def fanfare_rare():
+    """귀한 인형: 짧은 나팔과 종."""
+    layers = [(0, brass(67, 0.12), 0.8), (0.13, brass(67, 0.12), 0.8), (0.26, brass(72, 0.16), 0.9), (0.43, brass(76, 0.62), 0.8), (0.43, brass(72, 0.62), 0.6), (0.43, brass(67, 0.62), 0.5)]
+    layers += [(0.43 + i * 0.05, bell(n, 0.9), 0.5) for i, n in enumerate((84, 88, 91, 96))]
+    return echo(mix(1.5, *layers), gain=0.2)
+
+
+def fanfare_shiny():
+    """반짝이 인형: 별가루가 쏟아지고 나팔이 울린다."""
+    layers = [(0, shimmer(1.7), 0.42), (0, sweep(500, 2600, 0.32, 0.7) * np.linspace(0, 1, int(0.32 * RATE)), 0.12)]
+    layers += [(0.3 + i * 0.075, bell(n, 0.7), 0.6) for i, n in enumerate((72, 76, 79, 84, 88, 91))]
+    for note, gain in ((60, 0.5), (67, 0.6), (72, 0.7), (76, 0.7), (84, 0.35)):
+        layers.append((0.78, brass(note, 1.05), gain))
+    return echo(mix(2.3, *layers), 0.2, 0.25)
+
+
+def fever_start():
+    """점점 치솟다가 터지는 소리."""
+    rise = sweep(180, 1500, 0.62, 1.4) * np.linspace(0.1, 1, int(0.62 * RATE)) ** 1.5
+    layers = [(0, rise, 0.2), (0, noise(0.62, -3.0, 3) * 0.1, 0.35), (0.62, noise(0.5, 9, 2), 0.24), (0.62, shimmer(1.0), 0.36)]
+    layers += [(i * 0.075, pluck(n), 0.5) for i, n in enumerate((60, 64, 67, 72, 76, 79, 84, 88))]
+    for note, gain in ((48, 0.7), (60, 0.6), (67, 0.7), (72, 0.7), (76, 0.7), (79, 0.6)):
+        layers.append((0.62, brass(note, 0.85), gain))
+    return echo(mix(1.8, *layers), 0.18, 0.22)
+
+
+def fever_end():
+    return echo(mix(1.0, *[(i * 0.11, bell(n, 0.7, 0.5), 0.6) for i, n in enumerate((84, 79, 76, 72))]), gain=0.3)
+
+
+def order_come():
+    """가게 문에 달린 종."""
+    return echo(mix(1.3, (0, bell(88, 1.0), 0.8), (0.24, bell(84, 1.1), 0.8), (0.0, bell(100, 0.3), 0.2), (0.24, bell(96, 0.3), 0.2)), 0.2, 0.2)
+
+
+def order_done():
+    layers = [(i * 0.09, pluck(n, 0.5), 0.6) for i, n in enumerate((72, 76, 79))]
+    layers += [(0.27, bell(84, 1.0), 0.8), (0.27, bell(88, 1.0), 0.6), (0.4, bell(91, 1.0), 0.7), (0.3, shimmer(0.6, count=12), 0.3)]
+    return echo(mix(1.4, *layers), gain=0.22)
+
+
+def balloon_come():
+    """풍선이 두둥실 떠오르는 소리."""
+    t = times(0.9)
+    float_up = np.sin(2 * np.pi * np.cumsum(320 + 260 * t / 0.9 + 26 * np.sin(2 * np.pi * 6 * t)) / RATE) * np.minimum(1, t * 12) * np.minimum(1, (0.9 - t) * 5)
+    return echo(mix(1.3, (0, float_up, 0.24), (0.1, bell(76, 0.6, 0.5), 0.4), (0.3, bell(79, 0.6, 0.5), 0.45), (0.5, bell(83, 0.8, 0.5), 0.5)), gain=0.25)
+
+
+def balloon_pop():
+    snap = noise(0.12, 45)
+    thump = sweep(420, 90, 0.16) * np.exp(-times(0.16) * 18)
+    return echo(mix(1.2, (0, snap, 0.55), (0, thump, 0.9), (0.06, shimmer(0.7, count=18), 0.5), (0.07, bell(84, 0.8), 0.5), (0.15, bell(91, 0.8), 0.5)), gain=0.2)
+
+
+def creak():
+    """꽉 쥔 손에서 인형이 미끄러지는 소리."""
+    t = times(0.42)
+    f = 520 - 240 * t / 0.42 + 40 * np.sin(2 * np.pi * 21 * t)
+    squeak = np.sign(np.sin(2 * np.pi * np.cumsum(f) / RATE)) * 0.35 + np.sin(2 * np.pi * np.cumsum(f * 2.02) / RATE) * 0.4
+    squeak = np.convolve(squeak, np.ones(9) / 9, "same")
+    gate = 0.55 + 0.45 * np.sin(2 * np.pi * 17 * t)
+    return squeak * gate * np.minimum(1, t * 40) * np.minimum(1, (0.42 - t) * 12) * 0.8
+
+
+def squeeze():
+    """꽉 쥐어 붙잡는 소리: 말랑한 뽁과 맑은 종."""
+    puff = sweep(240, 620, 0.11) * np.exp(-times(0.11) * 10)
+    return mix(0.7, (0, puff, 1.0), (0, noise(0.05, 60, 2), 0.3), (0.05, bell(84, 0.6), 0.5), (0.11, bell(88, 0.55), 0.55))
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze]
+
+if __name__ == "__main__":
+    for maker in SOUNDS:
+        if len(sys.argv) > 1 and maker.__name__ not in sys.argv[1:]:
+            continue
+        sound = maker()
+        sound = sound / np.abs(sound).max() * 0.85
+        path = os.path.join(OUT, maker.__name__ + ".ogg")
+        soundfile.write(path, sound.astype(np.float32), RATE, format="OGG", subtype="VORBIS")
+        print(maker.__name__, round(len(sound) / RATE, 2), "초", os.path.getsize(path), "바이트")

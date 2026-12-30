@@ -111,6 +111,47 @@ def up_bet():
     straight_arrow((0.62, -0.12, 0.72), 0, "#ff86ac", 0.95)
 
 
+def _head(pos, size, color, inner="#ffc2d4"):
+    """토끼 인형의 머리."""
+    x, y, z = pos
+    for side in (-1, 1):
+        ball((x + side * 0.15 * size, y + 0.02, z + 0.42 * size), (0.09 * size, 0.07 * size, 0.24 * size), color, rot=(0, side * 9, 0))
+        ball((x + side * 0.155 * size, y - 0.04 * size, z + 0.43 * size), (0.045 * size, 0.04 * size, 0.16 * size), inner, rot=(0, side * 9, 0))
+    radii = (0.36 * size, 0.31 * size, 0.31 * size)
+    ball(pos, radii, color, seg=24)
+    face(pos, radii, spread=0.14 * size, eye=0.042 * size, mouth_drop=0.09 * size)
+
+
+def _glint(pos, size, color="#fffdf0"):
+    prism(star_outline(size, size * 0.3, 4), size * 0.35, color, pos=pos, bevel=size * 0.05, all_edges=True, gloss=True)
+
+
+def up_shiny():
+    """금빛 토끼와 별빛."""
+    _head((0, 0, 0.4), 1.0, GOLD, "#ffe9a6")
+    for x, z, size in ((-0.4, 0.78, 0.2), (0.43, 0.6, 0.15), (0.34, 0.1, 0.17), (-0.42, 0.18, 0.11)):
+        _glint((x, -0.28, z), size)
+
+
+def up_order():
+    """인형이 그려진 말풍선을 띄운 손님."""
+    ball((-0.12, 0, 0.12), (0.3, 0.25, 0.27), "#ffd6b0", seg=24)
+    for side in (-1, 1):
+        ball((-0.12 + side * 0.22, 0, 0.35), (0.1, 0.08, 0.1), "#ffd6b0")
+    face((-0.12, 0, 0.12), (0.3, 0.25, 0.27), spread=0.11, eye=0.036, mouth_drop=0.075)
+    box((0.16, -0.08, 0.76), (0.72, 0.2, 0.52), WHITE, 0.14)
+    prism([(-0.1, 0.1), (0.1, 0.1), (-0.05, -0.14)], 0.14, WHITE, pos=(0.02, -0.08, 0.46), bevel=0.02, all_edges=True)
+    prism(heart_outline(0.2), 0.1, "#ff86ac", pos=(0.16, -0.2, 0.77), bevel=0.03, all_edges=True, gloss=True)
+
+
+def up_fever():
+    """무지개 불꽃을 두른 별."""
+    for i, (size, color) in enumerate(((1.0, "#ff86ac"), (0.84, "#ffb35c"), (0.68, "#ffe07a"))):
+        outline = [(0, 0.72), (0.2, 0.36), (0.3, 0.44), (0.42, 0.05), (0.36, -0.24), (0.18, -0.42), (-0.18, -0.42), (-0.36, -0.24), (-0.42, 0.05), (-0.34, 0.34), (-0.2, 0.22)]
+        prism([(x * size, z * size) for x, z in outline], 0.16, color, pos=(0, 0.1 - i * 0.09, 0.42 - (1 - size) * 0.36), bevel=0.05, all_edges=True, gloss=True)
+    star_at((0, -0.2, 0.3), 0.5, color="#fffaf0")
+
+
 def ui_star():
     star_at((0, 0, 0.5))
 

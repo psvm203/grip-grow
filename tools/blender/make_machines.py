@@ -177,13 +177,13 @@ def hoop_cabinet():
 
 
 # ---------------------------------------------------------------- 움직이는 부품
-def claw_hub(sad=False):
+def claw_hub(face=None):
     cyl((0, 0, 0.17), 0.13, 0.2, "#ff9fbd", bevel=0.05)
     cyl((0, 0, 0.05), 0.105, 0.08, METAL, bevel=0.03, gloss=True)
     cyl((0, 0, 0.31), 0.045, 0.1, METAL, bevel=0.015, gloss=True)
     ring((0, 0, 0.17), 0.13, 0.014, WHITE, sides=6)
-    if sad:
-        _sad_face()
+    if face:
+        face()
         return
     for side in (-1, 1):
         ball((side * 0.045, -0.125, 0.19), (0.015, 0.01, 0.02), INK, gloss=True, seg=8)
@@ -202,7 +202,37 @@ def _sad_face():
 
 
 def claw_hub_sad():
-    claw_hub(sad=True)
+    claw_hub(_sad_face)
+
+
+def _strain_face():
+    """이를 악물고 버티는 얼굴."""
+    for side in (-1, 1):
+        ball((side * 0.045, -0.126, 0.192), (0.014, 0.01, 0.017), INK, gloss=True, seg=8)
+        tube([(side * 0.076, -0.117, 0.236), (side * 0.028, -0.136, 0.216)], 0.0065, INK, gloss=True, sides=6)
+        ball((side * 0.082, -0.108, 0.15), (0.024, 0.011, 0.015), "#ff5f86", seg=8)
+    box((0, -0.13, 0.146), (0.062, 0.016, 0.026), INK, 0.008)
+    box((0, -0.136, 0.146), (0.052, 0.012, 0.017), WHITE, 0.004)
+    for x in (-0.013, 0.013):
+        box((x, -0.142, 0.146), (0.003, 0.004, 0.017), "#b9aec8", 0)
+    ball((0.094, -0.106, 0.222), (0.012, 0.009, 0.018), "#7cc8ff", gloss=True, seg=10)
+
+
+def claw_hub_strain():
+    claw_hub(_strain_face)
+
+
+def _glad_face():
+    """눈을 감고 활짝 웃는 얼굴."""
+    for side in (-1, 1):
+        arc((side * 0.05, -0.127, 0.186), 0.018, 0.0055, INK, 20, 160)
+        ball((side * 0.084, -0.106, 0.155), (0.022, 0.011, 0.013), "#ff6f94", seg=8)
+    ball((0, -0.128, 0.155), (0.026, 0.01, 0.022), "#b8405e", gloss=True, seg=12)
+    ball((0, -0.134, 0.146), (0.015, 0.008, 0.009), "#ff9fb5", gloss=True, seg=8)
+
+
+def claw_hub_glad():
+    claw_hub(_glad_face)
 
 
 def claw_finger():
@@ -503,7 +533,7 @@ def drawer():
 
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star,
-    claw_hub, claw_hub_sad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
+    claw_hub, claw_hub_sad, claw_hub_strain, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,
     hoop_board, hoop_rim, basketball, hoop_spring,

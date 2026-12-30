@@ -45,11 +45,14 @@ func _ready() -> void:
 			var middle := box.get_center()
 			camera.size = maxf(box.size.x, box.size.y) * 1.08
 			camera.position = middle + Vector3(0, 0, 6)
-			for i in 3:
-				await RenderingServer.frame_post_draw
-			viewport.get_texture().get_image().save_png("res://assets/icons/%s%s.png" % [folder[1], name_only])
+			# 인형은 반짝이는 모습도 한 장 더 그린다.
+			for ending: String in ["", "_shiny"] if folder[0] == "dolls" else [""]:
+				node.set_instance_shader_parameter("shiny", 0.0 if ending.is_empty() else 1.0)
+				for i in 3:
+					await RenderingServer.frame_post_draw
+				viewport.get_texture().get_image().save_png("res://assets/icons/%s%s%s.png" % [folder[1], name_only, ending])
+				saved += 1
 			node.queue_free()
-			saved += 1
 	if only.is_empty() or only.has("ui_friends"):
 		# 함께하기 아이콘은 모자 색이 다른 두 사람의 얼굴로 만든다.
 		for i in 2:
