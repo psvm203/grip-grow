@@ -40,6 +40,9 @@ var _missions: VBoxContainer
 var _mission_cards: Array[Dictionary] = []
 var _menu: HBoxContainer
 var _dot: Panel
+## 도감에 새로 생긴 것이 있으면 켜는 점과, 새로 생긴 쪽(AlbumWindow.TABS의 번호).
+var _album_dot: Panel
+var _album_news := 0
 var _hint: Label
 var _hint_card: PanelContainer
 var _compass: Compass
@@ -139,6 +142,8 @@ func refresh_all() -> void:
 	refresh_goal()
 	refresh_missions()
 	refresh_order()
+	if Game.total_dolls == 0:
+		_album_dot.visible = false
 
 
 func _process(delta: float) -> void:
@@ -355,12 +360,26 @@ func _build_menu() -> void:
 		key.position = Vector2(12, 5)
 		button.add_child(key)
 		if item[2] == "1":
-			_dot = Panel.new()
-			_dot.add_theme_stylebox_override("panel", Ui.box(Color("ff6f8f"), 13, 0, 4))
-			_dot.size = Vector2(28, 28)
-			_dot.position = Vector2(102, -8)
-			_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			button.add_child(_dot)
+			_dot = _add_dot(button)
+		elif item[2] == "2":
+			_album_dot = _add_dot(button)
+
+
+## 단추 모서리에 볼 것이 있다고 알리는 점을 붙인다.
+func _add_dot(button: Button) -> Panel:
+	var dot := Panel.new()
+	dot.add_theme_stylebox_override("panel", Ui.box(Color("ff6f8f"), 13, 0, 4))
+	dot.size = Vector2(28, 28)
+	dot.position = Vector2(102, -8)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.visible = false
+	button.add_child(dot)
+	return dot
+
+
+func _tell_album(tab: int) -> void:
+	_album_dot.visible = true
+	_album_news = tab
 
 
 func _build_hint() -> void:
@@ -748,6 +767,7 @@ func _on_mission_done(_index: int, reward: float) -> void:
 
 func _on_sticker_won(type: String, step: int, stars: float) -> void:
 	Sfx.play("fanfare_new", -3.0)
+	_tell_album(1)
 	var info: Array = Data.STICKERS[type]
 	toast("%s 스티커! %s +%s" % [Data.STICKER_NAMES[step], info[1] % info[2][step], Data.short(stars)], Data.STICKER_COLORS[step].darkened(0.22), info[0], "ui_star")
 
@@ -826,6 +846,7 @@ func toast(text: String, color: Color, picture := "", tail := "") -> void:
 
 
 func _on_album(doll: int, step: int) -> void:
+	_tell_album(0)
 	var info := Data.DOLLS[doll]
 	var bonus := Game.album_bonus(doll, step)
 	var text := "새 인형 %s! 수입 +%d%%p" % [info.name, bonus] if step == 0 else "%s %d개 달성! 수입 +%d%%p" % [info.name, Data.ALBUM_STEPS[step], bonus]
@@ -860,6 +881,9 @@ func open_upgrades() -> void:
 
 
 func open_album() -> void:
+	if _album_dot.visible:
+		album.show_tab(_album_news)
+	_album_dot.visible = false
 	_toggle(album)
 
 
