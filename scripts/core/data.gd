@@ -109,6 +109,9 @@ const BALLOON_REST := Vector2(80.0, 150.0)
 const BALLOON_DOLLS := 5.0
 const BALLOON_SECONDS := 45.0
 
+## 크레딧 교환기가 가끔 크레딧을 한 번 더 쏟아 낼 확률.
+const EXCHANGE_BONUS := 0.12
+
 ## 숨바꼭질: 인형 하나가 소품 뒤에 숨어 있는 시간과, 다음에 숨을 때까지 쉬는 시간(초).
 const HIDE_TIME := 90.0
 const HIDE_REST := Vector2(140.0, 240.0)

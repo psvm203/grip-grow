@@ -208,6 +208,26 @@ func _ready() -> void:
 				await _wait(0.55)
 				await _shot("hide_found", "hide")
 				await _wait(1.0)
+	if _wants("streak"):
+		main.player.global_position = main.stations.claw.pad_position()
+		await _wait(0.2)
+		main._interact()
+		await _wait(0.9)
+		main.current.streak = 4
+		main.current.release(1)
+		await _wait(0.45)
+		await _shot("streak")
+		main.leave()
+	if _wants("jackpot"):
+		main.player.global_position = main.stations.exchange.pad_position()
+		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)
+		main.exchange_show.near = false
+		main.set_physics_process(false)
+		Game.exchange_ready += 60
+		main.exchange_show.burst(60)
+		await _wait(0.6)
+		await _shot("jackpot")
+		main.set_physics_process(true)
 	if _wants("lucky"):
 		Game.bring_luck()
 		Game.lucky = "push"

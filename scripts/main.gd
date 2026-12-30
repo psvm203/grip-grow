@@ -442,6 +442,7 @@ func _place_machine(key: String) -> void:
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
 	machine.impact.connect(_on_machine_impact.bind(machine))
+	machine.streak_reached.connect(_on_streak.bind(machine))
 	machine.won.connect(func(doll: int) -> void:
 		if machine == current:
 			showcase.offer(doll, Game.collected[doll] == 0))
@@ -537,6 +538,16 @@ func _on_machine_impact(at: Vector3, power: float, color: Color, machine: Machin
 		return
 	_punch = maxf(_punch, power)
 	Effects.burst(world, machine.to_global(at), color, 3 + int(power * 9.0), "sparkle", 0.9 + power * 1.3, 0.07 + power * 0.06)
+
+
+## 이어서 뽑을수록 크게 축하한다.
+func _on_streak(count: int, machine: Machine) -> void:
+	if machine != current:
+		return
+	var at := machine.to_global(Vector3(0, 1.55, 1.0))
+	Effects.confetti(world, at, mini(20 + count * 8, 90), 0.8)
+	Effects.float_text(world, at, "%d연속!" % count, Color.from_hsv(fposmod(0.13 - 0.06 * (count - Machine.STREAK_CHEER), 1.0), 0.42, 1.0), minf(0.17 + 0.012 * count, 0.3))
+	Sfx.play("fever_end", -4.0, 1.0 + 0.06 * mini(count - Machine.STREAK_CHEER, 8))
 
 
 ## 인형이 나온 기계 앞에 반짝이를 뿌린다.
@@ -986,7 +997,9 @@ func _run_exchanger(near: Station, delta: float) -> void:
 			places.append(_hands.bill_place(i))
 		exchange_show.insert(_note, places)
 		_exchange_total = Game.exchange_left + Game.bill
-		Game.insert_bill()
+		var bonus := Game.insert_bill()
+		if bonus > 0:
+			exchange_show.burst(bonus)
 	if Game.exchange_left > 0:
 		_exchange += Data.EXCHANGE_RATE[Game.level("exchange")] * delta
 		while _exchange >= 1.0 and Game.exchange_left > 0:

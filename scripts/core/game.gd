@@ -303,13 +303,18 @@ func withdraw() -> bool:
 
 
 ## 들고 있는 지폐를 교환기에 한꺼번에 넣는다. 그 뒤에는 자리를 떠나도 교환이 이어진다.
-func insert_bill() -> bool:
+## 가끔은 같은 양의 크레딧을 덤으로 준다. 덤으로 나온 크레딧을 돌려준다.
+func insert_bill() -> int:
 	if bill <= 0:
-		return false
+		return 0
+	var bonus := 0
+	if events_enabled and knows("exchange") and randf() < Data.EXCHANGE_BONUS:
+		bonus = bill / Data.WON_PER_CREDIT
 	exchange_left += bill
+	exchange_ready += bonus
 	bill = 0
 	wallet_changed.emit()
-	return true
+	return bonus
 
 
 ## 교환기가 동전 1개를 접시에 떨어뜨리고 그 크레딧을 돌려준다. 남은 돈이 없으면 0.

@@ -13,6 +13,9 @@ const LAYER := 1 << 6
 const MAX_COINS := 36
 ## 떨어진 동전이 접시에 머무는 시간(초).
 const REST := 0.8
+## 덤으로 쏟아지는 동전의 수와 간격(초).
+const BONUS_COINS := 26
+const BONUS_GAP := 0.045
 
 ## 지갑으로 날아가는 중인 크레딧.
 var flying := 0
@@ -107,6 +110,23 @@ func drop(value: int) -> void:
 		var oldest: RigidBody3D = _coins.pop_front()
 		_hidden += int(oldest.get_meta("value"))
 		oldest.queue_free()
+
+
+## 덤으로 나온 크레딧을 한꺼번에 쏟아 낸다. amount는 이미 접시에 쌓인 크레딧으로 친다.
+func burst(amount: int) -> void:
+	_hidden += amount
+	Sfx.play("fanfare_rare")
+	Effects.confetti(self, to_global(Vector3(0, 2.4, 0.5)), 46)
+	Effects.float_text(self, to_global(Vector3(0, 1.2, 0.95)), "대박!", Color("ffe48a"), 0.2)
+	var tween := create_tween()
+	tween.tween_interval(0.35)
+	for i in BONUS_COINS:
+		tween.tween_callback(func() -> void:
+			var value := Game.next_credit(_hidden)
+			if value > 0:
+				_hidden -= value
+				drop(value))
+		tween.tween_interval(BONUS_GAP)
 
 
 func _volume() -> float:

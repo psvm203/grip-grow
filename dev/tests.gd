@@ -223,7 +223,24 @@ func _test_rules() -> void:
 	same(Game.money, 0.0, "인출해도 보유한 돈은 그대로")
 	same(Game.bill, 1000, "천원 인출")
 	check(not Game.withdraw(), "지폐를 들고 있으면 다시 인출하지 않는다")
-	check(Game.insert_bill() and not Game.insert_bill(), "지폐를 한꺼번에 넣는다")
+	check(Game.insert_bill() == 0 and Game.bill == 0 and Game.exchange_left > 0, "지폐를 한꺼번에 넣는다")
+	var kept := [Game.exchange_left, Game.exchange_ready]
+	Game.events_enabled = true
+	Game.learn("exchange")
+	var given := 0
+	for i in 400:
+		Game.exchange_left = 0
+		Game.exchange_ready = 0
+		Game.bill = 1000
+		var bonus := Game.insert_bill()
+		given += int(bonus > 0)
+		if bonus not in [0, 10] or Game.exchange_ready != bonus or Game.exchange_left != 1000:
+			check(false, "덤은 넣은 돈만큼이다(%d)" % bonus)
+	check(given > 20 and given < 85, "교환기가 가끔 덤을 준다(400번 중 %d번)" % given)
+	Game.events_enabled = false
+	Game.learned.erase("exchange")
+	Game.exchange_left = kept[0]
+	Game.exchange_ready = kept[1]
 	same([Game.bill, Game.exchange_left], [0, 1000], "넣은 돈은 교환기에 있다")
 	check(Game.withdraw(), "지폐를 넣으면 바꾸는 동안 다시 인출할 수 있다")
 	Game.insert_bill()
@@ -1297,6 +1314,8 @@ func _test_fun() -> void:
 	await _check_popping()
 	await _check_poking()
 	await _check_hiding()
+	await _check_jackpot()
+	await _check_streak()
 	await _check_fever_shop()
 	Game.total_dolls = 9
 	Game.collected[0] = 5
@@ -1741,6 +1760,47 @@ func _check_poking() -> void:
 	main.counter_show._talk_wait = 0.0
 	await click()
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
+
+
+func _check_jackpot() -> void:
+	Game.reset()
+	Game.coins = 0
+	Game.exchange_ready = 0
+	await stand_at("drawer")
+	await wait(0.2)
+	Game.exchange_ready += 100
+	main.exchange_show.burst(100)
+	await wait(2.0)
+	var shown: int = main.exchange_show._hidden
+	for coin: RigidBody3D in main.exchange_show._coins:
+		shown += int(coin.get_meta("value"))
+	same([shown, Game.exchange_ready], [100, 100], "덤으로 나온 크레딧이 접시에 쌓인다")
+	Game.exchange_ready += 50
+	main.exchange_show.burst(50)
+	await stand_at("exchange")
+	check(await until(func() -> bool: return Game.coins == 150, 8.0), "덤까지 모두 챙긴다(%d)" % Game.coins)
+	same([Game.exchange_ready, main.exchange_show._hidden], [0, 0], "남는 크레딧이 없다")
+
+
+func _check_streak() -> void:
+	await stand_at("claw")
+	await click()
+	await wait(0.4)
+	var claw: Machine = main.current
+	var cheers: Array[int] = []
+	claw.streak_reached.connect(func(count: int) -> void: cheers.append(count))
+	for i in 5:
+		claw._attempt_wins = 0
+		claw.release(0)
+		claw.release(1)
+		claw.finish_attempt()
+	claw._attempt_wins = 0
+	claw.finish_attempt()
+	claw.release(0)
+	claw.finish_attempt()
+	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
+	await press("back")
+	Game.trays.clear()
 
 
 func _check_hiding() -> void:

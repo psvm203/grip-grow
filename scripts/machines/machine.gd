@@ -13,6 +13,8 @@ signal sound(name: String)
 ## 무언가에 부딪히거나 맞았다. at은 기계 안의 위치, power는 세기(0~1)다.
 signal impact(at: Vector3, power: float, color: Color)
 signal won(doll: int)
+## 한 번도 놓치지 않고 이어서 뽑은 횟수가 STREAK_CHEER 이상이다.
+signal streak_reached(count: int)
 
 const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
@@ -25,6 +27,8 @@ const RIGHT := 1.0
 const BACK := -0.9
 const FRONT := 0.8
 const FLOOR := 0.92
+## 이만큼 이어서 뽑으면 축하한다.
+const STREAK_CHEER := 3
 ## 1초에 모습을 보내는 횟수.
 const NET_RATE := 15.0
 ## 인형마다 붙이는 번호의 개수. 보내는 쪽과 받는 쪽이 같은 인형을 같은 번호로 부른다.
@@ -238,6 +242,9 @@ func release(doll: int) -> void:
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
+	# 한 번도 놓치지 않고 이어서 뽑으면 축하한다.
+	if _attempt_wins == 1 and streak + 1 >= STREAK_CHEER:
+		streak_reached.emit(streak + 1)
 
 
 func update_tray() -> void:
