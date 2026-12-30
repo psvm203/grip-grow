@@ -129,6 +129,7 @@ func _ready() -> void:
 	Game.balloon_changed.connect(_on_balloon)
 	Net.popped.connect(_on_popped)
 	Game.trophy_won.connect(_on_trophy)
+	Game.lucky_changed.connect(_on_lucky)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
@@ -281,6 +282,7 @@ func build_world() -> void:
 	for key: String in BACK_SLOTS.keys() + FRONT_SLOTS.keys():
 		_place_machine(key)
 	_place_conveyor()
+	_place_luck()
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, 0)
@@ -486,6 +488,7 @@ func _on_upgraded(id: String) -> void:
 
 func _install(key: String) -> void:
 	_place_machine(key)
+	_place_luck()
 	Effects.burst(world, (stations[key] as Station).to_global(Vector3(0, 2, 1.2)), Color("ffe28a"), 40)
 
 
@@ -527,6 +530,27 @@ func _on_fever(on: bool) -> void:
 	for machine: Machine in machines.values():
 		if machine.global_position.distance_to(camera.global_position) < 11.0:
 			Effects.confetti(world, machine.to_global(Vector3(0, 2.7, 1.1)), 34)
+
+
+func _on_lucky() -> void:
+	_place_luck()
+	if Game.lucky.is_empty() or mode == Mode.TITLE:
+		return
+	Sfx.play("order_come", 0.0, 1.25)
+	hud.toast("행운의 기계! %s 인형을 %d개씩 줘요" % [Data.with_eun(Data.MACHINES[Game.lucky].name), Data.LUCKY_COPIES], Color("d99a1e"), "ui_star")
+
+
+## 행운의 기계 위에 별을 띄운다. 한 대 더 놓은 기계에도 함께 띄운다.
+func _place_luck() -> void:
+	for key: String in stations:
+		var old := stations[key].get_node_or_null("Lucky") as LuckySign
+		if old:
+			old.name = "Leaving"
+			old.leave()
+		if machines.has(key) and Game.is_lucky(key):
+			var sign_node := LuckySign.new()
+			sign_node.name = "Lucky"
+			stations[key].add_child(sign_node)
 
 
 ## 뽑은 인형 수가 이정표에 닿았다. 목표를 이룬 마지막 트로피는 엔딩이 대신 축하한다.

@@ -231,7 +231,7 @@ func release(doll: int) -> void:
 	wins += 1
 	_attempt_wins += 1
 	won.emit(doll)
-	var copies := Game.doll_copies()
+	var copies := Game.doll_copies("" if auto else key)
 	Net.win(key, doll)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]

@@ -595,6 +595,17 @@ func _check_fun() -> void:
 	same([Game.in_fever(), await see(1, "Game.in_fever()"), await see(2, "Game.in_fever()")], [false, false, false], "모두 함께 끝난다")
 	Game.events_enabled = false
 
+	Game.lucky = "claw"
+	Game.lucky_left = 9.0
+	Game.lucky_changed.emit()
+	await wait(0.3)
+	same(await see(1, "[Game.lucky, main.stations['claw'].has_node('Lucky')]"), ["claw", true], "행운의 기계가 손님에게도 보인다")
+	total = Game.total_dolls
+	await ask(2, "pop_out", ["claw", 3])
+	same(Game.total_dolls, total + 2, "손님도 행운의 기계에서 두 개씩 뽑는다")
+	Game.lucky = ""
+	Game.lucky_changed.emit()
+
 	Game.call_customer()
 	Game.order.doll = 1
 	Game.order_changed.emit(false)

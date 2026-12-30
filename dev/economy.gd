@@ -120,7 +120,7 @@ func totals() -> Dictionary:
 			if income > best_income:
 				best_income = income
 				best = kind
-	by_kind[best] += manual_dolls(best)
+	by_kind[best] += manual_dolls(best) * (1.0 + lucky_share())
 	var fever := fever_share(by_kind[best] if l("auto_" + best) == 0 else manual_dolls(best))
 	var dolls := 0.0
 	var income := 0.0
@@ -138,6 +138,13 @@ func totals() -> Dictionary:
 	var balloon_minutes := (Data.BALLOON_REST.x + Data.BALLOON_REST.y + Data.BALLOON_TIME) / 120.0
 	income += BALLOON_POPS * 0.6 * maxf(Game.mean_price() * Data.BALLOON_DOLLS, income * Data.BALLOON_SECONDS / 60.0) / balloon_minutes
 	return {"dolls": dolls, "income": income, "by_kind": by_kind, "best": best, "fever": fever}
+
+
+## 행운의 기계로 옮겨 다니며 더 버는 비율. 행운의 기계가 덜 키운 기계이면 이득이 줄어드는 것까지 어림한다.
+func lucky_share() -> float:
+	if l("shop") == 0:
+		return 0.0
+	return Data.LUCKY_TIME / (Data.LUCKY_TIME + (Data.LUCKY_REST.x + Data.LUCKY_REST.y) / 2.0) * (Data.LUCKY_COPIES - 1.0) * 0.5
 
 
 ## 피버 타임인 시간의 비율. 직접 뽑은 인형만 불빛을 채운다.

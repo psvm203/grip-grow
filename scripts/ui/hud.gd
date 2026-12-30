@@ -58,6 +58,8 @@ var _fever: Control
 var _fever_bar: ProgressBar
 var _fever_label: Label
 var _fever_edge: ColorRect
+var _lucky: PanelContainer
+var _lucky_label: Label
 var _order: PanelContainer
 var _order_icon: TextureRect
 var _order_label: Label
@@ -146,6 +148,7 @@ func _process(delta: float) -> void:
 		_dot_wait = 0.3
 		_dot.visible = UpgradeWindow.any_affordable()
 	_update_fever(delta)
+	_update_lucky()
 
 
 # ------------------------------------------------------------------ 만들기
@@ -174,6 +177,16 @@ func _build_wallet() -> void:
 	line.add_child(Ui.icon("ui_credit", 38))
 	_coins = Ui.label("", 24)
 	line.add_child(_coins)
+	_lucky = Ui.panel(Color(1, 0.98, 0.93, 0.95), 22, 8, 4)
+	_lucky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lucky.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_lucky)
+	var luck := Ui.row(6)
+	_lucky.add_child(luck)
+	luck.add_child(Ui.icon("ui_star", 38))
+	_lucky_label = Ui.label("", 22, Color("c98a1e"))
+	luck.add_child(_lucky_label)
+	luck.add_child(Ui.label(" ", 4))
 	_order = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 8, 8)
 	_order.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_order.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -457,6 +470,13 @@ func _build_fever() -> void:
 	_fever.add_child(perks)
 	_fever.visible = false
 	_fever_edge.visible = false
+
+
+func _update_lucky() -> void:
+	_lucky.visible = not Game.lucky.is_empty()
+	if _lucky.visible:
+		var left := ceili(Game.lucky_left)
+		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky].name, Data.LUCKY_COPIES, left / 60, left % 60]
 
 
 func _update_fever(delta: float) -> void:

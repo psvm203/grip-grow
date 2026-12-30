@@ -20,6 +20,8 @@ signal fever_changed(on: bool)
 signal order_changed(happy: bool)
 signal balloon_changed
 ## 뽑은 인형 수가 트로피를 받을 만큼 되었다. stars는 함께 받은 스타다(모르면 0).
+## 행운이 다른 기계로 옮겨 갔거나 떠났다.
+signal lucky_changed
 signal trophy_won(index: int, stars: float)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
@@ -74,6 +76,11 @@ var orders_done := 0
 ## 떠다니는 선물 풍선: {"id", "way": 지나가는 길을 정하는 수(0~1)}. 없으면 비어 있다.
 var balloon := {}
 var balloon_wait := 0.0
+## 행운의 기계의 종류(없으면 빈칸)와 남은 시간, 다음 행운까지 남은 시간.
+var lucky := ""
+var lucky_left := 0.0
+var lucky_wait := 0.0
+var _last_lucky := ""
 ## 마지막 반짝이 인형 뒤로 나온 인형 수.
 var shiny_wait := 0
 ## 내 가게에 놀러 왔던 손님의 지폐, 크레딧, 가방. 다시 오면 돌려준다.
@@ -106,6 +113,7 @@ func _process(delta: float) -> void:
 	play_seconds += delta
 	_autosave += delta
 	_run_fever(delta)
+	_run_luck(delta)
 	if not visiting:
 		_pace *= exp(-delta / PACE_SECONDS)
 		_run_visitors(delta)
@@ -159,6 +167,10 @@ func reset() -> void:
 	orders_done = 0
 	balloon = {}
 	balloon_wait = 70.0
+	lucky = ""
+	lucky_left = 0.0
+	lucky_wait = 40.0
+	_last_lucky = ""
 	# 첫 반짝이 인형은 조금 일찍 만난다.
 	shiny_wait = 45
 	_change = 0.0
@@ -527,9 +539,13 @@ func _end_fever() -> void:
 	fever_changed.emit(false)
 
 
-## 기계에서 인형이 하나 나올 때 실제로 받는 개수.
-func doll_copies() -> int:
-	return 2 if in_fever() else 1
+## 기계에서 인형이 하나 나올 때 실제로 받는 개수. key는 사람이 직접 뽑은 기계이고, 자동 기계면 비워 둔다.
+func doll_copies(key := "") -> int:
+	return (2 if in_fever() else 1) * (Data.LUCKY_COPIES if is_lucky(key) else 1)
+
+
+func is_lucky(key: String) -> bool:
+	return not lucky.is_empty() and key.trim_suffix("_2") == lucky
 
 
 # ------------------------------------------------------------------ 손님과 풍선
@@ -553,6 +569,33 @@ func _run_visitors(delta: float) -> void:
 			send_balloon()
 		else:
 			_end_balloon()
+	if lucky.is_empty():
+		lucky_wait -= delta
+		if lucky_wait <= 0.0:
+			bring_luck()
+
+
+## 지난번과 다른 기계에 행운이 온다. 기계가 한 종류뿐이면 오지 않는다.
+func bring_luck() -> void:
+	var kinds := Data.KINDS.filter(has_machine)
+	kinds.erase(_last_lucky)
+	lucky_wait = randf_range(Data.LUCKY_REST.x, Data.LUCKY_REST.y)
+	if kinds.size() < 2 and _last_lucky.is_empty():
+		return
+	lucky = kinds.pick_random()
+	_last_lucky = lucky
+	lucky_left = Data.LUCKY_TIME
+	lucky_changed.emit()
+
+
+## 함께하는 사람의 화면에서도 남은 시간을 세지만, 끝내는 것은 방 주인이다.
+func _run_luck(delta: float) -> void:
+	if lucky.is_empty():
+		return
+	lucky_left = maxf(0.0, lucky_left - delta)
+	if lucky_left <= 0.0 and not visiting:
+		lucky = ""
+		lucky_changed.emit()
 
 
 func is_wanted(doll: int) -> bool:
@@ -810,7 +853,7 @@ func shared() -> Dictionary:
 	return {
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
-		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon,
+		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "lucky": lucky,
 	}
 
 
@@ -849,6 +892,10 @@ func apply_shared(news: Dictionary) -> void:
 		balloon = news.balloon
 		balloon_wait = Data.BALLOON_TIME
 		balloon_changed.emit()
+	if news.has("lucky") and news.lucky != lucky:
+		lucky = news.lucky
+		lucky_left = Data.LUCKY_TIME
+		lucky_changed.emit()
 	if news.has("trays"):
 		for key: String in news.trays:
 			if tray(key) != news.trays[key]:
@@ -951,6 +998,7 @@ func to_dict() -> Dictionary:
 		"missions": missions, "missions_done": missions_done, "drawer": drawer, "settings": settings, "guests": guests,
 		"heat": heat, "fevers": fevers, "fever_left": fever_left, "order": order, "order_wait": order_wait, "orders_done": orders_done,
 		"balloon": balloon, "balloon_wait": balloon_wait, "shiny_wait": shiny_wait,
+		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
 	}
 
 
@@ -1011,6 +1059,11 @@ func _load_visitors(data: Dictionary) -> void:
 	order_wait = float(data.get("order_wait", order_wait))
 	orders_done = int(data.get("orders_done", 0))
 	balloon_wait = float(data.get("balloon_wait", balloon_wait))
+	lucky_wait = float(data.get("lucky_wait", lucky_wait))
+	if String(data.get("lucky", "")) in Data.KINDS:
+		lucky = data.lucky
+		_last_lucky = lucky
+		lucky_left = clampf(float(data.get("lucky_left", 0.0)), 0.0, Data.LUCKY_TIME)
 	var saved: Dictionary = data.get("order", {})
 	if not saved.is_empty() and int(saved.get("doll", -1)) in range(Data.PLAIN_DOLLS.size()):
 		order = {"doll": int(saved.doll), "who": clampi(int(saved.get("who", 0)), 0, Data.PLAIN_DOLLS.size() - 1),

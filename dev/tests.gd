@@ -1287,6 +1287,7 @@ func _test_fun() -> void:
 	_check_balloon()
 	_check_tricks()
 	_check_trophies()
+	_check_luck()
 	_check_news()
 	await open_game()
 	main.start_game()
@@ -1302,6 +1303,17 @@ func _test_fun() -> void:
 	same(main.cabinet.trophies.get_child_count(), 1, "서랍장 위에 트로피가 놓인다")
 	check(main.showcase._busy, "트로피를 화면에 크게 보여 준다")
 	await _check_stories()
+	Game.levels.shop = 1
+	main.build_world()
+	Game.lucky = "push"
+	Game.lucky_left = 5.0
+	Game.lucky_changed.emit()
+	await wait(0.1)
+	check(main.stations.push.has_node("Lucky") and not main.stations.claw.has_node("Lucky"), "행운의 기계 위에 별이 뜬다")
+	Game.lucky = ""
+	Game.lucky_changed.emit()
+	await wait(0.6)
+	check(not main.stations.push.has_node("Lucky"), "행운이 떠나면 별도 사라진다")
 
 
 func _check_shiny() -> void:
@@ -1487,6 +1499,35 @@ func _check_trophies() -> void:
 	for i in Data.TROPHIES.size():
 		check(ResourceLoader.exists("res://assets/models/dolls/%s.glb" % Data.TROPHIES[i][1]), "트로피 인형 %s" % Data.TROPHIES[i][1])
 	check(Data.TROPHIES[-1][0] == Data.GOAL, "마지막 트로피는 목표와 같다")
+
+
+func _check_luck() -> void:
+	Game.reset()
+	Game.total_sold = 1
+	Game.bring_luck()
+	same(Game.lucky, "", "기계가 한 종류뿐이면 행운의 기계는 없다")
+	Game.levels.shop = 2
+	var last := ""
+	for i in 30:
+		Game.bring_luck()
+		check(Game.has_machine(Game.lucky) and Game.lucky != last, "행운은 늘 다른 기계로 옮겨 간다")
+		last = Game.lucky
+	Game.lucky = "push"
+	var before := Game.total_dolls
+	Net.win("push", 8)
+	Net.win("push_2", 8)
+	Net.win("auto_push", 8)
+	Net.win("claw", 0)
+	same(Game.total_dolls - before, 2 + 2 + 1 + 1, "행운의 기계에서 직접 뽑으면 두 개씩 나온다")
+	Game.start_fever()
+	same([Game.doll_copies("push"), Game.doll_copies("claw"), Game.doll_copies()], [4, 2, 2], "피버 타임과 겹치면 네 개")
+	Game.fever_left = 0.0
+	var saved := Game.to_dict()
+	Game.reset()
+	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	same([Game.lucky, Game.lucky_left], ["push", Data.LUCKY_TIME], "행운의 기계를 저장한다")
+	Game._run_luck(Data.LUCKY_TIME + 1.0)
+	same(Game.lucky, "", "시간이 지나면 행운이 떠난다")
 
 
 func _check_stories() -> void:

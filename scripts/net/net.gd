@@ -504,7 +504,7 @@ func win(key: String, doll: int) -> void:
 
 ## 피버 타임에는 두 개로 센다. 자동 기계(by가 0)가 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
-	for i in Game.doll_copies():
+	for i in Game.doll_copies(key if by > 0 else ""):
 		Game.win_doll(doll)
 		Game.add_to_tray(key, doll)
 	_tell(_won, [key, doll, by])

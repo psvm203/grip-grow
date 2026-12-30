@@ -162,6 +162,14 @@ func _ready() -> void:
 		await _wait(1.4)
 		await _shot("drawer")
 		main.leave()
+	if _wants("lucky"):
+		Game.bring_luck()
+		Game.lucky = "push"
+		Game.lucky_changed.emit()
+		main.player.global_position = Vector3(1.0, 0, 3.0)
+		main.turn_view(-0.25, 0.12)
+		await _wait(1.2)
+		await _shot("lucky")
 	if _wants("trophy"):
 		Game.total_dolls = 999
 		main.hud.refresh_goal()
