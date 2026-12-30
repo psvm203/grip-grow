@@ -671,6 +671,29 @@ func _check_fun() -> void:
 	Game.tray("claw").clear()
 	Game.tray_changed.emit("claw")
 
+	# 손님이 종을 쳐서 연 대회에서 함께 겨룬다.
+	same(await see(1, "Game.can_ring()"), false, "골목에서는 종을 칠 수 없다")
+	Game.levels.shop = 1
+	await wait(0.3)
+	same(await see(1, "Game.can_ring()"), true, "손님도 종을 칠 수 있다")
+	await see(1, "Net.ring_bell()")
+	await wait(0.3)
+	same([Game.contest, await see(2, "Game.contest.scores")], [{"scores": {}}, {}], "손님이 친 종으로 모두에게 대회가 열린다")
+	await ask(1, "pop_out", ["claw", 0])
+	await ask(2, "pop_out", ["claw", 0])
+	await ask(2, "pop_out", ["claw", 0])
+	await wait(0.3)
+	same([Game.contest.scores.size(), Game.contest.scores.get(king), await see(1, "Game.contest.scores[%d]" % king)], [2, 2, 2], "사람마다 뽑은 인형을 센다")
+	check(String(await see(1, "main.hud._contest_score.text")).contains("1등 " + Net.name_of(king)), "1등이 누구인지 보여 준다")
+	var purse := Game.money
+	Game.contest_left = 0.05
+	await wait(0.5)
+	check(Game.money > purse and Game.contest_best == 2, "상금을 받고 기록이 남는다")
+	same([await see(1, "Game.contest.is_empty()"), await see(1, "Game.contest_best"), await see(2, "Game.can_ring()"), await see(2, "main._contesting")], [true, 2, false, false], "모두에게서 대회가 끝난다")
+	Game.levels.shop = 0
+	Game.tray("claw").clear()
+	Game.tray_changed.emit("claw")
+
 	await ask(1, "go", ["drawer"])
 	await wait(0.3)
 	await see(2, "Net.wave(%d)" % Net.my_id())

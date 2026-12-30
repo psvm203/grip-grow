@@ -139,6 +139,14 @@ const LUCKY_COPIES := 2
 const LUCKY_TIME := 150.0
 const LUCKY_REST := Vector2(60.0, 120.0)
 
+## 뽑기 대회: 판매대의 종을 치면 정해진 시간(초) 동안 직접 뽑은 인형 수를 겨룬다. 이 가게부터 종이 놓인다.
+const CONTEST_TIME := 90.0
+const CONTEST_REST := 180.0
+const CONTEST_SHOP := 1
+## 상금: 뽑은 인형 값의 이 배수와, 최근 수입 몇 초어치인지 가운데 큰 쪽. 신기록이면 두 배로 준다.
+const CONTEST_PRIZE := 0.6
+const CONTEST_SECONDS := 20.0
+
 ## 트로피: 인형을 이만큼 뽑을 때마다 서랍장 위에 황금 인형이 하나씩 놓이고 스타를 받는다. [뽑은 수, 인형]
 const TROPHIES: Array[Array] = [
 	[10, "rabbit"], [50, "bear"], [100, "cat"], [200, "duck"], [350, "penguin"], [500, "shiba"], [750, "pudding"],

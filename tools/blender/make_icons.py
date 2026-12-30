@@ -574,6 +574,10 @@ def ui_crown_2():
     part(M.crown_gold)
 
 
+def ui_bell():
+    part(M.contest_bell)
+
+
 def ui_drawer():
     part(M.drawer)
 

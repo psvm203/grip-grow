@@ -75,6 +75,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_profile()
 	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
+	Game.contest_over.connect(_on_contest_over)
 	lobby = Lobby.new()
 	add_child(lobby)
 	var api := multiplayer as SceneMultiplayer
@@ -535,6 +536,7 @@ func _count_win(key: String, doll: int, by: int) -> void:
 	_tell(_won, [key, doll, by])
 	if by > 0:
 		Game.warm_up()
+		Game.score_contest(by)
 	if by != HOST_ID and stage:
 		stage.show_win(key, doll, by)
 
@@ -577,6 +579,18 @@ func _open_gift(id: int, by: int) -> void:
 		_record(by).coins += gift[1]
 	_tell(_popped, [id, by, gift[0], gift[1]])
 	popped.emit(id, by, gift[0], gift[1])
+
+
+## 판매대의 종을 쳐서 뽑기 대회를 연다.
+func ring_bell() -> void:
+	if role == Role.GUEST:
+		_ring_bell.rpc_id(HOST_ID)
+	else:
+		Game.ring_bell()
+
+
+func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
+	_tell(_contest_over, [scores, record, stars])
 
 
 ## 숨은 인형을 찾았다.
@@ -769,6 +783,18 @@ func _sell(doll: int, from: Vector3, hurry: float) -> void:
 	if stage:
 		stage.show_sale(doll, from, price, hurry, id, wanted)
 	tell_sale(doll, from, price, hurry, id, wanted)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ring_bell() -> void:
+	if _asker():
+		Game.ring_bell()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _contest_over(scores: Dictionary, record: bool, stars: float) -> void:
+	if role == Role.GUEST:
+		Game.contest_over.emit(scores, record, stars)
 
 
 @rpc("any_peer", "call_remote", "reliable")

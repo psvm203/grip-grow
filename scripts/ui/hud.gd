@@ -60,6 +60,9 @@ var _fever_label: Label
 var _fever_edge: ColorRect
 var _lucky: PanelContainer
 var _lucky_label: Label
+var _contest: PanelContainer
+var _contest_time: Label
+var _contest_score: Label
 var _order: PanelContainer
 var _order_icon: TextureRect
 var _order_label: Label
@@ -150,6 +153,7 @@ func _process(delta: float) -> void:
 		_dot.visible = UpgradeWindow.any_affordable()
 	_update_fever(delta)
 	_update_lucky()
+	_update_contest()
 
 
 # ------------------------------------------------------------------ 만들기
@@ -188,6 +192,18 @@ func _build_wallet() -> void:
 	_lucky_label = Ui.label("", 22, Color("c98a1e"))
 	luck.add_child(_lucky_label)
 	luck.add_child(Ui.label(" ", 4))
+	_contest = Ui.panel(Color(1, 0.96, 0.975, 0.95), 22, 8, 4)
+	_contest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_contest.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_contest)
+	var match_line := Ui.row(6)
+	_contest.add_child(match_line)
+	match_line.add_child(Ui.icon("ui_bell", 40))
+	_contest_time = Ui.label("", 26, Color("e0668a"))
+	match_line.add_child(_contest_time)
+	_contest_score = Ui.label("", 22)
+	match_line.add_child(_contest_score)
+	match_line.add_child(Ui.label(" ", 4))
 	_order = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 8, 8)
 	_order.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_order.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -499,6 +515,35 @@ func _update_lucky() -> void:
 	if _lucky.visible:
 		var left := ceili(Game.lucky_left)
 		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky].name, Data.LUCKY_COPIES, left / 60, left % 60]
+
+
+## 뽑기 대회의 남은 시간과 내가 뽑은 인형 수. 여럿이면 가장 많이 뽑은 사람을, 혼자면 기록을 함께 보여 준다.
+func _update_contest() -> void:
+	_contest.visible = not Game.contest.is_empty()
+	if not _contest.visible:
+		return
+	var left := ceili(Game.contest_left)
+	_contest_time.text = "%d:%02d" % [left / 60, left % 60]
+	_contest_time.pivot_offset = _contest_time.size / 2.0
+	_contest_time.scale = Vector2.ONE * (1.0 + (0.12 * absf(sin(Game.contest_left * PI)) if left <= 10 else 0.0))
+	var scores: Dictionary = Game.contest.scores
+	var text := " %d개" % int(scores.get(Net.my_id(), 0))
+	if Net.people.size() > 1:
+		var first := top_of(scores)
+		if first:
+			text += "  1등 %s %d개" % [Net.name_of(first), scores[first]]
+	elif Game.contest_best > 0:
+		text += "  기록 %d개" % Game.contest_best
+	_contest_score.text = text
+
+
+## 가장 많이 뽑은 사람. 아무도 뽑지 못했으면 0.
+static func top_of(scores: Dictionary) -> int:
+	var first := 0
+	for id: int in scores:
+		if first == 0 or scores[id] > scores[first]:
+			first = id
+	return first
 
 
 func _update_fever(delta: float) -> void:

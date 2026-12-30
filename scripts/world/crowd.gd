@@ -107,6 +107,12 @@ func _is_free(at: Vector3, visitor: Visitor) -> bool:
 	return true
 
 
+## 모두 그 자리에서 박수친다.
+func applaud() -> void:
+	for visitor in visitors:
+		visitor.cheer(false)
+
+
 ## key 기계에서 인형이 나왔다. 이어서 뽑거나 귀한 인형이면(big) 모두 몰려와 박수친다.
 func cheer(key: String, big: bool) -> void:
 	if visitors.is_empty() or not game.machines.has(key):

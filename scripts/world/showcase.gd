@@ -39,6 +39,13 @@ func offer_crown(step: int) -> void:
 		_next()
 
 
+## 뽑기 대회에서 뽑은 인형 수를 보여 준다.
+func offer_contest(count: int, record: bool) -> void:
+	_queue.push_front({"contest": count, "record": record, "doll": 0, "fresh": false, "shiny": record, "grade": RARE})
+	if not _busy:
+		_next()
+
+
 func clear() -> void:
 	_queue.clear()
 	for child in get_children():
@@ -120,6 +127,12 @@ func _present(item: Dictionary) -> void:
 		spin.add_child(crown)
 		words = Data.SET_NAMES[item.crown]
 		color = Color("a9c4f5") if item.crown == 0 else color
+	elif item.has("contest"):
+		var bell := Toys.make("machines/contest_bell", SIZE * 2.6)
+		bell.position.y = -SIZE * 0.45
+		bell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spin.add_child(bell)
+		words = ("신기록 %d개!" if item.record else "%d개 뽑았어요") % item.contest
 	else:
 		var toy := Toys.doll(item.doll, SIZE)
 		toy.position.y = -SIZE * 0.5
@@ -139,7 +152,7 @@ func _present(item: Dictionary) -> void:
 		badge.render_priority = 11
 		badge.outline_render_priority = 10
 		stand.add_child(badge)
-	Sfx.play("trophy" if item.has("trophy") or item.has("crown") else "fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
+	Sfx.play("trophy" if item.has("trophy") or item.has("crown") or item.has("contest") else "fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
 	if item.shiny or item.grade >= RARE:
 		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.2)), 64 if item.shiny else 40, 0.6)
 	var time: float = 2.6 if item.shiny else 1.9 if item.grade >= RARE else 1.5

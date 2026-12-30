@@ -57,6 +57,9 @@ var balloon: GiftBalloon
 var hidden: HiddenDoll
 var crowd: Crowd
 var showcase: Showcase
+var bell: ContestBell
+var _contesting := false
+var _contest_tick := 0
 ## 창을 연 동안 산 업그레이드.
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
@@ -151,6 +154,8 @@ func _ready() -> void:
 	Game.trophy_won.connect(_on_trophy)
 	Game.set_reached.connect(_on_set)
 	Game.lucky_changed.connect(_on_lucky)
+	Game.contest_changed.connect(_on_contest)
+	Game.contest_over.connect(_on_contest_over)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
@@ -381,6 +386,9 @@ func _add_shows() -> void:
 		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
 		hud.bump("star"))
 	stations.counter.add_child(counter_show)
+	bell = ContestBell.new()
+	stations.counter.add_child(bell)
+	_on_contest()
 	customer = Customer.new()
 	stations.counter.add_child(customer)
 	counter_show.customer = customer
@@ -610,6 +618,8 @@ func _announce_shop() -> void:
 		if int(Data.MACHINES[kind].shop) == level:
 			hud.toast("새 기계 %s 설치!" % Data.MACHINES[kind].name, Data.MACHINES[kind].color)
 	hud.toast("%s 등급 인형이 나와요" % Data.GRADES[Data.top_grade(level)], Data.GRADE_COLORS[Data.top_grade(level)])
+	if level == Data.CONTEST_SHOP:
+		hud.toast("판매대의 종을 치면 뽑기 대회가 열려요", Color("e0668a"), "ui_bell")
 
 
 func _on_machine_message(text: String, color: Color, machine: Machine) -> void:
@@ -694,6 +704,36 @@ func _on_trophy(index: int, stars: float) -> void:
 	hud.toast("인형 %s개 트로피!%s" % [Data.comma(Data.TROPHIES[index][0]), " +" + Data.short(stars) if stars > 0.0 else ""], Color("d99a1e"), "ui_goal", "ui_star" if stars > 0.0 else "")
 
 
+## 뽑기 대회가 시작되거나 끝났다. 누가 인형을 뽑았을 때도 불린다.
+func _on_contest() -> void:
+	var on := not Game.contest.is_empty()
+	if on == _contesting:
+		return
+	_contesting = on
+	Sfx.hurry(on)
+	if mode == Mode.TITLE:
+		return
+	Sfx.play("whistle")
+	if on:
+		hud.toast("뽑기 대회 시작! %d초 동안 많이 뽑아 보세요" % int(Data.CONTEST_TIME), Color("e0668a"), "ui_bell")
+		crowd.applaud()
+
+
+func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
+	if mode == Mode.TITLE:
+		return
+	var first := Hud.top_of(scores)
+	if first == 0:
+		hud.toast("뽑기 대회 끝! 다음에는 꼭 뽑아 봐요", Ui.SOFT, "ui_bell")
+		return
+	var alone := Net.people.size() < 2
+	showcase.offer_contest(int(scores.get(Net.my_id(), 0)) if not alone else int(scores[first]), record and (alone or first == Net.my_id()))
+	var text := "뽑기 대회 끝!" if alone else "뽑기 대회 1등은 %s! %d개" % ["나" if first == Net.my_id() else Net.name_of(first) + " 님", scores[first]]
+	hud.toast("%s +%s" % [text, Data.short(stars)], Color("e0668a"), "ui_bell", "ui_star")
+	Sfx.play("clap")
+	crowd.applaud()
+
+
 ## 한 기계의 인형을 여러 종류 모았다.
 func _on_set(kind: String, step: int) -> void:
 	if mode == Mode.TITLE:
@@ -756,6 +796,10 @@ func _on_hider() -> void:
 	world.add_child(hidden)
 	if mode != Mode.TITLE:
 		hud.toast("인형이 어딘가에 숨었어요!", Color("ff86ac"))
+
+
+func _aims_bell() -> bool:
+	return mode == Mode.WALK and is_instance_valid(bell) and bell.is_aimed(camera.global_position, -camera.global_basis.z)
 
 
 func _aims_hidden() -> bool:
@@ -852,6 +896,12 @@ func _interact() -> void:
 	if _aims_hidden():
 		Game.learn("hider")
 		Net.find(hidden.id)
+		return
+	if _aims_bell():
+		bell.ring()
+		if Game.can_ring():
+			Game.learn("contest")
+			Net.ring_bell()
 		return
 	var near := _near_station()
 	if near == null or not _faces(near) or near.kind != "drawer" and not machines.has(near.kind):
@@ -1046,6 +1096,10 @@ func _process(delta: float) -> void:
 	player.lift = lift_at(player.global_position)
 	if current:
 		hud.update_machine(current)
+	if _contesting and ceili(Game.contest_left) != _contest_tick:
+		_contest_tick = ceili(Game.contest_left)
+		if _contest_tick <= 5 and _contest_tick > 0:
+			Sfx.play("beep")
 	hud.stars_on_the_way = counter_show.pending
 	hud.credits_on_the_way = exchange_show.flying
 
@@ -1285,6 +1339,9 @@ func _update_guide(near: Station) -> void:
 		elif _aims_hidden():
 			ready = true
 			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
+		elif _aims_bell():
+			ready = true
+			hint = "" if Game.knows("contest") or not Game.can_ring() else "클릭해서 뽑기 대회 열기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
 			ready = machine.auto or not Net.is_taken(near.kind)

@@ -25,6 +25,10 @@ signal hider_changed
 ## 뽑은 인형 수가 트로피를 받을 만큼 되었다. stars는 함께 받은 스타다(모르면 0).
 ## 행운이 다른 기계로 옮겨 갔거나 떠났다.
 signal lucky_changed
+## 뽑기 대회가 시작되거나 끝나거나, 누가 인형을 뽑았다.
+signal contest_changed
+## 뽑기 대회가 끝났다. scores는 사람마다 뽑은 인형 수, record는 신기록인지, stars는 상금이다.
+signal contest_over(scores: Dictionary, record: bool, stars: float)
 signal trophy_won(index: int, stars: float)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
@@ -89,6 +93,12 @@ var lucky := ""
 var lucky_left := 0.0
 var lucky_wait := 0.0
 var _last_lucky := ""
+## 뽑기 대회가 열리는 동안 사람마다 뽑은 인형 수({"scores": {사람: 수}}, 없으면 빈 사전)와 남은 시간, 종이 쉬는 시간, 가장 좋은 기록.
+var contest := {}
+var contest_left := 0.0
+var contest_wait := 0.0
+var contest_best := 0
+var _bell_ready := false
 ## 마지막 반짝이 인형 뒤로 나온 인형 수.
 var shiny_wait := 0
 ## 내 가게에 놀러 왔던 손님의 지폐, 크레딧, 가방. 다시 오면 돌려준다.
@@ -123,6 +133,7 @@ func _process(delta: float) -> void:
 	_autosave += delta
 	_run_fever(delta)
 	_run_luck(delta)
+	_run_contest(delta)
 	if not visiting:
 		_pace *= exp(-delta / PACE_SECONDS)
 		_run_visitors(delta)
@@ -183,6 +194,11 @@ func reset() -> void:
 	lucky_left = 0.0
 	lucky_wait = 40.0
 	_last_lucky = ""
+	contest = {}
+	contest_left = 0.0
+	contest_wait = 0.0
+	contest_best = 0
+	_bell_ready = false
 	# 첫 반짝이 인형은 조금 일찍 만난다.
 	shiny_wait = 45
 	_change = 0.0
@@ -674,6 +690,58 @@ func _run_luck(delta: float) -> void:
 		lucky_changed.emit()
 
 
+# ------------------------------------------------------------------ 뽑기 대회
+func can_ring() -> bool:
+	return _bell_ready if visiting else contest.is_empty() and contest_wait <= 0.0 and level("shop") >= Data.CONTEST_SHOP
+
+
+## 판매대의 종을 쳐서 대회를 연다.
+func ring_bell() -> void:
+	if not can_ring():
+		return
+	contest = {"scores": {}}
+	contest_left = Data.CONTEST_TIME
+	contest_changed.emit()
+
+
+## 사람이 인형을 직접 뽑을 때마다 한 개로 센다. 피버 타임에 두 개씩 나와도 한 개다.
+func score_contest(by: int) -> void:
+	if contest.is_empty():
+		return
+	contest.scores[by] = int(contest.scores.get(by, 0)) + 1
+	contest_changed.emit()
+
+
+## 남은 시간은 저마다 세지만, 끝내는 것은 방 주인이다.
+func _run_contest(delta: float) -> void:
+	contest_wait = maxf(0.0, contest_wait - delta)
+	if contest.is_empty():
+		return
+	contest_left = maxf(0.0, contest_left - delta)
+	if contest_left <= 0.0 and not visiting:
+		_end_contest()
+
+
+func _end_contest() -> void:
+	var scores: Dictionary = contest.scores
+	var total := 0
+	var top := 0
+	for count: int in scores.values():
+		total += count
+		top = maxi(top, count)
+	var record := top > contest_best
+	var stars := 0.0
+	if total > 0:
+		stars = Data.nice(maxf(mean_price() * total * Data.CONTEST_PRIZE, _pace * Data.CONTEST_SECONDS) * (2.0 if record else 1.0))
+		add_money(stars)
+		progress_missions(["contest"], 1.0)
+	contest_best = maxi(contest_best, top)
+	contest = {}
+	contest_wait = Data.CONTEST_REST
+	contest_changed.emit()
+	contest_over.emit(scores, record, stars)
+
+
 func is_wanted(doll: int) -> bool:
 	return not order.is_empty() and Data.plain(doll) == int(order.doll)
 
@@ -793,6 +861,7 @@ const EVENTS := {
 	"fever": [1, 1, "피버 타임 %d번 열기"], "order": [1, 4, "손님 주문 %d번 들어주기"],
 	"balloon": [1, 3, "선물 풍선 %d개 터뜨리기"], "shiny": [1, 2, "반짝이 인형 %d개 뽑기"],
 	"hider": [1, 2, "숨은 인형 %d개 찾기"], "gift": [1, 3, "선물 상자 %d개 열기"],
+	"contest": [1, 1, "뽑기 대회 %d번 나가기"],
 }
 ## 반짝이 인형 미션은 이만큼 뽑은 뒤부터 나온다.
 const SHINY_MISSION := 60
@@ -813,6 +882,8 @@ func _new_mission() -> Dictionary:
 				types.append(trick[0])
 	if total_sold > 0:
 		types.append_array(EVENTS.keys())
+	if level("shop") < Data.CONTEST_SHOP:
+		types.erase("contest")
 	if total_dolls < SHINY_MISSION:
 		types.erase("shiny")
 	for grade in range(1, Data.top_grade(level("shop")) + 1):
@@ -970,6 +1041,7 @@ func shared() -> Dictionary:
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
 		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "hider": hider, "lucky": lucky,
+		"contest": [contest, can_ring(), contest_best],
 	}
 
 
@@ -1016,6 +1088,13 @@ func apply_shared(news: Dictionary) -> void:
 		lucky = news.lucky
 		lucky_left = Data.LUCKY_TIME
 		lucky_changed.emit()
+	if news.has("contest"):
+		if contest.is_empty():
+			contest_left = Data.CONTEST_TIME
+		contest = news.contest[0]
+		_bell_ready = news.contest[1]
+		contest_best = news.contest[2]
+		contest_changed.emit()
 	if news.has("trays"):
 		for key: String in news.trays:
 			if tray(key) != news.trays[key]:
@@ -1122,6 +1201,7 @@ func to_dict() -> Dictionary:
 		"heat": heat, "fevers": fevers, "fever_left": fever_left, "order": order, "order_wait": order_wait, "orders_done": orders_done,
 		"balloon": balloon, "balloon_wait": balloon_wait, "hider": hider, "hider_wait": hider_wait, "shiny_wait": shiny_wait,
 		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
+		"contest": contest, "contest_left": contest_left, "contest_wait": contest_wait, "contest_best": contest_best,
 	}
 
 
@@ -1190,6 +1270,14 @@ func _load_visitors(data: Dictionary) -> void:
 		lucky = data.lucky
 		_last_lucky = lucky
 		lucky_left = clampf(float(data.get("lucky_left", 0.0)), 0.0, Data.LUCKY_TIME)
+	contest_wait = clampf(float(data.get("contest_wait", 0.0)), 0.0, Data.CONTEST_REST)
+	contest_best = int(data.get("contest_best", 0))
+	var running: Dictionary = data.get("contest", {})
+	if running.get("scores") is Dictionary:
+		contest = {"scores": {}}
+		contest_left = clampf(float(data.get("contest_left", 0.0)), 0.0, Data.CONTEST_TIME)
+		for id: Variant in running.scores:
+			contest.scores[int(id)] = int(running.scores[id])
 	var saved: Dictionary = data.get("order", {})
 	if not saved.is_empty() and int(saved.get("doll", -1)) in range(Data.PLAIN_DOLLS.size()):
 		order = {"doll": int(saved.doll), "who": clampi(int(saved.get("who", 0)), 0, Data.PLAIN_DOLLS.size() - 1),

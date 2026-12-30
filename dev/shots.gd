@@ -272,6 +272,31 @@ func _ready() -> void:
 		for i in 4:
 			await _wait(0.3)
 			await _shot("bought_%d" % i, "bought")
+	if _wants("contest"):
+		main.player.global_position = main.stations.counter.pad_position() + Vector3(0.5, 0, 0)
+		main.player.reset_physics_interpolation()
+		var to_bell: Vector3 = main.bell.global_position + Vector3(0, 0.15, 0) - (main.player.global_position + Vector3(0, 1.5, 0))
+		main.turn_view(atan2(-to_bell.x, -to_bell.z), atan2(to_bell.y, Vector2(to_bell.x, to_bell.z).length()))
+		await _wait(0.6)
+		await _shot("contest_bell", "contest")
+		main._interact()
+		await _wait(0.4)
+		await _shot("contest_start", "contest")
+		main.player.global_position = main.stations.claw.pad_position()
+		main.turn_view(0.0, 0.0)
+		await _wait(0.2)
+		main._interact()
+		for i in 4:
+			Game.score_contest(1)
+		Game.contest_best = 3
+		Game.contest_left = 7.6
+		await _wait(1.2)
+		await _shot("contest_play", "contest")
+		Game.contest_left = 0.05
+		await _wait(0.9)
+		await _shot("contest_end", "contest")
+		main.leave()
+		main.showcase.clear()
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()

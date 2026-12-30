@@ -518,6 +518,16 @@ def crown_gold():
     crown("#ffd04f", "#f2ae3c", "#ff8fa8")
 
 
+def contest_bell():
+    """뽑기 대회를 여는 판매대의 종."""
+    cyl((0, 0, 0.035), 0.2, 0.07, "#ff8fae", top=0.185, bevel=0.02, seg=28)
+    ring((0, 0, 0.08), 0.165, 0.02, WHITE)
+    ball((0, 0, 0.13), (0.158, 0.158, 0.13), "#ffd04f", gloss=True, seg=26)
+    cyl((0, 0, 0.27), 0.022, 0.05, "#f2ae3c", gloss=True, seg=12)
+    ball((0, 0, 0.305), (0.045, 0.045, 0.032), "#ff8fae", gloss=True, seg=14)
+    face((0, 0, 0.14), (0.158, 0.158, 0.14), spread=0.055, height=0.02, eye=0.02, mouth="w", mouth_drop=0.035)
+
+
 def counter():
     box((0, 0, 0.45), (2.6, 1.0, 0.9), "#ffc7a8", 0.14, seg=4)
     box((0, 0, 0.93), (2.8, 1.2, 0.12), WHITE, 0.05)
@@ -534,8 +544,6 @@ def counter():
     box((0.82, 0.22, 1.38), (0.42, 0.06, 0.26), "#5a5674", 0.03, rot=(-14, 0, 0), gloss=True)
     for i in range(6):
         box((0.7 + (i % 3) * 0.11, -0.05 + (i // 3) * 0.1, 1.28), (0.08, 0.07, 0.03), WHITE, 0.01)
-    ball((0.3, -0.25, 1.03), (0.09, 0.09, 0.07), "#ffd35c", gloss=True, seg=14)
-    ball((0.3, -0.25, 1.11), (0.02,) * 3, "#ffd35c", gloss=True, seg=8)
 
 
 def drawer():
@@ -554,7 +562,7 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold, contest_bell,
     claw_hub, claw_hub_sad, claw_hub_strain, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,

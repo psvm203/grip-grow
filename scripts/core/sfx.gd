@@ -56,7 +56,7 @@ const SOUNDS := {
 ## tools/make_sounds.py로 만든 소리: 이름 → 음량(dB). 음높이는 바꾸지 않는다.
 const MADE := {
 	"fanfare_new": -7.0, "fanfare_rare": -6.0, "fanfare_shiny": -4.0, "fever_start": -4.0, "fever_end": -8.0,
-	"order_come": -7.0, "order_done": -6.0, "balloon_come": -9.0, "balloon_pop": -5.0, "creak": -12.0, "squeeze": -6.0, "trophy": -5.0, "giggle": -8.0, "hello": -6.0, "clap": -9.0, "rattle": -7.0,
+	"order_come": -7.0, "order_done": -6.0, "balloon_come": -9.0, "balloon_pop": -5.0, "creak": -12.0, "squeeze": -6.0, "trophy": -5.0, "giggle": -8.0, "hello": -6.0, "clap": -9.0, "rattle": -7.0, "bell_ding": -5.0, "whistle": -9.0,
 }
 ## 배경음악의 크기(dB)와 곡이 바뀌는 데 걸리는 시간(초).
 const MUSIC_VOLUME := -8.5
@@ -72,6 +72,7 @@ var _last := {}
 ## 지금 흐르는 곡과, 곡마다 하나씩 두는 재생기.
 var _tune := ""
 var _tunes := {}
+var _speed := 1.0
 
 
 func _ready() -> void:
@@ -115,6 +116,7 @@ func play_music(tune: String) -> void:
 		made.stream = load("res://assets/audio/music_%s.ogg" % tune)
 		(made.stream as AudioStreamOggVorbis).loop = true
 		made.volume_linear = 0.0
+		made.pitch_scale = _speed
 		add_child(made)
 		_tunes[tune] = made
 	var player: AudioStreamPlayer = _tunes[tune]
@@ -122,6 +124,13 @@ func play_music(tune: String) -> void:
 	if tune == "fever" or not player.playing:
 		player.play()
 	_fade(player, true)
+
+
+## 뽑기 대회 동안 음악을 조금 빠르게 튼다.
+func hurry(on: bool) -> void:
+	_speed = 1.1 if on else 1.0
+	for player: AudioStreamPlayer in _tunes.values():
+		player.pitch_scale = _speed
 
 
 func _fade(player: AudioStreamPlayer, heard: bool) -> void:

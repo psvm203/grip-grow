@@ -220,7 +220,28 @@ def rattle():
     return echo(mix(1.0, (0, sweep(260, 620, 0.12) * np.exp(-times(0.12) * 10), 0.4), *layers), 0.05, 0.12, 2)
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle]
+def bell_ding():
+    """판매대의 종: 땡 하고 맑게 울린다."""
+    layers = [(0, noise(0.02, 120), 0.35)]
+    for note, gain, length in ((91, 0.8, 1.6), (98, 0.35, 1.1), (103, 0.2, 0.8), (110, 0.1, 0.5)):
+        layers.append((0, bell(note, length), gain))
+    layers.append((0.16, bell(91, 1.4), 0.3))
+    return echo(mix(1.8, *layers), 0.06, 0.12, 2)
+
+
+def whistle():
+    """뽑기 대회의 시작과 끝을 알리는 호루라기."""
+    layers = []
+    for start, length in ((0, 0.14), (0.2, 0.42)):
+        t = times(length)
+        f = 2350 + 110 * np.sign(np.sin(2 * np.pi * 34 * t)) + 60 * np.sin(2 * np.pi * 5 * t)
+        tone = np.sin(2 * np.pi * np.cumsum(f) / RATE) + 0.25 * np.sin(4 * np.pi * np.cumsum(f) / RATE)
+        breath = noise(length, 0.5, 2) * 0.12
+        layers.append((start, (tone * 0.7 + breath) * np.minimum(1, t * 90) * np.minimum(1, (length - t) * 45), 0.8))
+    return echo(mix(0.9, *layers), 0.05, 0.14, 2)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

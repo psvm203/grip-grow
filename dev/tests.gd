@@ -1341,6 +1341,7 @@ func _test_fun() -> void:
 	await _check_gift()
 	await _check_crowns()
 	await _check_bought()
+	await _check_contest()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1921,6 +1922,58 @@ func _check_streak() -> void:
 	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
 	await press("back")
 	Game.trays.clear()
+
+
+func _check_contest() -> void:
+	var shop_was := Game.level("shop")
+	Game.levels.shop = 0
+	Game.ring_bell()
+	same([Game.can_ring(), Game.contest], [false, {}], "골목에는 종이 없다")
+	Game.levels.shop = maxi(1, shop_was)
+	Game.contest_wait = 0.0
+	Game.contest_best = 0
+	var over: Array = []
+	var note := func(scores: Dictionary, record: bool, stars: float) -> void: over.append([scores, record, stars > 0.0])
+	Game.contest_over.connect(note)
+	await wait(0.1)
+	main.player.global_position = main.stations.counter.pad_position()
+	main.player.reset_physics_interpolation()
+	await wait(0.1)
+	var way: Vector3 = main.bell.global_position + Vector3(0, 0.15, 0) - main.camera.global_position
+	main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+	await wait(0.1)
+	check(main._aims_bell(), "종을 바라본다")
+	await click()
+	check(not Game.contest.is_empty() and Game.knows("contest") and not Game.can_ring(), "종을 치면 대회가 열린다")
+	main.machines.claw.release(0)
+	main.machines.claw.release(1)
+	same(Game.contest.scores, {1: 2}, "직접 뽑은 인형을 센다")
+	Net.win("auto_claw", 0)
+	same(Game.contest.scores, {1: 2}, "자동 기계가 뽑은 인형은 세지 않는다")
+	await wait(0.1)
+	check(main.hud._contest.visible and main.hud._contest_score.text.contains("2개"), "화면에 남은 시간과 개수를 보여 준다")
+	# 저장했다가 이어서 해도 대회가 이어진다.
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	Game.contest = {}
+	Game.from_dict(kept)
+	same(Game.contest, {"scores": {1: 2}}, "대회 중에 저장해도 점수가 남는다")
+	Game.contest_left = 0.05
+	check(await until(func() -> bool: return not over.is_empty(), 1.0), "시간이 다 되면 끝난다")
+	same([over, Game.contest, Game.contest_best, Game.can_ring()], [[[{1: 2}, true, true]], {}, 2, false], "신기록과 상금을 받고 종이 쉰다")
+	Game.contest_wait = 0.0
+	Game.ring_bell()
+	Game.score_contest(1)
+	Game._end_contest()
+	same([over[-1], Game.contest_best], [[{1: 1}, false, true], 2], "기록보다 적으면 신기록이 아니다")
+	Game.contest_wait = 0.0
+	Game.ring_bell()
+	Game._end_contest()
+	same(over[-1], [{}, false, false], "하나도 뽑지 못하면 상금이 없다")
+	Game.contest_over.disconnect(note)
+	Game.levels.shop = shop_was
+	Game.trays.clear()
+	main.showcase.clear()
+	await wait(0.1)
 
 
 func _check_bought() -> void:
