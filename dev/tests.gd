@@ -1340,6 +1340,7 @@ func _test_fun() -> void:
 	await _check_streak()
 	await _check_gift()
 	await _check_crowns()
+	await _check_bought()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1920,6 +1921,30 @@ func _check_streak() -> void:
 	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
 	await press("back")
 	Game.trays.clear()
+
+
+func _check_bought() -> void:
+	for info in Data.UPGRADES:
+		for key: String in main._improved_by(info.id):
+			check(main.stations.has(key) or key.begins_with("auto_"), "%s 업그레이드의 자리 %s" % [info.id, key])
+	var pictures := func() -> int: return main.world.get_children().filter(func(node: Node) -> bool: return node is Sprite3D).size()
+	await press("menu_upgrade")
+	check(main.hud.upgrades.visible, "업그레이드 창을 연다")
+	Game.upgraded.emit("claw_h")
+	Game.upgraded.emit("claw_h")
+	Game.upgraded.emit("price")
+	await wait(0.5)
+	same([main._bought.size(), pictures.call()], [2, 0], "창을 연 동안에는 기다린다")
+	await press("menu_upgrade")
+	check(await until(func() -> bool: return pictures.call() == 2, 1.0), "창을 닫으면 기계와 판매대에서 그림이 튀어 오른다")
+	check(await until(func() -> bool: return pictures.call() == 0, 4.0) and main._bought.is_empty(), "그림이 사라진다")
+	var claw: ClawMachine = main.machines.claw
+	var body: RigidBody3D = claw.bodies[0]
+	var before := body.position
+	claw._dolls_hop()
+	check(await until(func() -> bool: return absf((body.get_child(1) as Node3D).position.y + ClawMachine.DOLL * 0.49) > 0.01, 1.0), "남은 인형들이 깡충거린다")
+	await wait(1.4)
+	check(is_equal_approx((body.get_child(1) as Node3D).position.y, -ClawMachine.DOLL * 0.49) and before.distance_to(body.position) < 0.02, "깡충거려도 자리는 그대로다")
 
 
 func _check_crowns() -> void:

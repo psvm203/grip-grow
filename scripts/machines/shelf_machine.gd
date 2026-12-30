@@ -247,6 +247,12 @@ func _place(toy: Toy, delta: float) -> void:
 	toy.node.position = Vector3(toy.x, base + (1.0 - bounce) * 0.25, toy.z) + pivot - lean * pivot
 
 
+func _dolls_hop() -> void:
+	for toy in standing():
+		if toy.pop >= 1.0:
+			toy.pop = randf_range(0.6, 0.85)
+
+
 func refill(instant := false) -> void:
 	while toys.size() < target_count():
 		var spot := _free_spot()

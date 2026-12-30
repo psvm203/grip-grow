@@ -257,6 +257,21 @@ func _ready() -> void:
 			await _wait(0.16)
 			await _shot("gift_open_%d" % i, "gift")
 		main.showcase.clear()
+	if _wants("bought"):
+		main.player.global_position = Vector3(1.5, 0, 0.5)
+		main.player.reset_physics_interpolation()
+		main.turn_view(-0.15, 0.0)
+		main.hud._toggle(main.hud.upgrades)
+		await _wait(0.3)
+		for id: String in ["claw_h", "claw_force", "price", "push_head", "atm", "exchange", "luck"]:
+			if Game.level(id) > 0:
+				Game.levels[id] -= 1
+			Game.buy(id)
+		main.hud.close_windows()
+		main.hud.window_changed.emit()
+		for i in 4:
+			await _wait(0.3)
+			await _shot("bought_%d" % i, "bought")
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()

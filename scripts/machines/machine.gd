@@ -297,6 +297,7 @@ func release(doll: int) -> void:
 		doll = Game.open_gift(kind)
 		trick("gift")
 	won.emit(doll, boxed)
+	_dolls_hop()
 	var copies := Game.doll_copies("" if auto else key)
 	Net.win(key, doll)
 	sound.emit("win")
@@ -453,6 +454,8 @@ func _free_slot() -> int:
 
 
 # 아래는 기계마다 다르게 만든다.
+## 친구가 뽑혀 나가면 남은 인형들이 깡충거린다.
+func _dolls_hop() -> void: pass
 ## 아직 뽑지 않은 인형: [[인형, 모습], ...]
 func dolls_inside() -> Array: return []
 ## 다른 사람에게 넘겨도 될 만큼 움직임이 끝났는지 알려 준다.

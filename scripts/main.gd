@@ -14,6 +14,8 @@ const BACK_SLOTS := {
 }
 const FRONT_Z := 6.2
 const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55, "yut_2": 5.05, "hoop_2": 7.55}
+## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
+const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
 const HUES := {
 	"auto_claw": -0.16, "auto_push": 0.09, "auto_clip": 0.09, "auto_gun": 0.13, "auto_yut": -0.1, "auto_hoop": 0.12,
@@ -55,6 +57,8 @@ var balloon: GiftBalloon
 var hidden: HiddenDoll
 var crowd: Crowd
 var showcase: Showcase
+## 창을 연 동안 산 업그레이드.
+var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
 ## 마지막으로 친구를 건드린 때(밀리초).
@@ -130,7 +134,10 @@ func _ready() -> void:
 	hud.start_pressed.connect(start_game)
 	hud.restart_pressed.connect(_restart)
 	hud.leave_pressed.connect(leave)
-	hud.window_changed.connect(_update_frozen)
+	hud.window_changed.connect(func() -> void:
+		_update_frozen()
+		if hud.open_window() == null:
+			_show_bought())
 	hud.settings.restart_requested.connect(_restart)
 	hud.drawer.closed.connect(leave)
 	hud.drawer.cell_changed.connect(func(index: int) -> void: cabinet.select(index))
@@ -532,8 +539,63 @@ func _on_upgraded(id: String) -> void:
 		_place_conveyor()
 	elif id == "claw_aim":
 		Game.learn("upgrade")
-	if player and mode == Mode.WALK:
-		Effects.burst(world, _ahead(2.0), Color("ffc2d9"), 20)
+	if mode == Mode.TITLE or id == "shop":
+		return
+	if not _bought.has(id):
+		_bought.append(id)
+	if hud.open_window() == null:
+		_show_bought()
+
+
+## 업그레이드가 어디에 쓰이는지 알 수 있게, 창을 닫으면 그 자리에서 그림이 튀어 오른다.
+func _show_bought() -> void:
+	var spots := {}
+	for id in _bought:
+		var picture := Data.picture(id, Game.level(id) - 1)
+		var keys := _improved_by(id).filter(func(key: String) -> bool: return stations.has(key))
+		# 정해진 자리가 없으면 눈앞에 보여 준다.
+		for key: String in keys if not keys.is_empty() else [""]:
+			var nth: int = spots.get(key, 0)
+			if nth >= MOST_PICTURES:
+				continue
+			spots[key] = nth + 1
+			get_tree().create_timer(0.2 + nth * 0.4).timeout.connect(func() -> void:
+				if key.is_empty():
+					if mode == Mode.WALK:
+						_pop_picture(picture, _ahead(2.2), 0.32)
+				elif stations.has(key) and (current == null or machines.get(key) != current):
+					_pop_picture(picture, (stations[key] as Station).to_global(Vector3(0, 2.0, 1.45) if machines.has(key) else Vector3(0, 1.9, 0.8))))
+	_bought.clear()
+
+
+## 업그레이드로 좋아진 것이 있는 자리.
+func _improved_by(id: String) -> Array:
+	var info := Data.upgrade(id)
+	if info.has("kind"):
+		if id.ends_with("_wait"):
+			return ["auto_" + info.kind]
+		return machines.keys().filter(func(key: String) -> bool: return machine_kind(key) == info.kind)
+	return {"atm": ["atm"], "exchange": ["exchange"], "coin": ["exchange"], "price": ["counter"], "order": ["counter"]}.get(id, [])
+
+
+func _pop_picture(picture: String, at: Vector3, size := 0.7) -> void:
+	var sprite := Sprite3D.new()
+	sprite.texture = Ui.texture(picture)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.shaded = false
+	sprite.no_depth_test = true
+	sprite.render_priority = 5
+	sprite.pixel_size = size / sprite.texture.get_width()
+	world.add_child(sprite)
+	sprite.global_position = at
+	Effects.burst(world, at, Color("ffe28a"), 12, "sparkle", 3.0 * size, 0.25 * size)
+	if at.distance_to(camera.global_position) < 12.0:
+		Sfx.play("shield", -6.0)
+	var tween := sprite.create_tween()
+	tween.tween_property(sprite, "scale", Vector3.ONE, 0.3).from(Vector3.ONE * 0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(sprite, "global_position", at + Vector3(0, 0.45, 0), 1.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(sprite, "transparency", 1.0, 0.3)
+	tween.tween_callback(sprite.queue_free)
 
 
 func _install(key: String) -> void:

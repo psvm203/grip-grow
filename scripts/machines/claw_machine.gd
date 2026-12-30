@@ -555,6 +555,19 @@ func _draw(delta: float) -> void:
 		_marker.position = Vector3(claw_at.x, _top_doll_height() + 0.015, claw_at.y)
 
 
+## 출구에 가까운 인형부터 물결처럼 뛰어오른다. 겉모습만 움직이고 몸은 그대로 둔다.
+func _dolls_hop() -> void:
+	for body in bodies:
+		var look: Node3D = body.get_child(1)
+		var home := Vector3(0, -DOLL * 0.49, 0)
+		var high := randf_range(0.05, 0.1)
+		var tween := look.create_tween()
+		tween.tween_interval(_flat(body).distance_to(EXIT) * 0.13)
+		tween.tween_method(func(t: float) -> void:
+			look.position = home + body.basis.inverse() * Vector3(0, absf(sin(t * TAU)) * high * (1.0 - 0.45 * t), 0), 0.0, 1.0, 0.55)
+		tween.tween_callback(func() -> void: look.position = home)
+
+
 func refill(instant := false) -> void:
 	var missing := target_count() - bodies.size()
 	if missing <= 0:
