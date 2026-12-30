@@ -410,6 +410,7 @@ func _score() -> void:
 	_cheer = 1.0
 	_wobble = 1.0
 	sound.emit("swish")
+	impact.emit(Vector3(hoop_x(), RIM_Y - 0.08, BOARD_Z + 0.04 + rim_radius()), 0.6 + 0.1 * minf(hot, 4), Color("ff9a5c") if hot > 0 else Color("fff0b0"))
 	if mirror:
 		return
 	_scores = (_scores + 1) % 256

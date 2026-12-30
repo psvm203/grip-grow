@@ -180,6 +180,7 @@ func _hit_something(cork: Dictionary) -> bool:
 			for toy in hits:
 				_strike(toy, at, cork.power)
 		sound.emit("hit")
+		impact.emit(at, 0.8 if at.y > toy_center(hits[0]).y + size * 0.05 else 0.4, Color("ffe9a0"))
 		if not cork.bounced and Game.level("gun_bounce") > 0:
 			cork.bounced = true
 			if _bounce(cork, hits):

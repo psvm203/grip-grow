@@ -162,6 +162,8 @@ func _ready() -> void:
 		await _wait(1.4)
 		await _shot("drawer")
 		main.leave()
+	if _wants("hits"):
+		await _hit_scenes()
 	if _wants("lucky"):
 		Game.bring_luck()
 		Game.lucky = "push"
@@ -230,6 +232,37 @@ func _ready() -> void:
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## 로봇이 기계마다 한 번씩 하고, 맞는 순간을 찍는다.
+func _hit_scenes() -> void:
+	Game.coins = 99
+	for kind in Data.KINDS:
+		if not main.machines.has(kind):
+			continue
+		main.player.global_position = main.stations[kind].pad_position()
+		main.player.reset_physics_interpolation()
+		await _wait(0.2)
+		main._interact()
+		await _wait(0.6)
+		main.set_physics_process(false)
+		var machine: Machine = main.current
+		var bot := MachineBot.new(machine)
+		bot.think_time = 0.3
+		var hit := [0.0]
+		var note := func(_at: Vector3, power: float, _color: Color) -> void: hit[0] = maxf(hit[0], power)
+		machine.impact.connect(note)
+		for i in 60 * 14:
+			bot.drive(1.0 / 60.0)
+			await get_tree().physics_frame
+			if hit[0] >= 0.55:
+				break
+		await _wait(0.07)
+		await _shot("hit_" + kind, "hits")
+		machine.impact.disconnect(note)
+		main.set_physics_process(true)
+		main.leave()
+		await _wait(0.5)
 
 
 ## 손님, 선물 풍선, 꽉 쥐기, 귀한 인형, 피버 타임

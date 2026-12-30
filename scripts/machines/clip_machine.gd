@@ -176,6 +176,7 @@ func _press() -> void:
 	if exact:
 		trick("exact_clip")
 	sound.emit("exact" if exact else "near")
+	impact.emit(Vector3(0, RING_Y, CENTER_Z + RING + 0.05), 1.0 if exact else 0.3, Color("ffd45c") if exact else Color("cfe4ff"))
 
 
 func _step_pin(pin: Pin, delta: float) -> void:

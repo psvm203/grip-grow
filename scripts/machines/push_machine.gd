@@ -185,11 +185,14 @@ func _touch_toys() -> bool:
 			first = maxf(first, toy.z + radius)
 	if tip > first:
 		return false
+	var best := 0.0
 	for toy in standing():
 		# 굵은 봉은 비슷한 깊이에 있는 인형을 함께 민다.
 		if _reaches(toy) and toy.z + radius > first - 0.09:
+			best = maxf(best, 1.0 - absf(toy.x - rod.x) / (radius + thickness()))
 			_push(toy)
 	sound.emit("bonk")
+	impact.emit(Vector3(rod.x, rod.y, first), 0.25 + 0.75 * best * best, Color("fff3c4"))
 	return true
 
 

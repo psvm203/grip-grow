@@ -396,6 +396,8 @@ func _grab() -> void:
 	if _held.is_empty():
 		_upset = UPSET_TIME
 	sound.emit("grab" if not _held.is_empty() else "claw_empty")
+	if not _held.is_empty():
+		impact.emit(grip, 0.35, Color("ffe1ec"))
 
 
 ## 미끄러지는 시간을 옮기는 길이에 견준 값.
@@ -438,6 +440,7 @@ func _hold_tight(delta: float) -> void:
 	_squeeze = 1.0
 	_glad = 0.6
 	sound.emit("squeeze")
+	impact.emit(_hub.position, 0.7, Color("ffb3cd"))
 	trick("save_claw")
 	if played:
 		Game.learn("squeeze")

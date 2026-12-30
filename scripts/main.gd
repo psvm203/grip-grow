@@ -3,6 +3,8 @@ extends Node3D
 
 enum Mode { TITLE, WALK, MACHINE, DRAWER }
 
+## 기계에서 세게 맞았을 때 화면이 당겨지는 각도(시야각).
+const PUNCH := 1.3
 ## 기계가 놓이는 자리의 x 좌표. 여럿이 플레이할 때 추가로 설치하는 기계는 맞은편 줄에 마주 보게 놓는다.
 const BACK_Z := -6.0
 const BACK_SLOTS := {
@@ -48,6 +50,8 @@ var together: Together
 var customer: Customer
 var balloon: GiftBalloon
 var showcase: Showcase
+## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
+var _punch := 0.0
 
 var _marks: WishMarks
 var _environment: WorldEnvironment
@@ -426,6 +430,7 @@ func _place_machine(key: String) -> void:
 	station.add_child(machine)
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
+	machine.impact.connect(_on_machine_impact.bind(machine))
 	machine.won.connect(func(doll: int) -> void:
 		if machine == current:
 			showcase.offer(doll, Game.collected[doll] == 0))
@@ -507,11 +512,20 @@ func _on_machine_message(text: String, color: Color, machine: Machine) -> void:
 
 func _on_machine_sound(sound: String, machine: Machine) -> void:
 	if machine == current:
-		Sfx.play(sound)
+		# 이어서 뽑을수록 소리가 높아진다.
+		Sfx.play(sound, 0.0, 1.0 + 0.05 * mini(machine.streak, 8) if sound == "win" else 1.0)
 	elif sound == "win" and mode != Mode.TITLE:
 		Sfx.play(sound, -14.0)
 	if sound == "win":
 		celebrate(machine)
+
+
+## 맞은 자리에서 반짝이가 튀고 화면이 살짝 당겨졌다 돌아온다.
+func _on_machine_impact(at: Vector3, power: float, color: Color, machine: Machine) -> void:
+	if machine != current:
+		return
+	_punch = maxf(_punch, power)
+	Effects.burst(world, machine.to_global(at), color, 3 + int(power * 9.0), "sparkle", 0.9 + power * 1.3, 0.07 + power * 0.06)
 
 
 ## 인형이 나온 기계 앞에 반짝이를 뿌린다.
@@ -1126,5 +1140,6 @@ func _move_camera(delta: float) -> void:
 		view = _view_from.interpolate_with(view, weight)
 		fov = lerpf(_view_fov, fov, weight)
 	camera.global_transform = view
-	camera.fov = fov
+	_punch *= exp(-delta * 9.0)
+	camera.fov = fov - PUNCH * _punch
 	_hands.sway(delta, player.velocity.length())

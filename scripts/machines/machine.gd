@@ -10,6 +10,8 @@ signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다.
+## 무언가에 부딪히거나 맞았다. at은 기계 안의 위치, power는 세기(0~1)다.
+signal impact(at: Vector3, power: float, color: Color)
 signal won(doll: int)
 
 const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}

@@ -230,12 +230,14 @@ func _hop() -> void:
 			shield -= 1
 			_pop_shield = 1.0
 			sound.emit("shield")
+			impact.emit(_horse.position + Vector3(0, 0.15, 0), 0.7, Color("9fd3ff"))
 			if at < SQUARES:
 				_left = 1
 				return
 			at -= 1
 		else:
 			sound.emit("bang")
+			impact.emit(_horse.position + Vector3(0, 0.1, 0), 0.9, Color("cdbfd8"))
 			_enter(State.LOST)
 			return
 	sound.emit("hop")
