@@ -223,6 +223,8 @@ func _ready() -> void:
 		main.crowd.cheer("claw", true)
 		await _wait(0.4)
 		await _shot("crowd_cheer", "crowd")
+	if _wants("perf"):
+		await _measure()
 	if _wants("away"):
 		Game.levels.auto_claw = 1
 		Game.away = 3000.0
@@ -319,6 +321,36 @@ func _ready() -> void:
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## 가장 붐비는 때의 프레임 시간을 잰다: 자동 기계가 모두 돌고, 피버 타임에 구경꾼이 몰려왔다.
+func _measure() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	for busy: bool in [false, true]:
+		if busy:
+			Game.call_customer()
+			Game.send_balloon()
+			Game.send_hider()
+			Game.bring_luck()
+			Game.start_fever()
+			for i in 9:
+				main.crowd.invite()
+		main.player.global_position = Vector3(-9.0, 0, 2.6)
+		main.player.reset_physics_interpolation()
+		main.turn_view(-1.1, -0.05)
+		await _wait(2.0)
+		var frames: Array[float] = []
+		var began := Time.get_ticks_usec()
+		var last := began
+		while last - began < 3000000:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			frames.append((now - last) / 1000.0)
+			last = now
+		frames.sort()
+		print("SHOTS perf busy=%s 평균 %.2fms, 99%% %.2fms, 최악 %.2fms, 그리기 %d" % [busy, (last - began) / 1000.0 / frames.size(), frames[int(frames.size() * 0.99)], frames[-1], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+	await _shot("perf")
 
 
 ## 로봇이 기계마다 한 번씩 하고, 맞는 순간을 찍는다.
