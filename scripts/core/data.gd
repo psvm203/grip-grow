@@ -109,6 +109,12 @@ const BALLOON_REST := Vector2(80.0, 150.0)
 const BALLOON_DOLLS := 5.0
 const BALLOON_SECONDS := 45.0
 
+## 숨바꼭질: 인형 하나가 소품 뒤에 숨어 있는 시간과, 다음에 숨을 때까지 쉬는 시간(초).
+const HIDE_TIME := 90.0
+const HIDE_REST := Vector2(140.0, 240.0)
+## 숨은 인형이 반짝이 인형일 확률.
+const HIDE_SHINY := 0.12
+
 ## 행운의 기계: 기계 종류가 둘 이상이면 이따금 하나를 골라, 직접 뽑은 인형을 몇 개씩 준다.
 const LUCKY_COPIES := 2
 const LUCKY_TIME := 150.0

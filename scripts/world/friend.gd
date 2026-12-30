@@ -17,12 +17,14 @@ var _note := 0
 var _track: Array[Array] = []
 var _yaw := 0.0
 var _speed := 0.0
+var _jelly: Jelly
 
 
 static func create(person: Dictionary) -> Friend:
 	var friend := Friend.new()
 	friend.avatar = Avatar.create(person.color, false)
 	friend.add_child(friend.avatar)
+	friend._jelly = Jelly.new(friend.avatar)
 	friend._label = Toys.label("", 0.2, Color.WHITE, Color("6b5a78"))
 	friend._label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	friend._label.position.y = 1.62
@@ -49,6 +51,17 @@ func show_from(eye: Vector3, shown: bool) -> void:
 	avatar.visible = shown
 	_label.visible = shown
 	_label.scale = Vector3.ONE * clampf(_label.global_position.distance_to(eye) / 5.0, 0.2, 1.3)
+
+
+## from에서 way 쪽을 볼 때 이 사람을 바라보고 있는지.
+func is_aimed(from: Vector3, way: Vector3) -> bool:
+	return visible and avatar.visible and Shop.aim_gap(self, AABB(Vector3(-0.4, 0, -0.4), Vector3(0.8, 1.5, 0.8)), from, way) < Shop.POKE_REACH
+
+
+## 누군가 톡 건드려 말랑하게 튄다.
+func bounce() -> void:
+	_jelly.kick(2.6)
+	Effects.burst(self, global_position + Vector3(0, 1.5, 0), Color.WHITE, 8, "heart", 2.2, 0.17)
 
 
 func move_to(place: Vector2, yaw: float, working: bool) -> void:
@@ -81,6 +94,7 @@ func dress(look: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	_jelly.step(delta)
 	if _track.is_empty():
 		return
 	var time := Time.get_ticks_msec() / 1000.0 - DELAY

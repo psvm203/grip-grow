@@ -186,6 +186,28 @@ func _ready() -> void:
 		main.counter_show.poke()
 		await _wait(0.4)
 		await _shot("poke_keeper", "poke")
+	if _wants("hide"):
+		var places: Array = main.shop.toys.filter(func(toy: Dictionary) -> bool: return not HiddenDoll.BARE.has(toy.kind))
+		for i in places.size():
+			# 같은 소품은 한 번만 찍는다.
+			if places.find_custom(func(toy: Dictionary) -> bool: return toy.kind == places[i].kind) != i:
+				continue
+			Game.send_hider()
+			Game.hider.spot = (i + 0.5) / places.size()
+			Game.hider_changed.emit()
+			var spot: Vector3 = places[i].node.position
+			var room := Shop.bounds(Game.level("shop"))
+			main.player.global_position = Vector3(clampf(spot.x, room.position.x + 3.6, room.end.x - 3.6), 0, clampf(spot.z, -3.6, 3.4))
+			main.player.reset_physics_interpolation()
+			var way: Vector3 = spot + Vector3(0, 1.4, 0) - main.player.global_position - Vector3(0, 1.6, 0)
+			main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			await _wait(1.1)
+			await _shot("hide_%02d_%s" % [i, places[i].kind], "hide")
+			if i == 0:
+				main._interact()
+				await _wait(0.55)
+				await _shot("hide_found", "hide")
+				await _wait(1.0)
 	if _wants("lucky"):
 		Game.bring_luck()
 		Game.lucky = "push"

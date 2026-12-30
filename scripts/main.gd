@@ -26,6 +26,8 @@ const COUNTER_AT := Vector3(13.3, 0, 5.6)
 const RIGHT_SIDE := 10.0
 const WITHDRAW_TIME := 1.0
 const EYE := 1.5
+## 친구를 다시 건드릴 수 있을 때까지의 시간(밀리초).
+const WAVE_REST := 450
 const LOOK_SPEED := 0.0022
 const LOOK_LIMIT := 1.35
 const START := Vector3(-11.5, 0, 4.8)
@@ -50,9 +52,12 @@ var counter_show: CounterShow
 var together: Together
 var customer: Customer
 var balloon: GiftBalloon
+var hidden: HiddenDoll
 var showcase: Showcase
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
+## 마지막으로 친구를 건드린 때(밀리초).
+var _waved_at := 0
 
 var _marks: WishMarks
 var _environment: WorldEnvironment
@@ -132,6 +137,8 @@ func _ready() -> void:
 	Game.fever_changed.connect(_on_fever)
 	Game.order_changed.connect(_on_order)
 	Game.balloon_changed.connect(_on_balloon)
+	Game.hider_changed.connect(_on_hider)
+	Net.found.connect(_on_found)
 	Net.popped.connect(_on_popped)
 	Game.trophy_won.connect(_on_trophy)
 	Game.lucky_changed.connect(_on_lucky)
@@ -259,6 +266,7 @@ func _clear_world() -> void:
 	front_conveyor = null
 	cabinet = null
 	balloon = null
+	hidden = null
 	showcase.clear()
 	if world:
 		world.free()
@@ -343,6 +351,7 @@ func _add_shows() -> void:
 	_marks.machines = machines
 	world.add_child(_marks)
 	_on_balloon()
+	_on_hider()
 
 
 ## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
@@ -622,6 +631,40 @@ func _on_popped(id: int, by: int, gift: String, amount: float) -> void:
 		Effects.set_icon(label, "ui_" + gift)
 
 
+func _on_hider() -> void:
+	if is_instance_valid(hidden) and not hidden.leaving:
+		hidden.leave()
+	if Game.hider.is_empty():
+		return
+	hidden = HiddenDoll.create(Game.hider, shop)
+	hidden.ear = player.global_position
+	world.add_child(hidden)
+	if mode != Mode.TITLE:
+		hud.toast("인형이 어딘가에 숨었어요!", Color("ff86ac"))
+
+
+func _aims_hidden() -> bool:
+	return is_instance_valid(hidden) and mode == Mode.WALK and hidden.is_aimed(camera.global_position, -camera.global_basis.z)
+
+
+func _on_found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
+	var mine := by == Net.my_id()
+	if is_instance_valid(hidden) and hidden.id == id:
+		var goal := func() -> Transform3D: return Transform3D(Basis.from_scale(Vector3.ONE * 0.2), _ahead(0.45, 0.6))
+		hidden.jump_out(goal if mine else Callable())
+		hidden = null
+	if mode == Mode.TITLE:
+		return
+	Sfx.play("hello", 0.0 if mine else -8.0)
+	var info := Data.DOLLS[doll]
+	if not mine:
+		hud.toast("%s 님이 숨은 %s 찾았어요!" % [Net.name_of(by), Data.with_eul(info.name)], Net.color_of(by), "doll_" + info.id)
+		return
+	showcase.offer(doll, fresh)
+	if not bagged:
+		hud.toast("가방이 꽉 차서 인형 뽑기 앞에 두었어요", Ui.SOFT)
+
+
 # ------------------------------------------------------------------ 입력
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fullscreen"):
@@ -691,6 +734,10 @@ func _interact() -> void:
 		Game.learn("balloon")
 		Net.pop(balloon.id)
 		return
+	if _aims_hidden():
+		Game.learn("hider")
+		Net.find(hidden.id)
+		return
 	var near := _near_station()
 	if near == null or not _faces(near) or near.kind != "drawer" and not machines.has(near.kind):
 		_poke()
@@ -710,9 +757,15 @@ func _interact() -> void:
 	_update_frozen()
 
 
-## 바라보고 있는 점원, 손님, 소품을 톡 건드린다. 소품에 숨어 있던 크레딧은 나만 갖는다.
+## 바라보고 있는 친구, 점원, 손님, 소품을 톡 건드린다. 소품에 숨어 있던 크레딧은 나만 갖는다.
 func _poke() -> void:
 	var way := -camera.global_basis.z
+	var buddy := together.aimed_friend(camera.global_position, way)
+	if buddy:
+		if Time.get_ticks_msec() - _waved_at > WAVE_REST:
+			_waved_at = Time.get_ticks_msec()
+			Net.wave(buddy)
+		return
 	for friend: Node3D in [customer, counter_show]:
 		if friend.is_aimed(camera.global_position, way):
 			friend.poke()
@@ -730,7 +783,7 @@ func _poke() -> void:
 
 func _aims_toy() -> bool:
 	var way := -camera.global_basis.z
-	return counter_show.is_aimed(camera.global_position, way) or customer.is_aimed(camera.global_position, way) or shop.aimed_toy(camera.global_position, way) >= 0
+	return counter_show.is_aimed(camera.global_position, way) or customer.is_aimed(camera.global_position, way) or shop.aimed_toy(camera.global_position, way) >= 0 or together.aimed_friend(camera.global_position, way) > 0
 
 
 ## 기계를 써도 되면 바로 조작을 시작한다. 그사이 다른 일을 하고 있으면 together가 기계를 다시 내놓는다.
@@ -856,6 +909,8 @@ func _process(delta: float) -> void:
 	for key: String in stations:
 		(stations[key] as Station).set_active(stations[key] == near)
 	counter_show.watch = player.global_position
+	if is_instance_valid(hidden):
+		hidden.ear = player.global_position
 	counter_show.muted = mode == Mode.MACHINE
 	customer.watch = player.global_position
 	_marks.eye = camera.global_position
@@ -1104,6 +1159,9 @@ func _update_guide(near: Station) -> void:
 		if _aims_balloon():
 			ready = true
 			hint = "" if Game.knows("balloon") else "클릭해서 선물 풍선 터뜨리기"
+		elif _aims_hidden():
+			ready = true
+			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
 			ready = not machine.auto and not Net.is_taken(near.kind)

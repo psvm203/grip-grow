@@ -1296,6 +1296,7 @@ func _test_fun() -> void:
 	await _check_customer()
 	await _check_popping()
 	await _check_poking()
+	await _check_hiding()
 	await _check_fever_shop()
 	Game.total_dolls = 9
 	Game.collected[0] = 5
@@ -1740,6 +1741,57 @@ func _check_poking() -> void:
 	main.counter_show._talk_wait = 0.0
 	await click()
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
+
+
+func _check_hiding() -> void:
+	Game.bag.clear()
+	Game.collected.fill(1)
+	var missing := Game.doll_of("claw", 1)
+	Game.collected[missing] = 0
+	Game.hider_wait = 0.0
+	Game.events_enabled = true
+	Game._run_visitors(0.01)
+	Game.events_enabled = false
+	same([Data.plain(Game.hider.get("doll", 0)), Game.hider_wait], [missing, Data.HIDE_TIME], "도감에 없는 인형이 숨는다")
+	for i in 30:
+		Game.collected.fill(1)
+		Game.send_hider()
+		check(is_instance_valid(main.hidden) and main.hidden.id == Game.hider.id, "인형이 소품 뒤에 숨는다")
+	var saved := Game.to_dict()
+	var hider := Game.hider.duplicate()
+	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	same([Game.hider.id, Game.hider.doll, snappedf(Game.hider.spot, 0.0001)], [hider.id, hider.doll, snappedf(hider.spot, 0.0001)], "숨은 인형도 저장한다")
+	Game.collected.fill(0)
+	await wait(0.1)
+	var hidden: HiddenDoll = main.hidden
+	var spot := hidden._spot.get_center()
+	main.player.global_position = Vector3(clampf(spot.x, -13.0, 13.0), 0, clampf(spot.z, -3.0, 4.0))
+	look_at_point(spot)
+	main.turn_view(main.look_yaw + 1.2, 0.0)
+	await wait(0.1)
+	check(not main._aims_hidden(), "다른 곳을 보면 찾지 못한다")
+	var far := flat(spot - main.player.global_position).length()
+	look_at_point(spot)
+	main.turn_view(main.look_yaw, atan2(spot.y - 1.6, far))
+	await wait(0.1)
+	check(main._aims_hidden(), "숨은 소품을 바라본다")
+	var before := Game.total_dolls
+	await click()
+	same([Game.hider.is_empty(), Game.total_dolls - before, Game.bag, Game.knows("hider")], [true, 1, [int(hider.doll)], true], "찾은 인형은 가방에 들어온다")
+	check(Game.find_hider(int(hider.id)) == -1, "한 번만 찾을 수 있다")
+	await wait(1.6)
+	check(not is_instance_valid(hidden), "찾은 인형은 품에 안긴다")
+	Game.send_hider()
+	Net.find(int(Game.hider.id))
+	same([Game.bag.size(), Game.tray("claw").size()], [1, 1], "가방이 꽉 차면 인형 뽑기 앞에 놓는다")
+	Game.send_hider()
+	await wait(0.1)
+	hidden = main.hidden
+	Game._end_hider()
+	await wait(0.6)
+	check(not is_instance_valid(hidden) and Game.hider_wait >= Data.HIDE_REST.x, "찾지 못하면 사라진다")
+	Game.trays.clear()
+	Game.bag.clear()
 
 
 func _check_fever_shop() -> void:

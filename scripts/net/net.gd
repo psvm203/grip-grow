@@ -19,6 +19,7 @@ signal claimed(key: String, ok: bool)
 signal bought(id: String, by: int)
 ## 누군가 풍선을 터뜨려 선물("star", "credit", "fever")을 받았다.
 signal popped(id: int, by: int, gift: String, amount: float)
+signal found(id: int, by: int, doll: int, fresh: bool, bagged: bool)
 
 enum Role { ALONE, HOST, GUEST }
 
@@ -554,6 +555,32 @@ func _open_gift(id: int, by: int) -> void:
 	popped.emit(id, by, gift[0], gift[1])
 
 
+## 숨은 인형을 찾았다.
+func find(id: int) -> void:
+	if role == Role.GUEST:
+		_find.rpc_id(HOST_ID, id)
+	else:
+		_catch_hider(id, HOST_ID)
+
+
+## 찾은 사람의 가방에 넣고, 가방이 꽉 찼으면 인형 뽑기 앞에 놓는다.
+func _catch_hider(id: int, by: int) -> void:
+	var fresh := not Game.hider.is_empty() and Game.collected[int(Game.hider.doll)] == 0
+	var doll := Game.find_hider(id)
+	if doll < 0:
+		return
+	var bagged := false
+	if by == HOST_ID:
+		bagged = Game.take_to_bag(doll)
+	elif _record(by).bag.size() < Game.bag_size():
+		_record(by).bag.append(doll)
+		bagged = true
+	if not bagged:
+		Game.add_to_tray("claw", doll)
+	_tell(_found, [id, by, doll, fresh, bagged])
+	found.emit(id, by, doll, fresh, bagged)
+
+
 func tell_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
 	_tell(_belt, [belt, doll, from, distance])
 
@@ -571,6 +598,20 @@ func send_look(look: Dictionary) -> void:
 		_look.rpc_id(HOST_ID, look)
 	elif role == Role.HOST:
 		_tell(_friend_look, [HOST_ID, look])
+
+
+## 함께하는 사람을 톡 건드려 인사한다.
+func wave(to: int) -> void:
+	if role == Role.GUEST:
+		_wave.rpc_id(HOST_ID, to)
+	elif role == Role.HOST:
+		_pass_wave(HOST_ID, to)
+
+
+func _pass_wave(from: int, to: int) -> void:
+	_tell(_waved, [from, to])
+	if stage:
+		stage.show_wave(from, to)
 
 
 func send_machine(key: String, data: PackedByteArray) -> void:
@@ -697,6 +738,13 @@ func _pop(balloon: int) -> void:
 	var id := _asker()
 	if id:
 		_open_gift(balloon, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _find(hider: int) -> void:
+	var id := _asker()
+	if id:
+		_catch_hider(hider, id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -899,9 +947,32 @@ func _popped(id: int, by: int, gift: String, amount: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
+	if role != Role.GUEST:
+		return
+	if bagged and by == my_id():
+		Game.bag.append(doll)
+		Game.bag_changed.emit()
+	found.emit(id, by, doll, fresh, bagged)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_belt(belt, doll, from, distance)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _wave(to: int) -> void:
+	var id := _asker()
+	if id and people.has(to) and to != id:
+		_pass_wave(id, to)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _waved(from: int, to: int) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_wave(from, to)
 
 
 @rpc("authority", "call_remote", "reliable")

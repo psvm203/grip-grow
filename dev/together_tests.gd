@@ -642,6 +642,30 @@ func _check_fun() -> void:
 	Game.fever_left = 0.01
 	await wait(0.3)
 
+	Game.collected.fill(1)
+	Game.send_hider()
+	await wait(0.3)
+	var hiding: Dictionary = Game.hider
+	same(await see(1, "[Game.hider.doll, main.hidden._spot]"), [hiding.doll, main.hidden._spot], "손님에게도 같은 소품 뒤에 숨은 인형이 보인다")
+	total = Game.total_dolls
+	var bags := [(await see(1, "Game.bag.size()")), (await see(2, "Game.bag.size()"))]
+	both = [tell(1, "value", ["Net.find(%d)" % hiding.id]), tell(2, "value", ["Net.find(%d)" % hiding.id])]
+	for ticket: int in both:
+		await answer(ticket)
+	await wait(0.5)
+	same([Game.total_dolls - total, (await see(1, "Game.bag.size()")) - bags[0] + (await see(2, "Game.bag.size()")) - bags[1], Game.tray("claw").size()], [1, 1, 0], "함께 찾아도 한 사람의 가방에만 들어간다")
+	same([Game.hider.is_empty(), await see(2, "Game.hider.is_empty()")], [true, true], "숨은 인형이 모두에게서 사라진다")
+
+	await ask(1, "go", ["drawer"])
+	await wait(0.3)
+	await see(2, "Net.wave(%d)" % Net.my_id())
+	await wait(0.15)
+	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend.avatar.scale != Vector3.ONE), "친구가 톡 건드리면 말랑하게 튄다")
+	await see(1, "Net.wave(1)")
+	Net.wave(Net.my_id())
+	await wait(1.6)
+	check(main.together.friends.values().all(func(friend: Friend) -> bool: return friend.avatar.scale.is_equal_approx(Vector3.ONE)), "곧 원래 모습으로 돌아온다")
+
 
 func _check_moving() -> void:
 	Game.money = 1e6

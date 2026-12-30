@@ -19,6 +19,7 @@ signal fever_changed(on: bool)
 ## 손님이 오거나, 주문한 인형을 받거나(happy), 그냥 돌아갔다.
 signal order_changed(happy: bool)
 signal balloon_changed
+signal hider_changed
 ## 뽑은 인형 수가 트로피를 받을 만큼 되었다. stars는 함께 받은 스타다(모르면 0).
 ## 행운이 다른 기계로 옮겨 갔거나 떠났다.
 signal lucky_changed
@@ -76,6 +77,9 @@ var orders_done := 0
 ## 떠다니는 선물 풍선: {"id", "way": 지나가는 길을 정하는 수(0~1)}. 없으면 비어 있다.
 var balloon := {}
 var balloon_wait := 0.0
+## 소품 뒤에 숨은 인형: {id, doll, spot(어느 소품인지, 0~1)}. 숨지 않았으면 비어 있다.
+var hider := {}
+var hider_wait := 0.0
 ## 행운의 기계의 종류(없으면 빈칸)와 남은 시간, 다음 행운까지 남은 시간.
 var lucky := ""
 var lucky_left := 0.0
@@ -100,6 +104,7 @@ var _change := 0.0
 ## 최근의 초당 수입. 풍선에 든 스타의 양을 정할 때 쓴다.
 var _pace := 0.0
 var _balloons := 0
+var _hiders := 0
 
 
 func _ready() -> void:
@@ -167,6 +172,8 @@ func reset() -> void:
 	orders_done = 0
 	balloon = {}
 	balloon_wait = 70.0
+	hider = {}
+	hider_wait = 110.0
 	lucky = ""
 	lucky_left = 0.0
 	lucky_wait = 40.0
@@ -569,6 +576,12 @@ func _run_visitors(delta: float) -> void:
 			send_balloon()
 		else:
 			_end_balloon()
+	hider_wait -= delta
+	if hider_wait <= 0.0:
+		if hider.is_empty():
+			send_hider()
+		else:
+			_end_hider()
 	if lucky.is_empty():
 		lucky_wait -= delta
 		if lucky_wait <= 0.0:
@@ -606,10 +619,15 @@ func order_price() -> int:
 	return Data.ORDER_PRICE[level("order")]
 
 
+## 지금 어렵지 않게 뽑을 수 있는 등급들.
+func _open_grades() -> Array:
+	var chances := Data.grade_chances(level("shop"), level("luck"))
+	return range(chances.size()).filter(func(grade: int) -> bool: return chances[grade] >= Data.ORDER_CHANCE)
+
+
 ## 손님이 지금 뽑을 수 있는 인형 가운데 하나를 주문한다.
 func call_customer() -> void:
-	var chances := Data.grade_chances(level("shop"), level("luck"))
-	var grades := range(chances.size()).filter(func(grade: int) -> bool: return chances[grade] >= Data.ORDER_CHANCE)
+	var grades := _open_grades()
 	var kind: String = Data.KINDS.filter(has_machine).pick_random()
 	var doll := doll_of(kind, grades.pick_random())
 	var who := randi() % (Data.PLAIN_DOLLS.size() - 1)
@@ -658,6 +676,40 @@ func pop_balloon(id: int) -> Array:
 	return ["star", stars]
 
 
+## 인형 하나가 소품 뒤에 숨는다. 도감에 없는 인형이 있으면 그 가운데 가장 흔한 인형이, 없으면 아무나 숨는다.
+func send_hider() -> void:
+	var grades := _open_grades()
+	var dolls: Array[int] = []
+	for kind in Data.KINDS.filter(has_machine):
+		dolls.append_array(Data.dolls_of(kind).filter(func(doll: int) -> bool: return grades.has(int(Data.DOLLS[doll].grade))))
+	var missing := dolls.filter(func(doll: int) -> bool: return collected[doll] == 0)
+	if not missing.is_empty():
+		var easiest: int = missing.map(func(doll: int) -> int: return Data.DOLLS[doll].grade).min()
+		dolls.assign(missing.filter(func(doll: int) -> bool: return Data.DOLLS[doll].grade == easiest))
+	var chosen: int = dolls.pick_random()
+	_hiders += 1
+	hider = {"id": _hiders, "doll": Data.shiny(chosen) if randf() < Data.HIDE_SHINY else chosen, "spot": randf()}
+	hider_wait = Data.HIDE_TIME
+	hider_changed.emit()
+
+
+func _end_hider() -> void:
+	hider = {}
+	hider_wait = randf_range(Data.HIDE_REST.x, Data.HIDE_REST.y)
+	hider_changed.emit()
+
+
+## 숨은 인형을 찾아 그 인형을 돌려준다. 뽑은 인형으로 친다. 이미 찾았으면 -1.
+func find_hider(id: int) -> int:
+	if hider.is_empty() or int(hider.id) != id:
+		return -1
+	var doll := int(hider.doll)
+	_end_hider()
+	win_doll(doll)
+	progress_missions(["hider"], 1.0)
+	return doll
+
+
 # ------------------------------------------------------------------ 미션
 const MISSION_SLOTS := 3
 ## 미션에 필요한 인형 값 대비 보상의 비율.
@@ -677,6 +729,7 @@ const TRICKS := {
 const EVENTS := {
 	"fever": [1, 1, "피버 타임 %d번 열기"], "order": [1, 4, "손님 주문 %d번 들어주기"],
 	"balloon": [1, 3, "선물 풍선 %d개 터뜨리기"], "shiny": [1, 2, "반짝이 인형 %d개 뽑기"],
+	"hider": [1, 2, "숨은 인형 %d개 찾기"],
 }
 ## 반짝이 인형 미션은 이만큼 뽑은 뒤부터 나온다.
 const SHINY_MISSION := 60
@@ -853,7 +906,7 @@ func shared() -> Dictionary:
 	return {
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
-		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "lucky": lucky,
+		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "hider": hider, "lucky": lucky,
 	}
 
 
@@ -892,6 +945,10 @@ func apply_shared(news: Dictionary) -> void:
 		balloon = news.balloon
 		balloon_wait = Data.BALLOON_TIME
 		balloon_changed.emit()
+	if news.has("hider") and news.hider != hider:
+		hider = news.hider
+		hider_wait = Data.HIDE_TIME
+		hider_changed.emit()
 	if news.has("lucky") and news.lucky != lucky:
 		lucky = news.lucky
 		lucky_left = Data.LUCKY_TIME
@@ -997,7 +1054,7 @@ func to_dict() -> Dictionary:
 		"play_seconds": play_seconds, "goal_done": goal_done, "trays": trays, "machines": machine_states,
 		"missions": missions, "missions_done": missions_done, "drawer": drawer, "settings": settings, "guests": guests,
 		"heat": heat, "fevers": fevers, "fever_left": fever_left, "order": order, "order_wait": order_wait, "orders_done": orders_done,
-		"balloon": balloon, "balloon_wait": balloon_wait, "shiny_wait": shiny_wait,
+		"balloon": balloon, "balloon_wait": balloon_wait, "hider": hider, "hider_wait": hider_wait, "shiny_wait": shiny_wait,
 		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
 	}
 
@@ -1059,6 +1116,7 @@ func _load_visitors(data: Dictionary) -> void:
 	order_wait = float(data.get("order_wait", order_wait))
 	orders_done = int(data.get("orders_done", 0))
 	balloon_wait = float(data.get("balloon_wait", balloon_wait))
+	hider_wait = float(data.get("hider_wait", hider_wait))
 	lucky_wait = float(data.get("lucky_wait", lucky_wait))
 	if String(data.get("lucky", "")) in Data.KINDS:
 		lucky = data.lucky
@@ -1072,6 +1130,10 @@ func _load_visitors(data: Dictionary) -> void:
 	if not floating.is_empty():
 		_balloons = int(floating.get("id", 0))
 		balloon = {"id": _balloons, "way": float(floating.get("way", 0.0))}
+	var hidden: Dictionary = data.get("hider", {})
+	if int(hidden.get("doll", -1)) in range(Data.DOLLS.size()):
+		_hiders = int(hidden.get("id", 0))
+		hider = {"id": _hiders, "doll": int(hidden.doll), "spot": float(hidden.get("spot", 0.0))}
 
 
 func _load_guests(saved: Dictionary) -> void:

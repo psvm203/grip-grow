@@ -178,7 +178,24 @@ def trophy():
     return echo(mix(2.6, *parts), gain=0.22)
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy]
+def giggle():
+    """숨은 인형이 킥킥 웃는 소리."""
+    layers = []
+    for i, (start, f) in enumerate(((0, 820), (0.11, 900), (0.22, 840), (0.33, 960), (0.44, 860))):
+        t = times(0.085)
+        tone = 2 * np.pi * np.cumsum(f * (1.18 - 0.36 * t / 0.085)) / RATE
+        voice = np.sin(tone) + 0.45 * np.sin(2 * tone) + 0.2 * np.sin(3 * tone)
+        layers.append((start, voice * np.sin(np.pi * t / 0.085) ** 0.7, 0.8 - i * 0.07))
+    return echo(mix(0.8, *layers), 0.09, 0.15, 2)
+
+
+def hello():
+    """숨은 인형을 찾았을 때: 까르르 튀어 오르는 소리."""
+    layers = [(i * 0.07, bell(n, 0.6), 0.6) for i, n in enumerate((79, 84, 88, 91))]
+    return echo(mix(1.3, (0, sweep(300, 1100, 0.22) * np.exp(-times(0.22) * 6), 0.6), *layers, (0.25, shimmer(0.6, count=14), 0.35)), gain=0.2)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

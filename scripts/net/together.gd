@@ -195,6 +195,26 @@ func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wa
 	game.show_sale(doll, from, price, hurry, by == Net.my_id(), wanted)
 
 
+## from이 to를 톡 건드렸다. 건드린 쪽도 함께 튀어 서로 인사하는 것처럼 보인다.
+func show_wave(from: int, to: int) -> void:
+	for id: int in [from, to]:
+		if friends.has(id):
+			(friends[id] as Friend).bounce()
+	if to == Net.my_id():
+		Sfx.play("squeeze")
+		game.hud.toast("%s 님이 톡!" % Net.name_of(from), Net.color_of(from))
+	elif from == Net.my_id():
+		Sfx.play("squeeze", -4.0)
+
+
+## 바라보고 있는 사람의 번호. 없으면 0.
+func aimed_friend(from: Vector3, way: Vector3) -> int:
+	for id: int in friends:
+		if (friends[id] as Friend).is_aimed(from, way):
+			return id
+	return 0
+
+
 func show_given(key: String, doll: int) -> void:
 	if has_machine(key):
 		game.show_pickup(game.machines[key], doll)
