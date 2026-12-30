@@ -100,6 +100,9 @@ var _exchange_total := 0
 ## 들고 있는 지폐 한 장의 금액.
 var _note := 0
 var _flying_bill: Bill
+## 피버 타임이 시작될 때까지 뽑은 인형 수와, 마지막으로 센 남은 시간(초).
+var _fever_from := -1
+var _fever_tick := 0
 var _sell_wait := 0.0
 ## 이번에 판매대에 이어서 올려놓은 인형 수.
 var _hauled := 0
@@ -711,10 +714,25 @@ func _on_fever(on: bool) -> void:
 	Sfx.play("fever_start" if on else "fever_end")
 	_play_music()
 	if not on:
+		if _fever_from >= 0 and Game.total_dolls > _fever_from:
+			hud.toast("피버 타임에 인형 %d개를 뽑았어요!" % (Game.total_dolls - _fever_from), Color("ff6fa5"), "up_fever")
 		return
 	for machine: Machine in machines.values():
 		if machine.global_position.distance_to(camera.global_position) < 11.0:
 			Effects.confetti(world, machine.to_global(Vector3(0, 2.7, 1.1)), 34)
+
+
+## 피버 타임에 뽑은 인형을 세고, 끝나기 직전에는 1초마다 점점 높은 소리로 재촉한다.
+func _count_fever() -> void:
+	if not Game.in_fever():
+		_fever_from = -1
+		return
+	if _fever_from < 0:
+		_fever_from = Game.total_dolls
+	var left := ceili(Game.fever_left)
+	if left != _fever_tick and left <= Hud.FEVER_LAST:
+		Sfx.play("beep", 0.0, 1.0 + 0.09 * (Hud.FEVER_LAST - left))
+	_fever_tick = left
 
 
 func _on_lucky() -> void:
@@ -1186,6 +1204,7 @@ func _process(delta: float) -> void:
 	player.lift = lift_at(player.global_position)
 	if current:
 		hud.update_machine(current)
+	_count_fever()
 	if _contesting and ceili(Game.contest_left) != _contest_tick:
 		_contest_tick = ceili(Game.contest_left)
 		if _contest_tick <= 5 and _contest_tick > 0:

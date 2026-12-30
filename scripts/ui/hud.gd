@@ -255,6 +255,8 @@ func _list_people() -> void:
 
 ## 이만큼 뽑은 뒤부터 뽑기왕이 바뀌면 알려 준다.
 const CROWN_NEWS := 5
+## 피버 타임이 이만큼(초) 남으면 숫자로 센다.
+const FEVER_LAST := 5
 
 
 func _on_score(crowned: bool) -> void:
@@ -584,6 +586,11 @@ func _update_fever(delta: float) -> void:
 	_fever_label.add_theme_color_override("font_color", color.darkened(0.12))
 	_fever_label.pivot_offset = _fever_label.size / 2.0
 	_fever_label.scale = Vector2.ONE * (1.0 + 0.05 * absf(sin(time * 6.5)))
+	# 끝나기 직전에는 남은 시간을 크게 센다.
+	var last := Game.fever_left <= FEVER_LAST
+	_fever_label.text = str(ceili(Game.fever_left)) if last else "피버 타임!"
+	if last:
+		_fever_label.scale = Vector2.ONE * (1.0 + 0.5 * pow(fposmod(Game.fever_left, 1.0), 3.0))
 
 
 ## 손님이 기다리는 인형과 값의 배수.

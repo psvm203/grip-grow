@@ -431,6 +431,21 @@ func _ready() -> void:
 		for i in 4:
 			await _wait(0.2)
 			await _shot("haul_%d" % i, "haul")
+	if _wants("countdown"):
+		main.player.global_position = main.stations.claw.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations.claw.global_rotation.y, -0.05)
+		Game.start_fever()
+		await _wait(1.0)
+		Game.fever_left = 4.0
+		await _wait(0.05)
+		await _shot("countdown_0", "countdown")
+		await _wait(0.5)
+		await _shot("countdown_1", "countdown")
+		Game.total_dolls += 23
+		Game.fever_left = 0.1
+		await _wait(0.8)
+		await _shot("countdown_2", "countdown")
 	if _wants("jackpot"):
 		main.player.global_position = main.stations.exchange.pad_position()
 		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)

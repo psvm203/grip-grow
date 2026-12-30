@@ -2377,8 +2377,16 @@ func _check_fever_shop() -> void:
 	await wait(0.2)
 	same(main.current.attempts > 0 and Game.coins == 0, true, "피버 타임에는 공짜로 뽑는다")
 	await press("back")
+	same(main.hud._fever_label.text, "피버 타임!", "피버 타임을 알린다")
+	Game.fever_left = 2.5
+	await wait(0.1)
+	same(main.hud._fever_label.text, "3", "끝나기 직전에는 남은 시간을 센다")
+	Game.total_dolls = main._fever_from + 7
+	main.hud._toasts.get_children().map(func(card: Node) -> void: card.free())
 	Game.fever_left = 0.05
-	await wait(0.8)
+	await wait(0.2)
+	check(main.hud._toasts.find_children("*", "Label", true, false).any(func(label: Label) -> bool: return label.text.contains("인형 7개")), "피버 타임에 뽑은 인형 수를 알려 준다")
+	await wait(0.6)
 	check(not main.hud._fever.visible and not Game.in_fever(), "피버 타임이 끝난다")
 	same(Sfx._tune, "alley", "가게 음악으로 돌아온다")
 	for shop in Data.SHOPS.size():
