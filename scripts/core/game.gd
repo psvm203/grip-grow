@@ -57,6 +57,8 @@ var total_dolls := 0
 var total_sold := 0
 var total_earned := 0.0
 var play_seconds := 0.0
+## 가게를 비운 시간(초). 다시 시작할 때 그동안 자동 기계가 번 스타를 받는다.
+var away := 0.0
 var goal_done := false
 var trays := {}
 var machine_states := {}
@@ -157,6 +159,7 @@ func reset() -> void:
 	total_sold = 0
 	total_earned = 0.0
 	play_seconds = 0.0
+	away = 0.0
 	goal_done = false
 	trays = {}
 	machine_states = {}
@@ -292,6 +295,22 @@ func add_money(amount: float) -> void:
 	_pace += amount / PACE_SECONDS
 	progress_missions(["earn"], amount)
 	money_changed.emit()
+
+
+## 가게를 비운 동안 자동 기계가 번 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
+func take_away_income() -> float:
+	var dolls := 0.0
+	for kind in Data.KINDS:
+		if level("auto_" + kind) > 0:
+			dolls += away / (Data.auto_wait(level(kind + "_wait")) + Data.AWAY_TRY) * Data.AWAY_LUCK
+	away = 0.0
+	if dolls < 1.0 or visiting:
+		return 0.0
+	var stars := Data.nice(dolls * mean_price())
+	money += stars
+	total_earned += stars
+	money_changed.emit()
+	return stars
 
 
 func withdraw() -> bool:
@@ -1091,6 +1110,8 @@ func from_dict(data: Dictionary) -> void:
 	total_sold = int(data.get("total_sold", 0))
 	total_earned = float(data.get("total_earned", 0.0))
 	play_seconds = float(data.get("play_seconds", 0.0))
+	var gone := Time.get_unix_time_from_system() - float(data.get("saved_at", INF))
+	away = minf(gone, Data.AWAY_MOST) if gone >= Data.AWAY_LEAST else 0.0
 	goal_done = bool(data.get("goal_done", false))
 	for key: String in data.get("trays", {}):
 		trays[key] = _valid_dolls(data.trays[key])
@@ -1232,7 +1253,9 @@ func save_game() -> void:
 	if file == null:
 		push_error("저장 실패: %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify(to_dict()))
+	var data := to_dict()
+	data.saved_at = Time.get_unix_time_from_system()
+	file.store_string(JSON.stringify(data))
 	file.close()
 	if FileAccess.file_exists(save_path):
 		DirAccess.copy_absolute(save_path, save_path + ".bak")

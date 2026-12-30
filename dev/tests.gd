@@ -1315,6 +1315,7 @@ func _test_fun() -> void:
 	await _check_poking()
 	await _check_hiding()
 	await _check_jackpot()
+	await _check_away()
 	await _check_streak()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1760,6 +1761,38 @@ func _check_poking() -> void:
 	main.counter_show._talk_wait = 0.0
 	await click()
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
+
+
+func _check_away() -> void:
+	Game.reset()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	saved.saved_at = Time.get_unix_time_from_system()
+	Game.from_dict(saved)
+	same(Game.away, 0.0, "방금 저장한 가게는 비운 적이 없다")
+	saved.saved_at -= 1800.0
+	Game.from_dict(saved)
+	check(absf(Game.away - 1800.0) < 5.0, "비운 시간을 센다(%s)" % Game.away)
+	same([Game.take_away_income(), Game.money, Game.away], [0.0, 0.0, 0.0], "자동 기계가 없으면 벌지 못한다")
+	saved.levels.auto_claw = 1.0
+	Game.from_dict(saved)
+	var half := Game.take_away_income()
+	check(half > 0.0 and Game.money == half and Game._pace == 0.0, "자동 기계가 비운 동안 번다(%s)" % half)
+	saved.levels.auto_push = 1.0
+	saved.saved_at -= 1e6
+	Game.from_dict(saved)
+	same(Game.away, Data.AWAY_MOST, "아무리 오래 비워도 한도까지만 센다")
+	check(absf(Game.take_away_income() / half - 4.0) < 0.5, "기계가 많고 오래 비울수록 많이 번다")
+	same(Game.take_away_income(), 0.0, "한 번만 받는다")
+	saved.erase("saved_at")
+	Game.from_dict(saved)
+	same(Game.away, 0.0, "예전 저장 파일은 비운 시간을 세지 않는다")
+	Game.away = 1800.0
+	var before := Game.money
+	main.start_game()
+	await wait(3.6)
+	check(Game.money > before, "이어서 하면 비운 동안 번 스타를 받는다")
+	Game.reset()
+	main.build_world()
 
 
 func _check_jackpot() -> void:

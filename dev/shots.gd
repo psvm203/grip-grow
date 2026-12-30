@@ -208,6 +208,14 @@ func _ready() -> void:
 				await _wait(0.55)
 				await _shot("hide_found", "hide")
 				await _wait(1.0)
+	if _wants("away"):
+		Game.levels.auto_claw = 1
+		Game.away = 3000.0
+		main.player.global_position = Vector3(-9.0, 0, 4.0)
+		main.turn_view(-0.6, 0.0)
+		main._welcome_back()
+		await _wait(2.1)
+		await _shot("away")
 	if _wants("streak"):
 		main.player.global_position = main.stations.claw.pad_position()
 		await _wait(0.2)

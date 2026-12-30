@@ -109,6 +109,13 @@ const BALLOON_REST := Vector2(80.0, 150.0)
 const BALLOON_DOLLS := 5.0
 const BALLOON_SECONDS := 45.0
 
+## 게임을 꺼 둔 동안에도 자동 기계는 일한다. 이보다 짧게(초) 비운 것은 세지 않고, 길어도 이만큼까지만 센다.
+const AWAY_LEAST := 300.0
+const AWAY_MOST := 3600.0
+## 자동 기계가 한 번 뽑는 데 걸린다고 여기는 시간(초)과 성공률.
+const AWAY_TRY := 10.0
+const AWAY_LUCK := 0.35
+
 ## 크레딧 교환기가 가끔 크레딧을 한 번 더 쏟아 낼 확률.
 const EXCHANGE_BONUS := 0.12
 

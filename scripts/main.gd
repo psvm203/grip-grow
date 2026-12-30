@@ -161,6 +161,34 @@ func start_game() -> void:
 	_change_view(1.1)
 	_update_frozen()
 	_play_music()
+	if not Game.visiting:
+		_welcome_back()
+
+
+## 가게를 비운 동안 자동 기계가 번 스타를 건넨다.
+func _welcome_back() -> void:
+	var stars := Game.take_away_income()
+	if stars <= 0.0:
+		return
+	await get_tree().create_timer(1.3).timeout
+	if mode == Mode.TITLE:
+		return
+	Sfx.play("cheer")
+	hud.toast("쉬는 동안 로봇이 벌어 두었어요 +%s" % Data.short(stars), Color("d99a1e"), "ui_star", "ui_star")
+	for i in 14:
+		var star := Toys.make("machines/star", 0.2)
+		star.set_instance_shader_parameter("glow", 0.25)
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(star)
+		star.global_position = _ahead(2.4, -1.6) + Vector3(randf_range(-1.1, 1.1), randf_range(0.0, 0.5), randf_range(-1.1, 1.1))
+		var tween := star.create_tween()
+		tween.tween_interval(i * 0.06)
+		tween.tween_property(star, "position:y", 0.9 + randf() * 0.7, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tween.tween_callback(func() -> void:
+			Effects.fly(star, counter_show.wallet, 0.45, 0.1, func() -> void:
+				star.queue_free()
+				Sfx.play("star", 0.0, 1.0 + i * 0.04)
+				hud.bump("star"), TAU))
 
 
 func _play_music() -> void:
