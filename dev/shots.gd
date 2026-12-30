@@ -446,6 +446,29 @@ func _ready() -> void:
 		Game.fever_left = 0.1
 		await _wait(0.8)
 		await _shot("countdown_2", "countdown")
+	if _wants("sigh"):
+		for i in 5:
+			main.crowd.invite()
+		await _wait(6.0)
+		for kind in Data.KINDS:
+			if not main.machines.has(kind):
+				continue
+			main.player.global_position = main.stations[kind].pad_position()
+			main.player.reset_physics_interpolation()
+			main.turn_view(main.stations[kind].global_rotation.y, -0.05)
+			await _wait(0.3)
+			main._interact()
+			await _wait(7.0)
+			main.crowd._sigh = 0.0
+			main.crowd.sigh(kind)
+			await _wait(0.45)
+			await _shot("sigh_%s" % kind, "sigh")
+			main.crowd._loud = 0.0
+			main.crowd.cheer(kind, true)
+			await _wait(0.6)
+			await _shot("sigh_%s_joy" % kind, "sigh")
+			main.leave()
+			await _wait(0.6)
 	if _wants("jackpot"):
 		main.player.global_position = main.stations.exchange.pad_position()
 		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)

@@ -532,6 +532,9 @@ func _place_machine(key: String) -> void:
 		crowd.cheer(key, not auto and (boxed or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= Showcase.RARE)))
 	if not auto:
 		machine.attempt_started.connect(func() -> void: Game.learn(kind))
+		machine.attempt_ended.connect(func(won: int) -> void:
+			if won == 0 and machine == current:
+				crowd.sigh(key))
 	machines[key] = machine
 	stations[key] = station
 	station.name = "slot_" + key
@@ -1079,6 +1082,7 @@ func _on_claimed(key: String, ok: bool) -> void:
 	mode = Mode.MACHINE
 	_change_view()
 	hud.show_machine(current)
+	crowd.gather(key)
 	Sfx.play("click")
 	_update_frozen()
 

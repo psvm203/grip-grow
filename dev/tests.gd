@@ -1911,6 +1911,29 @@ func _check_crowd() -> void:
 	main.player.global_position.z += 6.0
 	check(await until(func() -> bool: return guest.dodged() == Vector3.ZERO, 3.0), "지나가면 제자리로 돌아온다")
 	_check_gossip()
+	# 기계를 시작하면 양옆으로 와서 들여다보고, 놓치면 함께 아쉬워한다.
+	for one in crowd.visitors:
+		one.stay = 99.0
+		one.life = 99.0
+	await until(func() -> bool: return crowd.visitors.all(func(one: Visitor) -> bool: return one.is_idle()), 8.0)
+	await stand_at("claw")
+	await click()
+	check(main.current != null, "기계를 시작한다")
+	var beside := func() -> Array: return crowd.visitors.filter(func(one: Visitor) -> bool: return one.is_idle() and not one.way_out.is_empty() and one.position.distance_to(main.machines.claw.global_position) < Crowd.BESIDE)
+	check(await until(func() -> bool: return beside.call().size() >= Crowd.GATHER, 14.0), "기계를 시작하면 구경꾼이 양옆으로 온다")
+	for one: Visitor in beside.call():
+		check(absf(main.machines.claw.to_local(one.position).x) > 1.4, "기계에 끼지 않는다")
+	check(beside.call().any(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x < 0.0) and beside.call().any(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x > 0.0), "양쪽에 고르게 선다")
+	main.machines.claw.attempt_ended.emit(0)
+	check(beside.call().all(func(one: Visitor) -> bool: return one._sad > 0.0), "놓치면 함께 아쉬워한다")
+	check(crowd._sigh > 0.0, "번번이 아쉬워하지는 않는다")
+	await press("back")
+	guest = beside.call()[0]
+	var step: Vector3 = guest.way_out[0]
+	guest.stay = 0.0
+	guest.life = 0.0
+	await wait(0.1)
+	same(guest.path[1], step, "틈에서는 앞쪽으로 돌아 나온다")
 	guest.life = 0.0
 	var before := crowd.visitors.size()
 	check(await until(func() -> bool: return crowd.visitors.size() == before - 1, 9.0), "구경을 마치면 돌아간다")
@@ -1920,7 +1943,8 @@ func _check_crowd() -> void:
 	crowd = main.crowd
 	for i in 6:
 		var one := crowd.invite()
-		check(Geometry3D.get_closest_point_to_segment(Shop.FOUNTAIN, one._from, one.goal).distance_to(Shop.FOUNTAIN) > 1.6, "분수대를 피해 다닌다")
+		for j in one.path.size() - 1:
+			check(Geometry3D.get_closest_point_to_segment(Shop.FOUNTAIN, one.path[j], one.path[j + 1]).distance_to(Shop.FOUNTAIN) > 1.6, "분수대를 피해 다닌다")
 	Game.reset()
 	main.build_world()
 

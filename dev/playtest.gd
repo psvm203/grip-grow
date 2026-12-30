@@ -125,6 +125,10 @@ func _physics_process(delta: float) -> void:
 		print("PLAY 보낸 시간(초): ", _where, " 크레딧 ", Game.coins, " 지폐 ", Game.bill)
 		_where.clear()
 		_next_report += 300.0
+	# 엔딩은 사람이 눌러야 넘어가므로 목표를 이루면 마친다.
+	if Game.total_dolls >= Data.GOAL:
+		print("PLAY 목표 달성 %.1f분" % (time / 60.0))
+		minutes = 0.0
 	if time >= minutes * 60.0:
 		set_physics_process(false)
 		get_tree().quit()
