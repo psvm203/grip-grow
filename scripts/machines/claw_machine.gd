@@ -251,7 +251,7 @@ static func hold_chance(grade: int, accuracy: float) -> float:
 
 ## 기본값은 놓치기 전에 꽉 쥐는 사람의 솜씨까지 더해 dev/balance.gd로 맞춘 값이다.
 static func _grip() -> float:
-	return 0.25 + 0.11 * Game.level("claw_force") + 0.075 * Game.level("claw_legs") + 0.03 * Game.level("claw_magnet")
+	return 0.22 + 0.11 * Game.level("claw_force") + 0.075 * Game.level("claw_legs") + 0.03 * Game.level("claw_magnet")
 
 
 func busy() -> bool:
