@@ -566,6 +566,14 @@ def ui_goal():
     prism(heart_outline(0.13), 0.06, "#ff8fa8", pos=(0, -0.27, 0.66), rot=(-10, 0, 0), bevel=0.02, gloss=True)
 
 
+def ui_crown_1():
+    part(M.crown_silver)
+
+
+def ui_crown_2():
+    part(M.crown_gold)
+
+
 def ui_drawer():
     part(M.drawer)
 

@@ -284,6 +284,11 @@ const BOOST := {
 const ALBUM_STEPS: Array[int] = [1, 10, 100]
 const ALBUM_BONUS: Array[int] = [4, 8, 16]
 const ALBUM_SHINY := 10
+## 한 기계의 인형을 이만큼 여러 종류로 모으면 기계가 은 왕관, 금 왕관을 쓰고 수입이 증가한다(%p).
+const SET_STEPS: Array[int] = [5, 8]
+const SET_BONUS: Array[int] = [10, 30]
+const SET_NAMES: Array[String] = ["은 왕관", "금 왕관"]
+const SET_CROWNS: Array[String] = ["machines/crown_silver", "machines/crown_gold"]
 
 const WALLPAPERS: Array[String] = ["민무늬", "줄무늬", "물방울", "체크", "하트", "별"]
 const WEARS: Array[Dictionary] = [

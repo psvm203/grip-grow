@@ -1,8 +1,8 @@
 class_name AlbumWindow
 extends GameWindow
-## 도감: 인형마다 1개, 10개, 100개를 모으거나 반짝이 인형을 뽑으면 수입이 증가한다.
+## 도감: 인형마다 1개, 10개, 100개를 모으거나 반짝이 인형을 뽑으면 수입이 증가한다. 한 줄이 한 기계의 인형이다.
 
-var _grid: GridContainer
+var _list: VBoxContainer
 var _bonus: Label
 var _page: DollPage
 var _shade: ColorRect
@@ -15,15 +15,12 @@ func _ready() -> void:
 	chip.add_child(_bonus)
 	add_to_title(chip)
 	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p, 반짝이 인형을 뽑으면 +%d%%p 늘어나요. 인형을 눌러 이야기를 읽어 보세요." % (Data.ALBUM_BONUS + [Data.ALBUM_SHINY]), 21, Ui.SOFT))
-	_grid = GridContainer.new()
-	_grid.columns = 8
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 10)
+	_list = Ui.column(8)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_child(_grid)
+	scroll.add_child(_list)
 	body.add_child(scroll)
 	# 인형을 고르면 도감 위에 겹쳐 보여 준다.
 	_shade = ColorRect.new()
@@ -57,9 +54,33 @@ func read(doll: int) -> void:
 
 func refresh() -> void:
 	_bonus.text = "수입 +%d%%p" % Game.album_percent()
-	Ui.clear(_grid)
-	for doll in Data.PLAIN_DOLLS.size():
-		_grid.add_child(_make_card(doll))
+	Ui.clear(_list)
+	for kind in Data.KINDS:
+		_list.add_child(_make_heading(kind))
+		var row := Ui.row(10)
+		for doll in Data.dolls_of(kind):
+			row.add_child(_make_card(doll))
+		_list.add_child(row)
+
+
+## 기계의 이름과 모은 종류 수, 받은 왕관.
+func _make_heading(kind: String) -> Control:
+	var row := Ui.row(12)
+	var color: Color = Data.MACHINES[kind].color
+	var count := Game.set_count(kind)
+	row.add_child(Ui.label(Data.MACHINES[kind].name if Game.has_machine(kind) else "???", 25, color.darkened(0.12) if Game.has_machine(kind) else Ui.SOFT))
+	row.add_child(Ui.label("%d/%d종" % [count, Data.dolls_of(kind).size()], 20, Ui.SOFT))
+	for step in Data.SET_STEPS.size():
+		var done := count >= Data.SET_STEPS[step]
+		var chip := Ui.panel(Color("fff3cf") if done else Color("efe8f3"), 14, 4, 0)
+		var inside := Ui.row(4)
+		var crown := Ui.icon("ui_crown_%d" % (step + 1), 28)
+		crown.modulate = Color.WHITE if done else Color(0.6, 0.55, 0.65, 0.35)
+		inside.add_child(crown)
+		inside.add_child(Ui.label("%d종 +%d%%p " % [Data.SET_STEPS[step], Data.SET_BONUS[step]], 17, Color("b07a14") if done else Ui.SOFT))
+		chip.add_child(inside)
+		row.add_child(chip)
+	return row
 
 
 func _make_card(doll: int) -> Control:

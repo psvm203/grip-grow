@@ -142,6 +142,7 @@ func _ready() -> void:
 	Net.found.connect(_on_found)
 	Net.popped.connect(_on_popped)
 	Game.trophy_won.connect(_on_trophy)
+	Game.set_reached.connect(_on_set)
 	Game.lucky_changed.connect(_on_lucky)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
@@ -629,6 +630,14 @@ func _on_trophy(index: int, stars: float) -> void:
 		return
 	showcase.offer_trophy(index)
 	hud.toast("인형 %s개 트로피!%s" % [Data.comma(Data.TROPHIES[index][0]), " +" + Data.short(stars) if stars > 0.0 else ""], Color("d99a1e"), "ui_goal", "ui_star" if stars > 0.0 else "")
+
+
+## 한 기계의 인형을 여러 종류 모았다.
+func _on_set(kind: String, step: int) -> void:
+	if mode == Mode.TITLE:
+		return
+	showcase.offer_crown(step)
+	hud.toast("%s 인형 %d종을 모았어요! 수입 +%d%%p" % [Data.MACHINES[kind].name, Data.SET_STEPS[step], Data.SET_BONUS[step]], (Data.MACHINES[kind].color as Color).darkened(0.1), "ui_crown_%d" % (step + 1))
 
 
 func _on_order(happy: bool) -> void:

@@ -8,6 +8,8 @@ signal upgraded(id: String)
 signal doll_won(doll: int, kind: String)
 signal doll_sold(doll: int, price: float)
 signal album_reached(doll: int, step: int)
+## 한 기계의 인형을 여러 종류 모아 왕관을 받았다.
+signal set_reached(kind: String, step: int)
 signal missions_changed
 signal mission_done(index: int, reward: float)
 signal goal_reached
@@ -254,7 +256,21 @@ func album_percent() -> int:
 	for doll in collected.size():
 		for step in album_steps(doll):
 			percent += album_bonus(doll, step)
+	for kind in Data.KINDS:
+		for step in set_steps(kind):
+			percent += Data.SET_BONUS[step]
 	return percent
+
+
+## 한 기계의 인형을 몇 종류 모았는지.
+func set_count(kind: String, counts := collected) -> int:
+	return Data.dolls_of(kind).filter(func(doll: int) -> bool: return counts[doll] > 0).size()
+
+
+## 한 기계가 받은 왕관의 단계(0~2).
+func set_steps(kind: String, counts := collected) -> int:
+	var count := set_count(kind, counts)
+	return Data.SET_STEPS.filter(func(goal: int) -> bool: return count >= goal).size()
 
 
 ## 도감에서 지금까지 채운 단계 수.
@@ -464,11 +480,16 @@ func trophies() -> int:
 
 
 func _collect(doll: int) -> void:
+	var kind: String = Data.DOLLS[doll].kind
 	var before := album_steps(doll)
+	var had := set_steps(kind)
 	collected[doll] += 1
 	for step in range(before, album_steps(doll)):
 		_income_factor = -1.0
 		album_reached.emit(doll, step)
+	for step in range(had, set_steps(kind)):
+		_income_factor = -1.0
+		set_reached.emit(kind, step)
 
 
 func bag_size() -> int:
@@ -1016,6 +1037,9 @@ func apply_shared(news: Dictionary) -> void:
 		for step in range(before, now):
 			album_reached.emit(doll, step)
 		doll_won.emit(doll, Data.DOLLS[doll].kind)
+	for kind in Data.KINDS:
+		for step in range(set_steps(kind, old_collected), set_steps(kind)):
+			set_reached.emit(kind, step)
 	if news.has("missions"):
 		missions_changed.emit()
 	for i in drawer.size():

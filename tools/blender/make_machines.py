@@ -496,6 +496,28 @@ def star():
     star_at((0, 0, 0))
 
 
+def crown(metal, shade, gem):
+    """인형을 여러 종류 모은 기계가 쓰는 왕관."""
+    cyl((0, 0, 0.07), 0.3, 0.14, metal, top=0.31, bevel=0.03, gloss=True, seg=28)
+    ring((0, 0, 0.02), 0.3, 0.028, shade, gloss=True)
+    ring((0, 0, 0.145), 0.31, 0.022, shade, gloss=True)
+    for i in range(6):
+        a = i / 6 * math.tau + math.tau / 12
+        x, y = math.sin(a), -math.cos(a)
+        cyl((x * 0.3, y * 0.3, 0.25), 0.115, 0.26, metal, rot=(math.degrees(0.16) * -y, math.degrees(0.16) * x, 0), top=0.02, bevel=0.01, gloss=True, seg=14)
+        ball((x * 0.33, y * 0.33, 0.4), (0.045,) * 3, WHITE, gloss=True, seg=12)
+    ball((0, 0, 0.16), (0.27, 0.27, 0.13), gem, seg=20)
+    prism(heart_outline(0.1), 0.05, gem, pos=(0, -0.31, 0.075), bevel=0.018, gloss=True)
+
+
+def crown_silver():
+    crown("#c9d5f2", "#a3b1d8", "#8fc2f5")
+
+
+def crown_gold():
+    crown("#ffd04f", "#f2ae3c", "#ff8fa8")
+
+
 def counter():
     box((0, 0, 0.45), (2.6, 1.0, 0.9), "#ffc7a8", 0.14, seg=4)
     box((0, 0, 0.93), (2.8, 1.2, 0.12), WHITE, 0.05)
@@ -532,7 +554,7 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold,
     claw_hub, claw_hub_sad, claw_hub_strain, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,

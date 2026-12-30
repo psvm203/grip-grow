@@ -1339,6 +1339,7 @@ func _test_fun() -> void:
 	await _check_crowd()
 	await _check_streak()
 	await _check_gift()
+	await _check_crowns()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1587,10 +1588,10 @@ func _check_stories() -> void:
 	await wait(0.3)
 	var album: AlbumWindow = main.hud.album
 	var page: DollPage = album._page
-	var card: Control = album._grid.get_child(1)
+	var card: Control = album._list.get_child(1).get_child(1)
 	await click(get_viewport().get_screen_transform() * card.get_global_rect().get_center())
 	check(not page.visible, "아직 뽑지 못한 인형은 열리지 않는다")
-	card = album._grid.get_child(0)
+	card = album._list.get_child(1).get_child(0)
 	await click(get_viewport().get_screen_transform() * card.get_global_rect().get_center())
 	same([page.visible, page.doll], [true, 0], "뽑은 인형을 누르면 이야기를 읽는다")
 	page.browse(1)
@@ -1918,6 +1919,38 @@ func _check_streak() -> void:
 	claw.finish_attempt()
 	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
 	await press("back")
+	Game.trays.clear()
+
+
+func _check_crowns() -> void:
+	Game.collected.fill(0)
+	Game._income_factor = -1.0
+	var claw: Machine = main.machines.claw
+	if claw._crown:
+		claw._crown.free()
+	var got: Array = []
+	var note := func(kind: String, step: int) -> void: got.append([kind, step])
+	Game.set_reached.connect(note)
+	var dolls := Data.dolls_of("claw")
+	for i in 4:
+		Game.win_doll(dolls[i])
+	Game.win_doll(dolls[0])
+	same([got, Game.set_count("claw"), claw._crown == null], [[], 4, true], "네 종류로는 왕관을 받지 못한다")
+	var before := Game.album_percent()
+	Game.win_doll(Data.shiny(dolls[4]))
+	same([got, Game.album_percent() - before], [[["claw", 0]], Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY + Data.SET_BONUS[0]], "다섯 종류를 모으면 은 왕관을 받는다")
+	check(claw._crown != null and claw._crown.mesh == Toys.mesh(Data.SET_CROWNS[0]), "기계가 은 왕관을 쓴다")
+	for i in range(5, 8):
+		Game.win_doll(dolls[i])
+	same([got, claw._crown.mesh == Toys.mesh(Data.SET_CROWNS[1])], [[["claw", 0], ["claw", 1]], true], "모두 모으면 금 왕관으로 바뀐다")
+	# 손님의 게임에서도 같은 왕관을 받는다.
+	var news := Game.collected.duplicate()
+	Game.collected.fill(0)
+	got.clear()
+	Game.apply_shared({"collected": news})
+	same(got, [["claw", 0], ["claw", 1]], "함께하는 사람도 왕관을 본다")
+	Game.set_reached.disconnect(note)
+	main.showcase.clear()
 	Game.trays.clear()
 
 

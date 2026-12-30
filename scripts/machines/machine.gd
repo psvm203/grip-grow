@@ -32,6 +32,8 @@ const ROBOT_HOME := Vector3(0, 2.74, -0.2)
 const ROBOT_STAGE := Vector3(0.12, 1.0, 1.12)
 ## 응원을 받은 로봇이 다시 뽑기까지 걸리는 시간(초).
 const CHEER_REST := 0.5
+const CROWN_AT := Vector3(0, 2.97, 0.92)
+const CROWN_SIZE := 0.62
 ## 이만큼 이어서 뽑으면 축하한다.
 const STREAK_CHEER := 3
 ## 1초에 모습을 보내는 횟수.
@@ -67,6 +69,7 @@ var _hooray := 0.0
 var _doze := 0.0
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
+var _crown: MeshInstance3D
 var _bot: MachineBot
 var _rest := 0.0
 var _ready_to_run := false
@@ -130,6 +133,10 @@ func _ready() -> void:
 		_load_state(state)
 	if not mirror:
 		refill(true)
+	wear_crown()
+	Game.set_reached.connect(func(done: String, _step: int) -> void:
+		if done == kind:
+			wear_crown(true))
 	Game.upgraded.connect(_on_upgraded)
 	Game.saving.connect(_store_state)
 	Game.tray_changed.connect(func(changed: String) -> void:
@@ -165,6 +172,24 @@ func _build_glass() -> void:
 	front.position = Vector3(0, 1.69, 0.87)
 	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front)
+
+
+## 이 기계의 인형을 여러 종류 모으면 간판 위에 왕관을 씌운다.
+func wear_crown(fresh := false) -> void:
+	var step := Game.set_steps(kind) - 1
+	if step < 0:
+		return
+	if _crown == null:
+		_crown = Toys.make(Data.SET_CROWNS[step])
+		_crown.position = CROWN_AT
+		_crown.rotation.x = 0.12
+		_crown.scale = Vector3.ONE * CROWN_SIZE
+		add_child(_crown)
+	_crown.mesh = Toys.mesh(Data.SET_CROWNS[step])
+	if fresh and is_inside_tree():
+		var tween := _crown.create_tween()
+		tween.tween_property(_crown, "position:y", CROWN_AT.y, 0.6).from(CROWN_AT.y + 1.1).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(_crown, "scale", Vector3.ONE * CROWN_SIZE, 0.4).from(Vector3.ONE * 0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_played(value: bool) -> void:
