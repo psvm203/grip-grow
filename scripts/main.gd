@@ -53,6 +53,7 @@ var together: Together
 var customer: Customer
 var balloon: GiftBalloon
 var hidden: HiddenDoll
+var crowd: Crowd
 var showcase: Showcase
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
@@ -380,6 +381,8 @@ func _add_shows() -> void:
 	world.add_child(_marks)
 	_on_balloon()
 	_on_hider()
+	crowd = Crowd.new(self)
+	world.add_child(crowd)
 
 
 ## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
@@ -473,7 +476,8 @@ func _place_machine(key: String) -> void:
 	machine.streak_reached.connect(_on_streak.bind(machine))
 	machine.won.connect(func(doll: int) -> void:
 		if machine == current:
-			showcase.offer(doll, Game.collected[doll] == 0))
+			showcase.offer(doll, Game.collected[doll] == 0)
+		crowd.cheer(key, not auto and (Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= Showcase.RARE)))
 	if not auto:
 		machine.attempt_started.connect(func() -> void: Game.learn(kind))
 	machines[key] = machine
@@ -572,6 +576,7 @@ func _on_machine_impact(at: Vector3, power: float, color: Color, machine: Machin
 func _on_streak(count: int, machine: Machine) -> void:
 	if machine != current:
 		return
+	crowd.cheer(machine.key, true)
 	var at := machine.to_global(Vector3(0, 1.55, 1.0))
 	Effects.confetti(world, at, mini(20 + count * 8, 90), 0.8)
 	Effects.float_text(world, at, "%d연속!" % count, Color.from_hsv(fposmod(0.13 - 0.06 * (count - Machine.STREAK_CHEER), 1.0), 0.42, 1.0), minf(0.17 + 0.012 * count, 0.3))
@@ -805,9 +810,9 @@ func _poke() -> void:
 			_waved_at = Time.get_ticks_msec()
 			Net.wave(buddy)
 		return
-	for friend: Node3D in [customer, counter_show]:
-		if friend.is_aimed(camera.global_position, way):
-			friend.poke()
+	for doll: Node3D in _dolls_around():
+		if doll.is_aimed(camera.global_position, way):
+			doll.poke()
 			return
 	var index := shop.aimed_toy(camera.global_position, way)
 	if index < 0:
@@ -820,9 +825,14 @@ func _poke() -> void:
 		Effects.set_icon(Effects.float_text(world, Vector3(at.x, minf(at.y + 0.3, 1.9), at.z), "+%d" % amount, Color("e9ecff"), 0.4), "ui_credit")
 
 
+## 건드릴 수 있는 점원, 손님, 구경꾼.
+func _dolls_around() -> Array:
+	return [customer, counter_show] + crowd.visitors
+
+
 func _aims_toy() -> bool:
 	var way := -camera.global_basis.z
-	return counter_show.is_aimed(camera.global_position, way) or customer.is_aimed(camera.global_position, way) or shop.aimed_toy(camera.global_position, way) >= 0 or together.aimed_friend(camera.global_position, way) > 0
+	return _dolls_around().any(func(doll: Node3D) -> bool: return doll.is_aimed(camera.global_position, way)) or shop.aimed_toy(camera.global_position, way) >= 0 or together.aimed_friend(camera.global_position, way) > 0
 
 
 ## 기계를 써도 되면 바로 조작을 시작한다. 그사이 다른 일을 하고 있으면 together가 기계를 다시 내놓는다.

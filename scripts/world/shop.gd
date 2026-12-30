@@ -8,6 +8,8 @@ const WIDER := 12.4
 const WIDE_LEVEL := 4
 
 const FOUNTAIN := Vector3(-8.5, 0, 0.2)
+## 분수대가 있는 가게.
+const FOUNTAIN_LEVEL := 3
 
 const THEMES: Array[Dictionary] = [
 	{ # 골목

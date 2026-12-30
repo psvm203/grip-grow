@@ -1316,6 +1316,7 @@ func _test_fun() -> void:
 	await _check_hiding()
 	await _check_jackpot()
 	await _check_away()
+	await _check_crowd()
 	await _check_streak()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1761,6 +1762,57 @@ func _check_poking() -> void:
 	main.counter_show._talk_wait = 0.0
 	await click()
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
+
+
+func _check_crowd() -> void:
+	Game.reset()
+	main.build_world()
+	var crowd: Crowd = main.crowd
+	await wait(0.2)
+	Game.total_dolls = 1
+	Game.events_enabled = true
+	crowd._wait = 0.0
+	check(await until(func() -> bool: return crowd.visitors.size() == 1, 2.0), "첫 인형을 뽑으면 구경꾼이 온다")
+	same(crowd._goal(), 1, "골목에는 한 명만 온다")
+	Game.events_enabled = false
+	await stand_at("atm")
+	for i in 3:
+		crowd.invite()
+	check(await until(func() -> bool: return crowd.visitors.all(func(one: Visitor) -> bool: return one.is_idle()), 8.0), "기계 옆에 가서 선다")
+	for one in crowd.visitors:
+		one.stay = 99.0
+		one.life = 99.0
+		check(Shop.bounds(0).grow(-0.5).has_point(Vector2(one.position.x, one.position.z)), "가게 안에 선다")
+		for station: Station in main.stations.values():
+			check(station.pad_position().distance_to(one.goal) >= Crowd.PAD_SPACE, "%s의 원을 막지 않는다" % station.kind)
+		for other in crowd.visitors:
+			check(other == one or other.goal.distance_to(one.goal) >= Crowd.SPACE, "서로 겹쳐 서지 않는다")
+	main.machines.claw.won.emit(0)
+	check(crowd.visitors.any(func(one: Visitor) -> bool: return one._joy > 0.0), "인형이 뽑히면 기뻐한다")
+	var guest: Visitor = crowd.visitors[0]
+	main.player.global_position = guest.position + (guest.position - main.machines.claw.global_position).normalized() * 0.5 * Vector3(1, 0, 1)
+	await wait(0.1)
+	check(not guest.is_idle(), "주인공이 다가오면 비켜 선다")
+	await until(guest.is_idle, 6.0)
+	guest.stay = 99.0
+	main.player.global_position = Vector3(guest.position.x, 0, guest.position.z + 2.2)
+	main.turn_view(0.0, -0.45)
+	await wait(0.2)
+	check(main._aims_toy(), "구경꾼을 바라본다")
+	await click()
+	check(guest._bubble.visible, "구경꾼을 건드리면 말을 한다")
+	guest.life = 0.0
+	var before := crowd.visitors.size()
+	check(await until(func() -> bool: return crowd.visitors.size() == before - 1, 9.0), "구경을 마치면 돌아간다")
+	Game.levels.shop = 3
+	main.build_world()
+	await wait(0.2)
+	crowd = main.crowd
+	for i in 6:
+		var one := crowd.invite()
+		check(Geometry3D.get_closest_point_to_segment(Shop.FOUNTAIN, one._from, one.goal).distance_to(Shop.FOUNTAIN) > 1.6, "분수대를 피해 다닌다")
+	Game.reset()
+	main.build_world()
 
 
 func _check_away() -> void:

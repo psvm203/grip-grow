@@ -75,11 +75,11 @@ func _process(_delta: float) -> void:
 	for id: int in friends:
 		var friend: Friend = friends[id]
 		friend.avatar.lift = game.lift_at(friend.position)
-		friend.show_from(game.camera.global_position, not _in_the_way(friend.position))
+		friend.show_from(game.camera.global_position, not in_the_way(friend.position))
 
 
 ## 기계를 확대해서 보는 동안 앞을 가리거나, 나와 겹쳐 선 친구는 잠깐 숨긴다.
-func _in_the_way(at: Vector3) -> bool:
+func in_the_way(at: Vector3) -> bool:
 	if game.current:
 		var place: Vector3 = game.current.to_local(at)
 		return absf(place.x) < 1.3 and place.z > 0.0 and place.z < 3.8

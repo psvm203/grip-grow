@@ -208,6 +208,21 @@ func _ready() -> void:
 				await _wait(0.55)
 				await _shot("hide_found", "hide")
 				await _wait(1.0)
+	if _wants("crowd"):
+		main.player.global_position = Vector3(1.0, 0, 3.2)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.35, -0.12)
+		for i in Crowd.COUNT[Game.level("shop")] + 2:
+			main.crowd.invite()
+		await _wait(5.0)
+		await _shot("crowd")
+		main.machines.claw.won.emit(0)
+		main.crowd.cheer("claw", true)
+		await _wait(3.0)
+		main.crowd._loud = 0.0
+		main.crowd.cheer("claw", true)
+		await _wait(0.4)
+		await _shot("crowd_cheer", "crowd")
 	if _wants("away"):
 		Game.levels.auto_claw = 1
 		Game.away = 3000.0

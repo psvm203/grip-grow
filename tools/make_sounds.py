@@ -195,7 +195,20 @@ def hello():
     return echo(mix(1.3, (0, sweep(300, 1100, 0.22) * np.exp(-times(0.22) * 6), 0.6), *layers, (0.25, shimmer(0.6, count=14), 0.35)), gain=0.2)
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello]
+def clap():
+    """구경꾼들의 짝짝짝."""
+    layers = []
+    for hand in range(5):
+        beat = rng.uniform(0.15, 0.2)
+        start = rng.uniform(0, 0.12)
+        for i in range(int((1.5 - start) / beat)):
+            hit = noise(0.05, 90, int(rng.integers(3, 7)))
+            fade = min(1.0, (1.7 - i * beat) * 1.2)
+            layers.append((start + i * beat + rng.uniform(-0.012, 0.012) + 0.012, hit, rng.uniform(0.5, 0.9) * fade))
+    return echo(mix(1.7, *layers), 0.05, 0.18, 2)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap]
 
 if __name__ == "__main__":
     for maker in SOUNDS:
