@@ -2,6 +2,7 @@ extends Node
 ## 기능 검사. 실제 게임 장면을 키 입력과 클릭으로 조작한다. 실제 저장 파일은 건드리지 않는다.
 ##   sh dev/tests.sh            전체(묶음마다 동시에 실행)
 ##   sh dev/tests.sh rules      한 묶음만
+## 묶음 이름 뒤에 숫자를 더 적어 직접 실행하면 그 숫자로 난수를 정한다. 예: -- soak 3
 
 const SAVE := "user://test_%s.json"
 
@@ -13,11 +14,12 @@ var _group := ""
 
 func _ready() -> void:
 	_group = OS.get_cmdline_user_args()[0]
-	Game.save_path = SAVE % _group
+	Game.save_path = SAVE % "_".join(OS.get_cmdline_user_args())
 	Game.erase_save()
 	Game._autosave = -1e9
 	Game.events_enabled = false
-	seed(11)
+	var picked := OS.get_cmdline_user_args()
+	seed(int(picked[1]) if picked.size() > 1 else 11)
 	await call("_test_" + _group)
 	if main:
 		main.queue_free()
@@ -1969,3 +1971,102 @@ func _check_fever_shop() -> void:
 	await wait(2.0)
 	same(Sfx._tunes.values().filter(func(player: AudioStreamPlayer) -> bool: return not player.stream_paused).size(), 1, "한 번에 한 곡만 흐른다")
 	Sfx.play_music("alley")
+
+
+# ------------------------------------------------------------------ 오래 놀기
+## 모든 사건을 켜 둔 채 가게를 옮겨 가며 로봇이 이것저것 해 본다. 오류가 나거나 셈이 어긋나지 않는지 본다.
+func _test_soak() -> void:
+	await open_game()
+	main.start_game()
+	Game.events_enabled = true
+	Game.total_sold = 1
+	Game.order_wait = 3.0
+	Game.balloon_wait = 5.0
+	Game.hider_wait = 4.0
+	for shop in Data.SHOPS.size():
+		if shop > 0:
+			Game.money = Game.cost("shop")
+			check(Game.buy("shop"), "%s 이전한다" % Data.with_ro(Data.SHOPS[shop]))
+			await wait(2.6)
+		Game.lucky_wait = 2.0
+		Game.money = floorf(pow(40.0, shop + 1.0))
+		for i in 14:
+			var goods := Data.UPGRADES.filter(func(item: Dictionary) -> bool: return item.id != "shop" and Game.can_buy(item.id))
+			if goods.is_empty():
+				break
+			Game.buy(goods.pick_random().id)
+		var kinds: Array = Data.KINDS.filter(Game.has_machine)
+		for turn in 2:
+			await _soak_play(kinds[-1 - turn % kinds.size()])
+			await _soak_chores()
+			_check_books("%s %d번째" % [Data.SHOPS[shop], turn + 1])
+		Game.save_game()
+		var before := [Game.total_dolls, Game.money, Game.bag.duplicate(), Game.levels.duplicate()]
+		check(Game.load_game(), "저장을 불러온다")
+		main.build_world()
+		same([Game.total_dolls, Game.money, Game.bag, Game.levels], before, "저장하고 불러와도 그대로다")
+		await wait(0.3)
+	check(Game.total_dolls > 10 and Game.fevers > 0 and Game.orders_done >= 0, "인형 %d개, 피버 %d번, 주문 %d번" % [Game.total_dolls, Game.fevers, Game.orders_done])
+
+
+func _soak_play(kind: String) -> void:
+	await stand_at(kind)
+	Game.coins += 100
+	Game.heat = maxi(Game.heat, Game.heat_goal() - 2)
+	main._interact()
+	await wait(0.5)
+	var machine: Machine = main.current
+	check(machine != null, "%s 시작" % kind)
+	if machine == null:
+		return
+	main.set_physics_process(false)
+	var bot := MachineBot.new(machine)
+	for i in 60 * 11:
+		bot.drive(1.0 / 60.0)
+		await get_tree().physics_frame
+		if main.current == null:
+			break
+	main.set_physics_process(true)
+	machine.clear_input()
+	await press("back")
+
+
+func _soak_chores() -> void:
+	await stand_at("claw")
+	await wait(0.4)
+	Game.bill = 0
+	Game.withdraw()
+	await stand_at("exchange")
+	await wait(0.6)
+	await stand_at("counter")
+	await wait(0.8)
+	if not Game.balloon.is_empty():
+		Net.pop(int(Game.balloon.id))
+	if not Game.hider.is_empty():
+		Net.find(int(Game.hider.id))
+	var toy: Dictionary = main.shop.toys.pick_random()
+	main.shop.poke(main.shop.toys.find(toy))
+	main.counter_show.poke()
+	for guest: Visitor in main.crowd.visitors:
+		guest.poke()
+	main.hud.open_upgrades()
+	await wait(0.1)
+	main.hud.open_album()
+	main.hud.album.read(randi() % Data.PLAIN_DOLLS.size())
+	await wait(0.1)
+	main.hud.close_windows()
+	await wait(0.1)
+
+
+## 뽑은 수와 도감, 가방, 돈의 셈이 맞는지 본다.
+func _check_books(when: String) -> void:
+	var plain := 0
+	for i in Data.PLAIN_DOLLS.size():
+		plain += Game.collected[i]
+	same(plain, Game.total_dolls, "%s: 도감의 합은 뽑은 인형 수와 같다" % when)
+	check(Game.bag.size() <= Game.bag_size(), "%s: 가방이 넘치지 않는다" % when)
+	check(is_finite(Game.money) and Game.money >= 0.0 and Game.money == floorf(Game.money), "%s: 스타는 정수다(%s)" % [when, Game.money])
+	check(Game.coins >= 0 and Game.exchange_ready >= 0 and Game.missions.size() == 3, "%s: 크레딧과 미션" % when)
+	for key: String in main.machines:
+		var machine: Machine = main.machines[key]
+		check(machine.dolls_inside().size() <= machine.target_count() if machine.has_method("target_count") else true, "%s: %s 속 인형이 넘치지 않는다" % [when, key])
