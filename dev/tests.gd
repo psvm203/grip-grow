@@ -1931,6 +1931,7 @@ func _check_crowd() -> void:
 	main.machines.claw.attempt_ended.emit(0)
 	check(beside.call().all(func(one: Visitor) -> bool: return one._sad > 0.0), "놓치면 함께 아쉬워한다")
 	check(crowd._sigh > 0.0, "번번이 아쉬워하지는 않는다")
+	check(crowd.visitors.all(func(one: Visitor) -> bool: return beside.call().has(one) or not Visitor.SIGHS.has(one._bubble._label.text)), "화면에 보이는 구경꾼만 말한다")
 	await press("back")
 	guest = beside.call()[0]
 	var step: Vector3 = guest.way_out[0]

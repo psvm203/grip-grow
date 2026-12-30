@@ -171,6 +171,14 @@ func _is_free(at: Vector3, visitor: Visitor, doorstep: Array[Vector3] = []) -> b
 	return true
 
 
+## 대표로 말할 구경꾼. 기계를 확대한 동안에는 화면에 보이는 양옆의 구경꾼만 말한다.
+func _speaker(seen: Array) -> Visitor:
+	for visitor: Visitor in seen:
+		if game.current == null or _is_beside(visitor, game.current.global_position):
+			return visitor
+	return null
+
+
 func _is_beside(visitor: Visitor, machine_at: Vector3) -> bool:
 	return not visitor.way_out.is_empty() and visitor.position.distance_to(machine_at) < BESIDE
 
@@ -196,8 +204,9 @@ func sigh(key: String) -> void:
 	if seen.is_empty():
 		return
 	_sigh = SIGH_REST
+	var speaker := _speaker(seen)
 	for visitor: Visitor in seen:
-		visitor.sigh(visitor == seen[0])
+		visitor.sigh(visitor == speaker)
 	Sfx.play("talk", -4.0, 0.7)
 
 
@@ -222,8 +231,9 @@ func cheer(key: String, big: bool) -> void:
 	var loud := _loud <= 0.0 and not seen.is_empty()
 	if loud:
 		_loud = LOUD_REST
+	var speaker := _speaker(seen)
 	for visitor: Visitor in seen:
-		visitor.cheer(loud and visitor == seen[0])
+		visitor.cheer(loud and visitor == speaker)
 		if big and visitor.is_idle() and visitor.position.distance_to(at) > 3.4:
 			_send(visitor, key)
 	if big and loud:

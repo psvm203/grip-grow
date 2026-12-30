@@ -451,7 +451,7 @@ func _ready() -> void:
 			main.crowd.invite()
 		await _wait(6.0)
 		for kind in Data.KINDS:
-			if not main.machines.has(kind):
+			if not main.machines.has(kind) or not _wants("sigh_" + kind) and not _wants("sigh_all"):
 				continue
 			main.player.global_position = main.stations[kind].pad_position()
 			main.player.reset_physics_interpolation()
