@@ -1,6 +1,7 @@
 extends Node
 ## 실제 게임 장면을 처음부터 끝까지 로봇이 플레이한다. 걷기, 인출, 교환, 뽑기, 판매, 구매를 모두 거친다.
 ##   godot --headless --fixed-fps 60 --path . res://dev/playtest.tscn -- minutes=30 skip=0
+## shots=폴더 every=초: 창을 띄워 그 시간마다 화면을 찍는다(--headless 없이 실행한다).
 ## skip: 앞에서부터 이만큼의 구매를 이미 끝낸 상태로 시작한다(economy.gd의 싼 것부터 사는 순서).
 
 ## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
@@ -8,6 +9,9 @@ const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "
 
 var minutes := 20.0
 var skip := 0
+var shots := ""
+var every := 20.0
+var _next_shot := 5.0
 var main: Node3D
 var bot: MachineBot
 var time := 0.0
@@ -15,6 +19,7 @@ var _stops: Array[Vector3] = []
 var _goal := ""
 var _last_income := 0.0
 var _next_report := 300.0
+var _fever_time := 0.0
 
 
 func _ready() -> void:
@@ -23,6 +28,8 @@ func _ready() -> void:
 		match text.get_slice("=", 0):
 			"minutes": minutes = float(value)
 			"skip": skip = int(value)
+			"shots": shots = value
+			"every": every = float(value)
 	Game.save_path = "user://playtest_%d.json" % skip
 	Game.erase_save()
 	Game.saving_enabled = false
@@ -30,6 +37,8 @@ func _ready() -> void:
 	for i in skip:
 		Game.levels[_cheapest()] += 1
 	Game._income_factor = -1.0
+	# 여기까지 왔다면 피버 타임도 여러 번 지났을 것이다.
+	Game.fevers = floori(skip / 6.0)
 	process_physics_priority = -10
 	main = load("res://scenes/main.tscn").instantiate()
 	main.capture_mouse = false
@@ -83,14 +92,18 @@ func _best_machine() -> String:
 
 func _physics_process(delta: float) -> void:
 	time += delta
+	_fever_time += delta if Game.in_fever() else 0.0
 	if time >= _next_report or time >= minutes * 60.0:
-		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls])
+		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d, 피버 %d%%" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls, 100.0 * _fever_time / time])
 		_last_income = Game.total_earned
 		_next_report += 300.0
 	if time >= minutes * 60.0:
 		set_physics_process(false)
 		get_tree().quit()
 		return
+	if shots and time >= _next_shot:
+		_next_shot += every
+		get_viewport().get_texture().get_image().save_jpg("%s/p%d_%04d.jpg" % [shots, skip, int(time)], 0.85)
 	if main.mode == main.Mode.MACHINE:
 		var machine: Machine = main.current
 		machine.input_fire = false
