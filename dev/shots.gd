@@ -218,6 +218,11 @@ func _ready() -> void:
 			main.crowd.invite()
 		await _wait(5.0)
 		await _shot("crowd")
+		for i in 2:
+			for guest: Visitor in main.crowd.visitors:
+				guest.poke()
+			await _wait(0.5)
+			await _shot("crowd_talk_%d" % i, "crowd")
 		main.machines.claw.won.emit(0, false)
 		main.crowd.cheer("claw", true)
 		await _wait(3.0)
@@ -368,6 +373,13 @@ func _ready() -> void:
 		await _wait(0.8)
 		await _shot("eager_2", "eager")
 		main.leave()
+	if _wants("front"):
+		for i in 3:
+			main.player.global_position = Vector3([-13.0, -3.0, 8.0][i], 0, -1.0)
+			main.player.reset_physics_interpolation()
+			main.turn_view(PI + [0.0, 0.25, 0.0][i], -0.06)
+			await _wait(0.4)
+			await _shot("front_%d" % i, "front")
 	if _wants("rocket") and shop == 5:
 		main.player.global_position = Vector3(-13.0, 0, -4.4)
 		main.player.reset_physics_interpolation()

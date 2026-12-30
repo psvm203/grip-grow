@@ -1828,6 +1828,35 @@ func _check_poking() -> void:
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
 
 
+func _check_gossip() -> void:
+	var fits := func(line: String) -> bool: return line.count("\n") <= 1 and Array(line.split("\n")).all(func(row: String) -> bool: return row.length() <= 14) and not line.contains("%")
+	for shop in Data.SHOPS.size():
+		Game.levels.shop = shop
+		var place := Shop.create(shop)
+		add_child(place)
+		for tip: Array in Gossip.TIPS[shop]:
+			check(place.toys.any(func(toy: Dictionary) -> bool: return toy.kind == tip[0]), "%s에 %s이 있다" % [Data.SHOPS[shop], tip[0]])
+		place.free()
+		for doll in Data.PLAIN_DOLLS.size():
+			check(fits.call(Gossip.about(doll)), "구경꾼의 말이 말풍선에 들어간다: " + Gossip.about(doll))
+		check((Gossip.CHAT + Gossip.tips(shop)).all(fits), "구경꾼의 말이 짧다")
+	Game.levels.shop = 0
+	var mine: Array = Data.dolls_of("claw")
+	same(Gossip.news(), [] as Array[String], "아무 일이 없으면 소식도 없다")
+	check(Gossip.about(Data.dolls_of("hoop")[0]).contains("우주"), "아직 가 보지 못한 가게를 귀띔한다")
+	Game.collected[mine[0]] = 3
+	check(Gossip.about(mine[0]).contains("3개"), "저와 닮은 인형을 몇 개 뽑았는지 안다")
+	Game.lucky = "claw"
+	check(Gossip.news()[0].contains("인형 뽑기"), "행운의 기계를 알려 준다")
+	Game.lucky = ""
+	Game.collected[mine[0]] = 0
+	var last := ""
+	for i in 40:
+		var line := Gossip.pick(mine[0], last)
+		check(line != last and not line.is_empty(), "같은 말을 잇달아 하지 않는다")
+		last = line
+
+
 func _check_crowd() -> void:
 	Game.reset()
 	main.build_world()
@@ -1872,6 +1901,7 @@ func _check_crowd() -> void:
 	Input.action_release("up")
 	main.player.global_position.z += 6.0
 	check(await until(func() -> bool: return guest.dodged() == Vector3.ZERO, 3.0), "지나가면 제자리로 돌아온다")
+	_check_gossip()
 	guest.life = 0.0
 	var before := crowd.visitors.size()
 	check(await until(func() -> bool: return crowd.visitors.size() == before - 1, 9.0), "구경을 마치면 돌아간다")

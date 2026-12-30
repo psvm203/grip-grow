@@ -4,9 +4,10 @@ extends Node3D
 
 const SPEED := 1.7
 const HOP := 0.6
-const LINES: Array[String] = ["구경하러 왔어요!", "저도 뽑고 싶어요!", "여기 재밌네요!", "어떤 인형이\n제일 귀해요?", "앗, 간지러워요!", "친구한테도\n알려 줘야지!"]
 const CHEERS: Array[String] = ["우와아!", "또 뽑았다!", "대단해요!", "한 번 더!", "최고예요!"]
 
+## 어떤 인형인지.
+var doll := randi() % Data.PLAIN_DOLLS.size()
 ## 멈춰 서서 바라볼 곳.
 var look := Vector3.ZERO
 ## 이 자리에 더 머물 시간과, 가게에 더 머물 시간(초).
@@ -31,6 +32,7 @@ var _steps := 1
 var _joy := 0.0
 var _phase := randf() * 9.0
 var _grown := 0.0
+var _last_line := ""
 
 
 static func create(at: Vector3) -> Visitor:
@@ -45,7 +47,7 @@ func _ready() -> void:
 	_size = randf_range(0.78, 1.0)
 	_body = Node3D.new()
 	add_child(_body)
-	var look_of := {"doll": randi() % Data.PLAIN_DOLLS.size(), "wear": randi() % Data.WEARS.size(), "wear_color": randi() % Data.PALETTE.size()}
+	var look_of := {"doll": doll, "wear": randi() % Data.WEARS.size(), "wear_color": randi() % Data.PALETTE.size()}
 	var toy := DrawerCabinet.dressed_doll(look_of, _size, Vector3.ZERO)
 	_body.add_child(toy)
 	_jelly = Jelly.new(toy)
@@ -93,7 +95,8 @@ func dance(seconds: float) -> void:
 func poke() -> void:
 	_jelly.kick(2.2)
 	_joy = 0.6
-	_bubble.say(LINES.pick_random())
+	_last_line = Gossip.pick(doll, _last_line)
+	_bubble.say(_last_line)
 	Sfx.play("giggle", -4.0, randf_range(0.8, 1.25))
 	Effects.burst(get_parent(), to_global(Vector3(0, _size, 0.2) + dodged()), Color.WHITE, 5, "heart", 1.8, 0.14)
 

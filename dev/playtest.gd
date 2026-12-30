@@ -9,6 +9,9 @@ const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "
 
 ## 이만큼 모으면 팔러 간다.
 const ENOUGH := 20
+## 기계마다 이만큼(초) 해 보고 벌이를 재고, 이만큼 지나면 다시 해 본다.
+const TRY_TIME := 40.0
+const RETRY_TIME := 900.0
 
 var minutes := 20.0
 var skip := 0
@@ -24,6 +27,11 @@ var _last_income := 0.0
 var _next_report := 300.0
 var _fever_time := 0.0
 var _next_errand := 0.0
+var _rates := {}
+var _retry := {}
+var _spent := 0.0
+var _earned := 0.0
+var _leave_now := false
 
 
 func _ready() -> void:
@@ -48,6 +56,9 @@ func _ready() -> void:
 	main.capture_mouse = false
 	add_child(main)
 	main.start_game()
+	Game.doll_won.connect(func(doll: int, kind: String) -> void:
+		if main.current and main.current.kind == kind:
+			_earned += Game.doll_price(Data.plain(doll)))
 	Game.upgraded.connect(func(id: String) -> void:
 		print("PLAY %5.1f분 %s %d (인형 %d)" % [time / 60.0, id, Game.level(id), Game.total_dolls])
 		if id == "shop":
@@ -77,21 +88,27 @@ func _steer(way: Vector2) -> void:
 			Input.action_release(pair[0])
 
 
-## 지금 실력으로 가장 많이 버는 기계(전용 업그레이드가 가장 많이 된 기계).
+## 해 보니 가장 많이 벌리는 기계. 이따금 다른 기계도 다시 해 본다.
 func _best_machine() -> String:
-	var best := "claw"
-	var most := -1.0
-	for kind in Data.KINDS:
-		if not Game.has_machine(kind):
-			continue
-		var levels := 0.0
-		for item in Data.UPGRADES:
-			if item.cat == kind:
-				levels += float(Game.level(item.id)) / item.max
-		if levels > most + 0.5:
-			most = levels
-			best = kind
-	return best
+	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return Game.has_machine(kind) and main.stations.has(kind))
+	for kind: String in kinds:
+		if time >= float(_retry.get(kind, 0.0)):
+			return kind
+	kinds.sort_custom(func(a: String, b: String) -> bool: return _rates.get(a, 0.0) > _rates.get(b, 0.0))
+	return kinds[0]
+
+
+## 기계 앞에서 보낸 시간과 뽑은 인형의 값으로 벌이를 잰다. 가끔 나오는 반짝이 인형은 보통 인형으로 친다.
+func _measure(kind: String, delta: float) -> void:
+	_spent += delta
+	if _spent < TRY_TIME:
+		return
+	_rates[kind] = _earned / _spent
+	_retry[kind] = time + RETRY_TIME
+	_spent = 0.0
+	_earned = 0.0
+	if _best_machine() != kind:
+		_leave_now = true
 
 
 func _physics_process(delta: float) -> void:
@@ -100,6 +117,7 @@ func _physics_process(delta: float) -> void:
 	if time >= _next_report or time >= minutes * 60.0:
 		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d, 피버 %d%%, 미션 %d" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls, 100.0 * _fever_time / time, Game.missions_done])
 		_last_income = Game.total_earned
+		print("PLAY 벌이(인형 값/분): ", _rates.keys().map(func(kind: String) -> String: return "%s %s" % [kind, Data.short(_rates[kind] * 60.0)]))
 		_next_report += 300.0
 	if time >= minutes * 60.0:
 		set_physics_process(false)
@@ -114,8 +132,10 @@ func _physics_process(delta: float) -> void:
 		if main.is_physics_processing():
 			main.set_physics_process(false)
 		bot.drive(delta)
+		_measure(machine.kind, delta)
 		var full := main.conveyor == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
-		if not machine.busy() and (full or not Game.can_play() or Game.can_buy(_cheapest())):
+		if not machine.busy() and (_leave_now or full or not Game.can_play() or Game.can_buy(_cheapest())):
+			_leave_now = false
 			machine.clear_input()
 			main.leave()
 			main.set_physics_process(true)
