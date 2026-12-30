@@ -18,6 +18,8 @@ const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2":
 const RUSH_FROM := 4.0
 const RUSH_FOV := 9.0
 const LEAN := 0.0042
+## 한 번에 뽑은 개수를 알리는 글자의 자리. 이어서 뽑기를 축하하는 글자와 겹치지 않게 아래에 둔다.
+const MANY_AT := Vector3(-0.1, 1.12, 1.0)
 ## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
@@ -70,6 +72,7 @@ var _contest_tick := 0
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
+var _many_text: Label3D
 ## 마지막으로 친구를 건드린 때(밀리초).
 var _waved_at := 0
 
@@ -498,6 +501,7 @@ func _place_machine(key: String) -> void:
 	machine.sound.connect(_on_machine_sound.bind(machine))
 	machine.impact.connect(_on_machine_impact.bind(machine))
 	machine.streak_reached.connect(_on_streak.bind(machine))
+	machine.many_won.connect(_on_many.bind(machine))
 	machine.won.connect(func(doll: int, boxed: bool) -> void:
 		if machine == current:
 			showcase.offer(doll, Game.collected[doll] == 0, boxed)
@@ -637,8 +641,7 @@ func _on_machine_message(text: String, color: Color, machine: Machine) -> void:
 
 func _on_machine_sound(sound: String, machine: Machine) -> void:
 	if machine == current:
-		# 이어서 뽑을수록 소리가 높아진다.
-		Sfx.play(sound, 0.0, 1.0 + 0.05 * mini(machine.streak, 8) if sound == "win" else 1.0)
+		Sfx.play(sound, 0.0, machine.win_pitch() if sound == "win" else 1.0)
 	elif sound == "win" and mode != Mode.TITLE:
 		Sfx.play(sound, -14.0)
 	if sound == "win":
@@ -662,6 +665,15 @@ func _on_streak(count: int, machine: Machine) -> void:
 	Effects.confetti(world, at, mini(20 + count * 8, 90), 0.8)
 	Effects.float_text(world, at, "%d연속!" % count, Color.from_hsv(fposmod(0.13 - 0.06 * (count - Machine.STREAK_CHEER), 1.0), 0.42, 1.0), minf(0.17 + 0.012 * count, 0.3))
 	Sfx.play("fever_end", -4.0, 1.0 + 0.06 * mini(count - Machine.STREAK_CHEER, 8))
+
+
+## 한 번에 여러 개가 쏟아지면 몇 개째인지 크게 센다. 같은 글자를 고쳐 가며 키운다.
+func _on_many(count: int, machine: Machine) -> void:
+	if machine != current:
+		return
+	if is_instance_valid(_many_text):
+		_many_text.free()
+	_many_text = Effects.float_text(world, machine.to_global(MANY_AT), "한 번에 %d개!" % count, Color("fff0a8").lerp(Color("ff9ec4"), minf((count - 2) / 6.0, 1.0)), minf(0.1 + 0.01 * count, 0.17))
 
 
 ## 인형이 나온 기계 앞에 반짝이를 뿌린다.

@@ -338,6 +338,12 @@ func _ready() -> void:
 		main.current.release(1)
 		await _wait(0.45)
 		await _shot("streak")
+		await _wait(1.6)
+		for i in 5:
+			main.current.release(1 + i)
+			await _wait(0.12)
+		await _wait(0.25)
+		await _shot("many")
 		main.leave()
 	if _wants("jackpot"):
 		main.player.global_position = main.stations.exchange.pad_position()

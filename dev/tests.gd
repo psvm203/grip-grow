@@ -1909,7 +1909,9 @@ func _check_streak() -> void:
 	await wait(0.4)
 	var claw: Machine = main.current
 	var cheers: Array[int] = []
+	var many: Array[int] = []
 	claw.streak_reached.connect(func(count: int) -> void: cheers.append(count))
+	claw.many_won.connect(func(count: int) -> void: many.append(count))
 	for i in 5:
 		claw._attempt_wins = 0
 		claw.release(0)
@@ -1920,6 +1922,12 @@ func _check_streak() -> void:
 	claw.release(0)
 	claw.finish_attempt()
 	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
+	same(many, [2, 2, 2, 2, 2], "한 번에 여러 개를 뽑으면 몇 개째인지 알린다")
+	claw._attempt_wins = 0
+	for i in 4:
+		claw.release(i)
+	same([many.slice(5), main._many_text.text if is_instance_valid(main._many_text) else ""], [[2, 3, 4], "한 번에 4개!"], "한 번에 뽑은 개수를 이어서 센다")
+	check(claw.win_pitch() > 1.2, "한 번에 많이 뽑을수록 소리가 높아진다")
 	await press("back")
 	Game.trays.clear()
 

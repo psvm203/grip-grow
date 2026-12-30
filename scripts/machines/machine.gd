@@ -15,6 +15,8 @@ signal impact(at: Vector3, power: float, color: Color)
 signal won(doll: int, boxed: bool)
 ## 한 번도 놓치지 않고 이어서 뽑은 횟수가 STREAK_CHEER 이상이다.
 signal streak_reached(count: int)
+## 한 번에 여러 개를 뽑았다. 두 번째 인형부터 나올 때마다 알린다.
+signal many_won(count: int)
 
 const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
@@ -306,6 +308,13 @@ func release(doll: int) -> void:
 	# 한 번도 놓치지 않고 이어서 뽑으면 축하한다.
 	if _attempt_wins == 1 and streak + 1 >= STREAK_CHEER:
 		streak_reached.emit(streak + 1)
+	if _attempt_wins > 1:
+		many_won.emit(_attempt_wins)
+
+
+## 이어서 뽑을수록, 한 번에 많이 뽑을수록 높아지는 소리의 높이.
+func win_pitch() -> float:
+	return 1.0 + 0.05 * mini(streak, 8) + 0.07 * mini(maxi(_attempt_wins - 1, 0), 9)
 
 
 func update_tray() -> void:
