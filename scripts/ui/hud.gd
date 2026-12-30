@@ -731,6 +731,8 @@ func _on_album(doll: int, step: int) -> void:
 	var info := Data.DOLLS[doll]
 	var bonus := Game.album_bonus(doll, step)
 	var text := "새 인형 %s! 수입 +%d%%p" % [info.name, bonus] if step == 0 else "%s %d개 달성! 수입 +%d%%p" % [info.name, Data.ALBUM_STEPS[step], bonus]
+	if not Data.is_shiny(doll) and Data.ALBUM_STEPS[step] == DollStories.SECRET_AT:
+		text += " 비밀 이야기도 열렸어요"
 	toast(text, Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 

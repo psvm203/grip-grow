@@ -99,7 +99,7 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool,
 	pending += price
 	_toys += 1
 	if not wanted:
-		_talk(doll)
+		_talk(doll, wanted)
 	var spot := SPOTS[_next % SPOTS.size()]
 	_next += 1
 	var start := to_local(from)
@@ -146,11 +146,11 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool,
 
 
 ## 점원이 말을 건다. 연달아 팔 때는 앞의 말이 끝난 뒤에, 귀한 인형이면 조금 일찍 다음 말을 한다.
-func _talk(doll: int) -> void:
-	var rare := int(Data.DOLLS[doll].grade) >= KeeperTalk.RARE
+func _talk(doll: int, wanted: bool) -> void:
+	var rare := wanted or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= KeeperTalk.RARE
 	if muted or _talk_wait > (1.2 if rare else 0.0) or global_position.distance_to(watch) > TALK_DISTANCE:
 		return
-	_said = KeeperTalk.pick(Game.level("shop"), doll, Game.bag.size() + 1 >= MANY, _said)
+	_said = KeeperTalk.pick(Game.level("shop"), doll, Game.bag.size() + 1 >= MANY, wanted, _said)
 	_talk_wait = SpeechBubble.time_for(_said) + 0.6
 	_bubble.say(_said)
 	var voice := create_tween()

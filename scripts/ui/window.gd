@@ -64,5 +64,10 @@ func close() -> void:
 		closed.emit()
 
 
+## 창 안에서 한 걸음 물러난다. 물러날 곳이 없으면 false이고, 그때는 창을 닫는다.
+func step_back() -> bool:
+	return false
+
+
 func refresh() -> void:
 	pass

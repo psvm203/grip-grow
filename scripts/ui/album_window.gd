@@ -4,6 +4,8 @@ extends GameWindow
 
 var _grid: GridContainer
 var _bonus: Label
+var _page: DollPage
+var _shade: ColorRect
 
 
 func _ready() -> void:
@@ -12,7 +14,7 @@ func _ready() -> void:
 	_bonus = Ui.label("", 25, Color("3f9a6b"))
 	chip.add_child(_bonus)
 	add_to_title(chip)
-	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p, 반짝이 인형을 뽑으면 +%d%%p 늘어나요." % (Data.ALBUM_BONUS + [Data.ALBUM_SHINY]), 21, Ui.SOFT))
+	body.add_child(Ui.label("같은 인형을 1개, 10개, 100개 모으면 수입이 +%d, +%d, +%d%%p, 반짝이 인형을 뽑으면 +%d%%p 늘어나요. 인형을 눌러 이야기를 읽어 보세요." % (Data.ALBUM_BONUS + [Data.ALBUM_SHINY]), 21, Ui.SOFT))
 	_grid = GridContainer.new()
 	_grid.columns = 8
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -23,6 +25,34 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(_grid)
 	body.add_child(scroll)
+	# 인형을 고르면 도감 위에 겹쳐 보여 준다.
+	_shade = ColorRect.new()
+	_shade.color = Color(0.36, 0.27, 0.42, 0.35)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.visible = false
+	_shade.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			_page.close())
+	add_child(_shade)
+	_page = DollPage.new()
+	_page.closed.connect(func() -> void: _shade.visible = false)
+	add_child(_page)
+
+
+func close() -> void:
+	_page.close()
+	super()
+
+
+func step_back() -> bool:
+	var was_open := _page.visible
+	_page.close()
+	return was_open
+
+
+func read(doll: int) -> void:
+	_shade.visible = true
+	_page.show_doll(doll)
 
 
 func refresh() -> void:
@@ -41,6 +71,13 @@ func _make_card(doll: int) -> Control:
 	card.add_theme_stylebox_override("panel", Ui.box(Color.WHITE if count > 0 else Color("f4eef6"), 18, 8, 3, color.lerp(Color.WHITE, 0.35 if count > 0 else 0.75)))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size.y = 158
+	if count > 0:
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				Sfx.play("click")
+				read(doll))
+		card.mouse_entered.connect(func() -> void: Ui.pop(card, 1.04))
 	var rows := Ui.column(1)
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(rows)
@@ -67,6 +104,9 @@ func _make_card(doll: int) -> Control:
 	var star := Ui.icon("ui_star", 15)
 	star.modulate = Color.WHITE if Game.collected[shiny] > 0 else Color(0.6, 0.55, 0.65, 0.45)
 	steps.add_child(_pip(star, Game.collected[shiny] > 0))
+	# 카드의 어디를 눌러도 되게 한다.
+	for part: Control in card.find_children("*", "Control", true, false):
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return card
 
 

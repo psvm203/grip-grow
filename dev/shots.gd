@@ -174,6 +174,21 @@ func _ready() -> void:
 		await _shot("trophy")
 		await _wait(2.0)
 		await _shot("trophy_shelf", "trophy")
+	if _wants("page"):
+		for item: Array in [["page", 2, false], ["page_shiny", 0, true]]:
+			Game.collected[Data.shiny(item[1])] = 1
+			Game.collected[item[1]] = 12 if item[2] else 7
+			main.hud.album.open()
+			main.hud.album.read(item[1])
+			if item[2]:
+				main.hud.album._page._golden = true
+				main.hud.album.read(item[1])
+			await _wait(1.6)
+			if item[2]:
+				main.hud.album._page.poke()
+				await _wait(0.1)
+			await _shot(item[0], "page")
+			main.hud.album.close()
 	for item: Array in [["upgrade", main.hud.upgrades], ["album", main.hud.album], ["settings", main.hud.settings]]:
 		if _wants(item[0]):
 			item[1].open()

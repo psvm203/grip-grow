@@ -266,7 +266,7 @@ func _test_rules() -> void:
 	Game.reset()
 	same(Game.missions.size(), 3, "미션 3개")
 	for shop in Data.SHOPS.size():
-		for mood in 3:
+		for mood in 5:
 			for doll in Data.DOLLS.size():
 				for line: String in KeeperTalk.LINES[shop][mood]:
 					var said := KeeperTalk.fill(line, Data.DOLLS[doll].name)
@@ -1301,6 +1301,7 @@ func _test_fun() -> void:
 	await wait(0.1)
 	same(main.cabinet.trophies.get_child_count(), 1, "서랍장 위에 트로피가 놓인다")
 	check(main.showcase._busy, "트로피를 화면에 크게 보여 준다")
+	await _check_stories()
 
 
 func _check_shiny() -> void:
@@ -1486,6 +1487,37 @@ func _check_trophies() -> void:
 	for i in Data.TROPHIES.size():
 		check(ResourceLoader.exists("res://assets/models/dolls/%s.glb" % Data.TROPHIES[i][1]), "트로피 인형 %s" % Data.TROPHIES[i][1])
 	check(Data.TROPHIES[-1][0] == Data.GOAL, "마지막 트로피는 목표와 같다")
+
+
+func _check_stories() -> void:
+	for doll in Data.PLAIN_DOLLS.size():
+		var stories: Array = DollStories.STORIES.get(Data.PLAIN_DOLLS[doll].id, [])
+		check(stories.size() == 2 and stories.all(func(text: String) -> bool: return text.length() > 15 and text.length() < 80), "%s의 이야기" % Data.PLAIN_DOLLS[doll].name)
+	Game.collected.fill(0)
+	Game.collected[0] = 3
+	Game.collected[4] = 12
+	Game.collected[Data.shiny(4)] = 1
+	main.hud.open_album()
+	await wait(0.3)
+	var album: AlbumWindow = main.hud.album
+	var page: DollPage = album._page
+	var card: Control = album._grid.get_child(1)
+	await click(get_viewport().get_screen_transform() * card.get_global_rect().get_center())
+	check(not page.visible, "아직 뽑지 못한 인형은 열리지 않는다")
+	card = album._grid.get_child(0)
+	await click(get_viewport().get_screen_transform() * card.get_global_rect().get_center())
+	same([page.visible, page.doll], [true, 0], "뽑은 인형을 누르면 이야기를 읽는다")
+	page.browse(1)
+	same(page.doll, 4, "뽑은 인형끼리만 넘긴다")
+	page.browse(1)
+	same(page.doll, 0, "끝에서 처음으로 돌아온다")
+	page.poke()
+	await wait(0.1)
+	check(page._toy.scale != Vector3.ONE and page._toy.is_inside_tree(), "콕 찌르면 출렁인다")
+	await press("back")
+	same([page.visible, album.visible], [false, true], "나가기를 누르면 도감으로 돌아간다")
+	await press("back")
+	same(album.visible, false, "한 번 더 누르면 도감을 닫는다")
 
 
 ## 방 주인이 보낸 소식으로 손님의 화면에서도 같은 일이 벌어진다.

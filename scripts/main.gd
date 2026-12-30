@@ -590,7 +590,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if mode == Mode.TITLE:
 		if hud.open_window():
-			if event.is_action_pressed("back"):
+			if event.is_action_pressed("back") and not hud.open_window().step_back():
 				hud.close_windows()
 		elif event.is_action_pressed("action"):
 			start_game()
@@ -606,7 +606,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("back"):
 		if hud.open_window():
-			hud.close_windows()
+			if not hud.open_window().step_back():
+				hud.close_windows()
 		elif mode == Mode.WALK:
 			hud.open_settings()
 		else:
