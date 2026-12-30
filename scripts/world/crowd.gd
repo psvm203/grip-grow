@@ -71,7 +71,11 @@ func _process(delta: float) -> void:
 		if visitor.life <= 0.0:
 			visitor.leave(_door())
 		elif visitor.stay <= 0.0 or visitor.position.distance_to(game.player.global_position) < SPACE:
-			_send(visitor, game.current.key if game.current and randf() < FOLLOW else "")
+			# 내가 하는 기계 옆에 이미 섰으면 그대로 지켜본다.
+			if game.current and _is_beside(visitor, game.current.global_position):
+				visitor.stay = randf_range(5.0, 14.0)
+			else:
+				_send(visitor, game.current.key if game.current and randf() < FOLLOW else "")
 
 
 ## 주인공이 걸어가는 앞이거나 주인공의 눈앞을 지나가는 중이면 옆으로 비켜 설 만큼.
@@ -167,12 +171,16 @@ func _is_free(at: Vector3, visitor: Visitor, doorstep: Array[Vector3] = []) -> b
 	return true
 
 
+func _is_beside(visitor: Visitor, machine_at: Vector3) -> bool:
+	return not visitor.way_out.is_empty() and visitor.position.distance_to(machine_at) < BESIDE
+
+
 ## key 기계를 시작했다. 가까이 있던 구경꾼이 옆으로 와서 들여다본다.
 func gather(key: String) -> void:
 	if not game.machines.has(key):
 		return
 	var at: Vector3 = game.machines[key].global_position
-	var idle := visitors.filter(func(visitor: Visitor) -> bool: return visitor.is_idle() and (visitor.way_out.is_empty() or visitor.position.distance_to(at) > BESIDE))
+	var idle := visitors.filter(func(visitor: Visitor) -> bool: return visitor.is_idle() and not _is_beside(visitor, at))
 	idle.sort_custom(func(a: Visitor, b: Visitor) -> bool: return a.position.distance_to(at) < b.position.distance_to(at))
 	for visitor: Visitor in idle.slice(0, GATHER):
 		_send(visitor, key)

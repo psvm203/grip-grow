@@ -1920,10 +1920,14 @@ func _check_crowd() -> void:
 	await click()
 	check(main.current != null, "기계를 시작한다")
 	var beside := func() -> Array: return crowd.visitors.filter(func(one: Visitor) -> bool: return one.is_idle() and not one.way_out.is_empty() and one.position.distance_to(main.machines.claw.global_position) < Crowd.BESIDE)
-	check(await until(func() -> bool: return beside.call().size() >= Crowd.GATHER, 14.0), "기계를 시작하면 구경꾼이 양옆으로 온다")
+	var sides := func() -> Array: return beside.call().map(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x > 0.0)
+	check(await until(func() -> bool: return sides.call().has(true) and sides.call().has(false), 14.0), "기계를 시작하면 구경꾼이 양옆으로 온다")
 	for one: Visitor in beside.call():
 		check(absf(main.machines.claw.to_local(one.position).x) > 1.4, "기계에 끼지 않는다")
-	check(beside.call().any(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x < 0.0) and beside.call().any(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x > 0.0), "양쪽에 고르게 선다")
+	var stayer: Visitor = beside.call()[0]
+	stayer.stay = 0.0
+	await wait(0.2)
+	check(stayer.is_idle() and stayer.stay > 1.0, "하는 동안에는 자리를 지킨다")
 	main.machines.claw.attempt_ended.emit(0)
 	check(beside.call().all(func(one: Visitor) -> bool: return one._sad > 0.0), "놓치면 함께 아쉬워한다")
 	check(crowd._sigh > 0.0, "번번이 아쉬워하지는 않는다")
