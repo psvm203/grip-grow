@@ -17,6 +17,9 @@ const BRAKE := 1.5
 const CARRY_BRAKE := 3.0
 ## 놓치기 전에 인형이 미끄러지는 시간(초). 이때 한 번 더 누르면 꽉 쥐어 놓치지 않는다. 쥘 때마다 짧아진다.
 const SLIDE_TIME: Array[float] = [0.6, 0.45, 0.32]
+## 처음 이만큼(개)을 뽑을 때까지는, 놓칠 때마다 다음 인형이 이만큼 덜 미끄러진다.
+const FIRST_DOLLS := 3
+const FIRST_HELP := 0.17
 ## 집게와 이만큼(m) 가까우면 가장 많이, 이보다 멀면 전혀 기울이지 않는다.
 const LOOK_NEAR := 0.16
 const LOOK_FAR := 0.46
@@ -55,6 +58,8 @@ var _trolley: Node3D
 var _rail: Node3D
 var _face: MeshInstance3D
 var _face_size := 1.0
+## 이어서 놓친 횟수.
+var misses := 0
 ## 이번 판에 꽉 쥔 횟수.
 var squeezes := 0
 var _cramp := 0.0
@@ -263,6 +268,7 @@ func busy() -> bool:
 
 
 func finish_attempt() -> void:
+	misses = 0 if _attempt_wins > 0 else misses + 1
 	super()
 	trick("streak_claw", streak)
 
@@ -385,6 +391,8 @@ func _grab() -> void:
 		var body: RigidBody3D = near[i].body
 		var doll: int = body.get_meta("doll")
 		var chance := hold_chance(Data.DOLLS[doll].grade, 1.0 - near[i].distance / radius)
+		if played and Game.total_dolls < FIRST_DOLLS:
+			chance += FIRST_HELP * misses
 		var angle := TAU * i / 5.0
 		var spread := 0.0 if i == 0 else 0.13
 		body.freeze = true

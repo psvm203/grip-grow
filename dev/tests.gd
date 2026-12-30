@@ -1697,6 +1697,29 @@ func _check_squeeze() -> void:
 	await until(func() -> bool: return claw.state == ClawMachine.State.MOVE, 6.0)
 	same(claw.streak, 0, "놓치면 이어서 뽑은 횟수가 0이 된다")
 
+	# 처음 몇 개를 뽑을 때까지는 이어서 놓칠수록 덜 미끄러진다.
+	same(claw.misses, 1, "이어서 놓친 횟수를 센다")
+	await until(claw.settled, 6.0)
+	var dolls_were := Game.total_dolls
+	var firm := [0, 0]
+	for turn in 60:
+		Game.total_dolls = 0 if turn % 2 == 0 else ClawMachine.FIRST_DOLLS
+		claw.misses = 6
+		claw._held.clear()
+		body = claw.bodies[0]
+		claw.claw_at = claw._flat(body)
+		claw.height = body.position.y + ClawMachine.REACH * claw._hub.scale.x
+		claw._grab()
+		firm[turn % 2] += int(claw._held[0].slip == INF)
+		body.collision_layer = 2
+		body.collision_mask = 2
+		body.freeze = false
+	claw._held.clear()
+	claw.misses = 0
+	claw.height = ClawMachine.TOP
+	Game.total_dolls = dolls_were
+	check(firm[0] == 30 and firm[1] < 22, "처음 하는 사람은 오래 헤매지 않는다(%d, %d)" % firm)
+
 	# 로봇도 가끔은 꽉 쥔다.
 	var bot := MachineBot.new(claw)
 	var saves := 0
