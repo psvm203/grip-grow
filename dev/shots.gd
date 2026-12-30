@@ -225,6 +225,16 @@ func _ready() -> void:
 		await _shot("crowd_cheer", "crowd")
 	if _wants("perf"):
 		await _measure()
+	if _wants("aura"):
+		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
+			main.player.global_position = main.stations[kind].pad_position()
+			main.player.reset_physics_interpolation()
+			await _wait(0.1)
+			main._interact()
+			await _wait(1.0)
+			await _shot("aura_" + kind, "aura")
+			main.leave()
+			await _wait(0.2)
 	if _wants("away"):
 		Game.levels.auto_claw = 1
 		Game.away = 3000.0

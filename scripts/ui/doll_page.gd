@@ -92,6 +92,7 @@ func _dress() -> void:
 	if is_instance_valid(_toy):
 		_toy.queue_free()
 	_toy = Toys.doll(Data.shiny(doll) if _golden else doll, HEIGHT)
+	Toys.no_halo(_toy)
 	_stand.add_child(_toy)
 	_jelly = Jelly.new(_toy)
 	_glow.bg_color = Color("ffe9a8") if _golden else Data.GRADE_COLORS[Data.DOLLS[doll].grade].lerp(Color.WHITE, 0.62)

@@ -2,11 +2,15 @@ class_name Toys
 extends RefCounted
 ## 모델을 불러와 공용 재질을 입힌다. 같은 모델은 메시를 공유한다.
 
+## 이 등급부터 뒤에서 빛이 난다.
+const AURA_GRADE := 3
+
 static var _meshes := {}
 static var _soft: ShaderMaterial
 static var _glass: StandardMaterial3D
 static var _pastel := {}
 static var _twinkle: QuadMesh
+static var _aura: QuadMesh
 
 
 static func soft() -> ShaderMaterial:
@@ -48,17 +52,49 @@ static func make(path: String, scale := 1.0) -> MeshInstance3D:
 
 static func doll(index: int, size: float) -> MeshInstance3D:
 	var node := make("dolls/" + Data.shape(index), size)
-	_polish(node, Data.is_shiny(index))
+	_polish(node, index)
 	return node
 
 
 static func set_doll(node: MeshInstance3D, index: int) -> void:
 	node.mesh = mesh("dolls/" + Data.shape(index))
-	_polish(node, Data.is_shiny(index))
+	_polish(node, index)
+
+
+## 귀한 인형의 뒤에 등급 색 후광을 두른다. 반짝이 인형은 스스로 빛나므로 두르지 않는다.
+static func _halo(node: MeshInstance3D, index: int) -> void:
+	var grade: int = Data.DOLLS[index].grade
+	var old := node.get_node_or_null("Aura") as MeshInstance3D
+	if grade < AURA_GRADE or Data.is_shiny(index):
+		if old:
+			old.free()
+		return
+	if old == null:
+		old = MeshInstance3D.new()
+		old.name = "Aura"
+		if _aura == null:
+			_aura = QuadMesh.new()
+			_aura.size = Vector2.ONE * 1.7
+			var glow := ShaderMaterial.new()
+			glow.shader = load("res://shaders/aura.gdshader")
+			_aura.material = glow
+		old.mesh = _aura
+		old.position.y = 0.48
+		old.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(old)
+	old.set_instance_shader_parameter("color", Color(Data.GRADE_COLORS[grade], 0.62 + 0.1 * (grade - AURA_GRADE)))
+
+
+## 옷을 입고 서 있는 인형처럼 후광이 어울리지 않는 곳에서 지운다.
+static func no_halo(node: MeshInstance3D) -> void:
+	if node.has_node("Aura"):
+		node.get_node("Aura").free()
 
 
 ## 반짝이 인형은 금빛으로 칠하고 둘레에 별빛을 띄운다.
-static func _polish(node: MeshInstance3D, shiny: bool) -> void:
+static func _polish(node: MeshInstance3D, index: int) -> void:
+	var shiny := Data.is_shiny(index)
+	_halo(node, index)
 	if shiny == node.has_node("Twinkle"):
 		return
 	node.set_instance_shader_parameter("shiny", 1.0 if shiny else 0.0)

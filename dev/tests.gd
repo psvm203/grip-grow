@@ -1274,6 +1274,8 @@ func _test_auto() -> void:
 	main.start_game()
 	main.player.global_position = Vector3(0, 0, 4)
 	await wait(40.0)
+	# 윷놀이는 운이 나쁘면 몇 판을 이어서 지기도 하므로 조금 더 기다려 준다.
+	await until(func() -> bool: return Data.KINDS.all(func(kind: String) -> bool: return main.machines["auto_" + kind].wins > 0), 60.0)
 	var made := {}
 	for kind in Data.KINDS:
 		made[kind] = main.machines["auto_" + kind].wins
@@ -1325,6 +1327,7 @@ func _test_fun() -> void:
 	await _check_away()
 	await _check_crowd()
 	await _check_streak()
+	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
 	Game.collected[0] = 5
@@ -1872,6 +1875,17 @@ func _check_jackpot() -> void:
 	await stand_at("exchange")
 	check(await until(func() -> bool: return Game.coins == 150, 8.0), "덤까지 모두 챙긴다(%d)" % Game.coins)
 	same([Game.exchange_ready, main.exchange_show._hidden], [0, 0], "남는 크레딧이 없다")
+
+
+func _check_halo() -> void:
+	var node := Toys.doll(Game.doll_of("claw", 0), 0.3)
+	check(not node.has_node("Aura"), "흔한 인형은 빛나지 않는다")
+	for grade in range(1, Data.GRADES.size()):
+		Toys.set_doll(node, Game.doll_of("claw", grade))
+		same(node.has_node("Aura"), grade >= Toys.AURA_GRADE, "%s 등급의 후광" % Data.GRADES[grade])
+	Toys.set_doll(node, Data.shiny(Game.doll_of("claw", 6)))
+	same([node.has_node("Aura"), node.has_node("Twinkle")], [false, true], "반짝이 인형은 스스로 빛난다")
+	node.free()
 
 
 func _check_streak() -> void:

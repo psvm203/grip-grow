@@ -78,6 +78,7 @@ func refresh(index: int) -> void:
 
 static func dressed_doll(data: Dictionary, size: float, at: Vector3) -> Node3D:
 	var toy := Toys.doll(data.doll, size)
+	Toys.no_halo(toy)
 	toy.position = at
 	if data.wear > 0:
 		var info: Dictionary = Data.WEARS[data.wear]
