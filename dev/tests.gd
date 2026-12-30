@@ -266,7 +266,7 @@ func _test_rules() -> void:
 	Game.reset()
 	same(Game.missions.size(), 3, "미션 3개")
 	for shop in Data.SHOPS.size():
-		for mood in 5:
+		for mood in 6:
 			for doll in Data.DOLLS.size():
 				for line: String in KeeperTalk.LINES[shop][mood]:
 					var said := KeeperTalk.fill(line, Data.DOLLS[doll].name)
@@ -1295,6 +1295,7 @@ func _test_fun() -> void:
 	await _check_squeeze()
 	await _check_customer()
 	await _check_popping()
+	await _check_poking()
 	await _check_fever_shop()
 	Game.total_dolls = 9
 	Game.collected[0] = 5
@@ -1701,6 +1702,44 @@ func _check_popping() -> void:
 	check(not is_instance_valid(balloon), "터진 풍선은 사라진다")
 	Game.levels.card = 0
 	Game.fever_left = 0.0
+
+
+func _check_poking() -> void:
+	Game.levels.card = 0
+	var shop: Shop = main.shop
+	for toy in shop.toys:
+		check(Shop.bounds(0).has_point(Vector2(toy.node.position.x, toy.node.position.z)), "%s에 다가갈 수 있다" % toy.kind)
+	var index := shop.toys.find_custom(func(toy: Dictionary) -> bool: return toy.kind == "planter")
+	var planter: Node3D = shop.toys[index].node
+	main.player.global_position = Vector3(planter.position.x, 0, 4.2)
+	look_at_point(planter.position)
+	main.turn_view(main.look_yaw, -0.42)
+	await wait(0.1)
+	check(main._aims_toy(), "화분을 바라본다")
+	shop.toys[index].rest = 0.0
+	Game.coins = 0
+	await click()
+	await wait(0.04)
+	check(Game.coins == 1 and planter.scale != Vector3.ONE, "소품을 건드리면 말랑하게 눌리고 숨은 동전이 나온다")
+	await click()
+	same(Game.coins, 1, "동전은 한동안 다시 나오지 않는다")
+	await wait(1.5)
+	check(planter.scale.is_equal_approx(Vector3.ONE), "원래 모양으로 돌아온다")
+	shop.toys[index].rest = 0.0
+	Game.levels.card = 1
+	await click()
+	same(Game.coins, 1, "신용카드가 있으면 동전이 나오지 않는다")
+	Game.levels.card = 0
+	main.turn_view(main.look_yaw + PI, 0.3)
+	await wait(0.1)
+	check(not main._aims_toy(), "아무것도 없는 곳은 건드리지 못한다")
+
+	await stand_at("counter")
+	look_at_point(main.counter_show.to_global(CounterShow.KEEPER + Vector3(0, 1.0, 0)))
+	await wait(0.1)
+	main.counter_show._talk_wait = 0.0
+	await click()
+	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
 
 
 func _check_fever_shop() -> void:

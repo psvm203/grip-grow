@@ -36,7 +36,22 @@ const THEMES: Array[Dictionary] = [
 	},
 ]
 
+## 소품을 건드릴 수 있는 거리(m).
+const POKE_REACH := 4.2
+## 소품을 건드리면 나는 소리와 튀는 조각의 색: 이름 → [소리, 음높이, 색]
+const POKES := {
+	"trash_cans": ["clunk", 1.3, "cfe3ea"], "crates": ["bonk", 0.8, "f3d3a4"], "bench": ["bounce", 1.2, "f3d3a4"],
+	"planter": ["plop", 1.1, "a9e3b0"], "lamp_post": ["ching", 0.8, "fff0b3"], "notebooks_shelf": ["bill", 0.8, "ffc9dc"],
+	"pencils": ["tip", 0.9, "ffe28a"], "gumball": ["clink", 0.7, "ffb3cb"], "arcade": ["beep", 1.0, "b9a7f5"],
+	"dance_machine": ["cheer", 1.2, "ff9fc6"], "vending": ["dispense", 0.8, "a9d8f5"], "fountain": ["hop", 0.7, "a9e0fa"],
+	"mannequin": ["talk", 0.6, "f7d9c9"], "balloon_cart": ["spring", 0.7, "ffc2da"], "moon_rock": ["bounce", 0.7, "d3c7f5"],
+}
+## 소품에 다시 동전이 숨기까지 걸리는 시간(초): [가장 짧게, 가장 길게]
+const COIN_REST: Array[float] = [150.0, 320.0]
+
 var level := 0
+## 건드릴 수 있는 소품: {node, jelly, box(소품 기준), kind, rest(동전이 다시 숨기까지 남은 시간)}
+var toys: Array[Dictionary] = []
 var _spinners: Array[Dictionary] = []
 
 
@@ -71,6 +86,43 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	for item in _spinners:
 		(item.node as Node3D).rotate_object_local(item.axis, item.speed * delta)
+	for toy in toys:
+		toy.jelly.step(delta)
+		toy.rest = maxf(0.0, toy.rest - delta)
+
+
+## 바라보는 선이 node의 상자에 닿는 곳까지의 거리(m). 닿지 않으면 INF.
+static func aim_gap(node: Node3D, box: AABB, from: Vector3, way: Vector3) -> float:
+	var back := node.global_transform.affine_inverse()
+	var hit: Variant = box.intersects_ray(back * from, back.basis * way)
+	return INF if hit == null else (node.global_transform * (hit as Vector3)).distance_to(from)
+
+
+## 바라보고 있는 소품의 번호. 없으면 -1.
+func aimed_toy(from: Vector3, way: Vector3) -> int:
+	var best := -1
+	var nearest := POKE_REACH
+	for i in toys.size():
+		var gap := aim_gap(toys[i].node, toys[i].box, from, way)
+		if gap < nearest:
+			nearest = gap
+			best = i
+	return best
+
+
+## 소품을 톡 건드린다. 말랑하게 눌렸다 튀고, 숨어 있던 동전이 있으면 나온다. 동전이 나온 자리를 돌려준다(없으면 null).
+func poke(index: int) -> Variant:
+	var toy := toys[index]
+	var info: Array = POKES[toy.kind]
+	var node: Node3D = toy.node
+	var top: Vector3 = node.global_transform * ((toy.box as AABB).get_center() + Vector3(0, (toy.box as AABB).size.y * 0.5, 0))
+	toy.jelly.kick(2.4)
+	Sfx.play(info[0], 0.0, info[1])
+	Effects.burst(self, top, Color(info[2]), 9, "sparkle", 2.0, 0.16)
+	if toy.rest > 0.0:
+		return null
+	toy.rest = randf_range(COIN_REST[0], COIN_REST[1])
+	return top
 
 
 static func pattern(info: Array, wall: bool) -> ShaderMaterial:
@@ -161,6 +213,8 @@ func _prop(model: String, at: Vector3, turn := 0.0, size := 1.0) -> MeshInstance
 	add_child(node)
 	if bounds(level).has_point(Vector2(at.x, at.z)):
 		_block(node)
+		if POKES.has(model):
+			toys.append({"node": node, "jelly": Jelly.new(node), "box": node.mesh.get_aabb(), "kind": model, "rest": randf_range(0.0, COIN_REST[0])})
 	return node
 
 

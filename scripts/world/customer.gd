@@ -62,6 +62,18 @@ func go() -> void:
 		_set_out(Mood.LEAVING, position, DOOR)
 
 
+## 손님을 바라보고 있는지 알려 준다.
+func is_aimed(from: Vector3, way: Vector3) -> bool:
+	return mood == Mood.WAITING and Shop.aim_gap(self, AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, SIZE, 0.9)), from, way) < Shop.POKE_REACH
+
+
+## 손님을 톡 건드린다.
+func poke() -> void:
+	_jelly.kick(2.2)
+	Sfx.play("talk", 0.0, randf_range(1.1, 1.4))
+	Effects.burst(get_parent(), to_global(Vector3(0, SIZE, 0.2)), Color.WHITE, 5, "heart", 1.8, 0.14)
+
+
 ## 인형을 안는 자리(판매대 기준).
 static func arms() -> Vector3:
 	return STAGE + Vector3(0.1, 0.4, 0.4)

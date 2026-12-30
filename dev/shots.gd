@@ -164,6 +164,28 @@ func _ready() -> void:
 		main.leave()
 	if _wants("hits"):
 		await _hit_scenes()
+	if _wants("poke"):
+		for i in main.shop.toys.size():
+			var toy: Dictionary = main.shop.toys[i]
+			var spot: Vector3 = toy.node.position
+			var inside := Vector3(clampf(spot.x, -13.2, 14.0), 0, 0.6 if absf(spot.x) > 14.0 else 4.2)
+			if absf(spot.x) > 14.0:
+				inside.z = spot.z
+			main.player.global_position = inside
+			main.player.reset_physics_interpolation()
+			var way: Vector3 = spot + Vector3(0, 0.7, 0) - inside - Vector3(0, 1.6, 0)
+			main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			toy.rest = 0.0
+			await _wait(0.15)
+			main._interact()
+			await _wait(0.09)
+			await _shot("poke_%02d_%s" % [i, toy.kind], "poke")
+		main.player.global_position = main.stations.counter.pad_position()
+		main.turn_view(main.stations.counter.global_rotation.y, -0.05)
+		await _wait(0.2)
+		main.counter_show.poke()
+		await _wait(0.4)
+		await _shot("poke_keeper", "poke")
 	if _wants("lucky"):
 		Game.bring_luck()
 		Game.lucky = "push"

@@ -150,13 +150,31 @@ func _talk(doll: int, wanted: bool) -> void:
 	var rare := wanted or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= KeeperTalk.RARE
 	if muted or _talk_wait > (1.2 if rare else 0.0) or global_position.distance_to(watch) > TALK_DISTANCE:
 		return
-	_said = KeeperTalk.pick(Game.level("shop"), doll, Game.bag.size() + 1 >= MANY, wanted, _said)
+	_speak(KeeperTalk.pick(Game.level("shop"), doll, Game.bag.size() + 1 >= MANY, wanted, _said))
+
+
+func _speak(line: String) -> void:
+	_said = line
 	_talk_wait = SpeechBubble.time_for(_said) + 0.6
 	_bubble.say(_said)
 	var voice := create_tween()
 	for i in 4:
 		voice.tween_callback(Sfx.play.bind("talk", 0.0, randf_range(0.9, 1.2)))
 		voice.tween_interval(0.075)
+
+
+## 점원을 바라보고 있는지 알려 준다.
+func is_aimed(from: Vector3, way: Vector3) -> bool:
+	return Shop.aim_gap(self, AABB(KEEPER + Vector3(-0.45, 0.3, -0.45), Vector3(0.9, 1.6, 0.9)), from, way) < Shop.POKE_REACH
+
+
+## 점원을 톡 건드린다. 깡충거리며 한마디 한다.
+func poke() -> void:
+	_joy = maxf(_joy, 0.6)
+	_keeper_jelly.kick(2.2)
+	Effects.burst(self, to_global(KEEPER + Vector3(0, 1.62, 0.5)), Color.WHITE, 5, "heart", 1.8, 0.14)
+	if _talk_wait <= 0.6:
+		_speak(KeeperTalk.poked(Game.level("shop"), _said))
 
 
 ## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.

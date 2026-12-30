@@ -45,6 +45,7 @@ var cabinet: DrawerCabinet
 var current: Machine
 var atm_show: AtmShow
 var exchange_show: ExchangeShow
+var shop: Shop
 var counter_show: CounterShow
 var together: Together
 var customer: Customer
@@ -274,7 +275,8 @@ func build_world() -> void:
 	world.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(world)
 	var level := Game.level("shop")
-	world.add_child(Shop.create(level))
+	shop = Shop.create(level)
+	world.add_child(shop)
 	_apply_light(Shop.THEMES[level])
 	_add_station("atm", "machines/atm", "ATM", Vector3(1.4, 2.0, 1.0), Vector3(0, 0, 1.95), 2.36, Vector3(-16.1, 0, 3.4), PI / 2)
 	_add_station("exchange", "machines/exchanger", "크레딧 교환기", Vector3(1.3, 2.0, 0.95), Vector3(0, 0, 2.0), 2.56, Vector3(-14.4, 0, -6.4))
@@ -690,7 +692,8 @@ func _interact() -> void:
 		Net.pop(balloon.id)
 		return
 	var near := _near_station()
-	if near == null or not _faces(near):
+	if near == null or not _faces(near) or near.kind != "drawer" and not machines.has(near.kind):
+		_poke()
 		return
 	if near.kind == "drawer":
 		mode = Mode.DRAWER
@@ -705,6 +708,29 @@ func _interact() -> void:
 			return
 		Net.claim(near.kind)
 	_update_frozen()
+
+
+## 바라보고 있는 점원, 손님, 소품을 톡 건드린다. 소품에 숨어 있던 크레딧은 나만 갖는다.
+func _poke() -> void:
+	var way := -camera.global_basis.z
+	for friend: Node3D in [customer, counter_show]:
+		if friend.is_aimed(camera.global_position, way):
+			friend.poke()
+			return
+	var index := shop.aimed_toy(camera.global_position, way)
+	if index < 0:
+		return
+	var at: Variant = shop.poke(index)
+	if at != null and not Game.level("card"):
+		var amount := Data.COIN_VALUE[Game.level("coin")]
+		Game.add_credit(amount)
+		Sfx.play("coin")
+		Effects.set_icon(Effects.float_text(world, Vector3(at.x, minf(at.y + 0.3, 1.9), at.z), "+%d" % amount, Color("e9ecff"), 0.4), "ui_credit")
+
+
+func _aims_toy() -> bool:
+	var way := -camera.global_basis.z
+	return counter_show.is_aimed(camera.global_position, way) or customer.is_aimed(camera.global_position, way) or shop.aimed_toy(camera.global_position, way) >= 0
 
 
 ## 기계를 써도 되면 바로 조작을 시작한다. 그사이 다른 일을 하고 있으면 together가 기계를 다시 내놓는다.
@@ -1092,6 +1118,7 @@ func _update_guide(near: Station) -> void:
 			hint = "숫자 1을 눌러 '%s'를 사 보세요" % Data.upgrade("claw_aim").name
 		elif not Game.knows(goal[2]):
 			hint = goal[1]
+		ready = ready or _aims_toy()
 	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
 	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
 	if working and near.progress >= 0.0:
