@@ -297,6 +297,31 @@ func _ready() -> void:
 		await _shot("contest_end", "contest")
 		main.leave()
 		main.showcase.clear()
+	if _wants("wheel") and main.wheel:
+		main.player.global_position = Vector3(PrizeWheel.AT.x + 0.5, 0, PrizeWheel.AT.z - 2.9)
+		main.player.reset_physics_interpolation()
+		main.turn_view(PI + 0.1, -0.02)
+		Game.lamps = 1
+		await _wait(0.6)
+		await _shot("wheel_wait", "wheel")
+		Game.lamps = 3
+		await _wait(0.3)
+		await _shot("wheel_ready", "wheel")
+		main._interact()
+		await _wait(1.0)
+		await _shot("wheel_spin", "wheel")
+		Game.spin.slot = 6
+		main.wheel._spin = {}
+		await _wait(4.2)
+		await _shot("wheel_slow", "wheel")
+		await _wait(0.9)
+		await _shot("wheel_won", "wheel")
+		await _wait(1.5)
+		main.player.global_position = Vector3(-9.6, 0, 0.6)
+		main.player.reset_physics_interpolation()
+		main.turn_view(PI + 0.35, -0.05)
+		await _wait(0.5)
+		await _shot("wheel_far", "wheel")
 	if _wants("run"):
 		main.player.global_position = Vector3(-8, 0, 1.5)
 		main.player.reset_physics_interpolation()

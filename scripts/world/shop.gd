@@ -365,7 +365,7 @@ func _arcade() -> void:
 		_prop("arcade", Vector3(-16.1, 0, -3.4 + i * 1.25), 90.0)
 	for i in 4:
 		_prop("arcade", Vector3(16.7, 0, -4.4 + i * 1.25), -90.0)
-	_prop("dance_machine", Vector3(-7.8, 0, 6.3), 180.0, 0.55)
+	_prop("dance_machine", Vector3(2.2, 0, 6.3), 180.0, 0.55)
 	_prop("vending", Vector3(5.2, 0, 6.9), 180.0, 0.6)
 	_prop("vending", Vector3(6.5, 0, 6.9), 180.0, 0.6)
 	_door(Vector3(-11.6, 0, 7.66), Color("ff9fd6"))
@@ -389,7 +389,7 @@ func _mall() -> void:
 		_prop("mannequin", Vector3(16.6, 0, -3.8 + i * 1.3), -80.0)
 	for x: float in [-7.0, 4.6]:
 		_prop("planter", Vector3(x, 0, 6.8))
-	_prop("bench", Vector3(-8.8, 0, 6.8), 180.0)
+	_prop("bench", Vector3(-15.0, 0, 6.8), 180.0)
 	_prop("bench", Vector3(6.6, 0, 6.8), 180.0)
 	_door(Vector3(-12.2, 0, 7.66), Color("c9b7f5"))
 	for i in 8:

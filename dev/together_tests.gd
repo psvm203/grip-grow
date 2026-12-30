@@ -690,6 +690,22 @@ func _check_fun() -> void:
 	await wait(0.5)
 	check(Game.money > purse and Game.contest_best == 2, "상금을 받고 기록이 남는다")
 	same([await see(1, "Game.contest.is_empty()"), await see(1, "Game.contest_best"), await see(2, "Game.can_ring()"), await see(2, "main._contesting")], [true, 2, false, false], "모두에게서 대회가 끝난다")
+
+	# 손님이 돌린 돌림판의 인형은 그 손님의 가방에 들어간다.
+	Game.levels.shop = Data.WHEEL_SHOP
+	Game.lamps = Data.WHEEL_LAMPS
+	await wait(0.3)
+	same(await see(1, "Game.can_spin()"), true, "손님도 돌림판을 돌릴 수 있다")
+	var bag_was: int = await see(1, "Game.bag.size()")
+	await see(1, "Net.spin_wheel()")
+	await wait(0.3)
+	same([Game.spin.is_empty(), await see(2, "Game.spin.is_empty()"), await see(2, "Game.can_spin()")], [false, false, false], "모두에게 도는 모습이 보인다")
+	Game.levels.bag = 2
+	Game.spin.slot = 1
+	Game.spin_left = 0.05
+	await wait(0.5)
+	same([await see(1, "Game.bag.size()"), await see(2, "Game.spin.is_empty()")], [bag_was + 1, true], "인형은 돌린 사람의 가방에 들어간다")
+	same(await see(1, "Array(Game.bag)"), Game.guest(Net._members[await see(1, "Net.my_id()")]).bag, "방 주인도 그 가방을 똑같이 알고 있다")
 	Game.levels.shop = 0
 	Game.tray("claw").clear()
 	Game.tray_changed.emit("claw")

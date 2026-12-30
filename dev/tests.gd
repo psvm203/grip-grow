@@ -1342,6 +1342,7 @@ func _test_fun() -> void:
 	await _check_crowns()
 	await _check_bought()
 	await _check_contest()
+	await _check_wheel()
 	_check_halo()
 	await _check_fever_shop()
 	Game.total_dolls = 9
@@ -1526,6 +1527,19 @@ func _check_tricks() -> void:
 	same(Game.mission_text(Game.missions[0]), "인형 뽑기에서 3번 이어서 뽑기 (2/3)", "솜씨 미션의 문구")
 	Net.trick("streak_claw", 0)
 	same(Game.missions[0].now, 0.0, "놓치면 처음부터 다시 센다")
+	Game.missions.assign([{"type": "top_push", "goal": 4.0, "now": 0.0, "reward": 9.0}, {"type": "sell", "goal": 4.0, "now": 2.0, "reward": 9.0}])
+	Game._mission_idle.fill(Game.MISSION_PATIENCE - 1.0)
+	Game.total_sold = maxi(1, Game.total_sold)
+	Game.events_enabled = true
+	Game._tire_missions(2.0)
+	check(Game.missions[0].type != "top_push" and Game.missions[0].now == 0.0, "오래 내버려 둔 미션은 새 미션으로 바뀐다")
+	same(Game.missions[1].type, "sell", "채우던 미션은 더 오래 기다린다")
+	Game._mission_idle.fill(Game.MISSION_PATIENCE - 1.0)
+	Game.progress_missions(["sell"], 1.0)
+	Game._tire_missions(0.5)
+	same([Game.missions[1].now, Game._mission_idle[1]], [3.0, 0.5], "진행하면 처음부터 다시 기다린다")
+	Game.events_enabled = false
+	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "save_claw", "goal": 2.0, "now": 1.0, "reward": 9.0}])
 	Net.trick("streak_claw", 3)
 	same(Game.money, 9.0, "이어서 해내면 보상을 받는다")
 
@@ -1991,6 +2005,80 @@ func _check_contest() -> void:
 	await wait(0.1)
 
 
+func _check_wheel() -> void:
+	var pegs := Game.wheel_pegs()
+	same(TAU / pegs, TAU / 24, "돌림판의 못은 모델과 같이 24개다")
+	Game.reset()
+	Game.levels.shop = Data.WHEEL_SHOP - 1
+	main.build_world()
+	Game.lamps = Data.WHEEL_LAMPS
+	check(main.wheel == null and not Game.can_spin(), "오락실 전에는 돌림판이 없다")
+	Game.levels.shop = Data.WHEEL_SHOP
+	Game.lamps = 0
+	main.build_world()
+	var wheel: PrizeWheel = main.wheel
+	main.player.global_position = Vector3(PrizeWheel.AT.x, 0, PrizeWheel.AT.z - 2.6)
+	main.player.reset_physics_interpolation()
+	main.turn_view(PI, 0.0)
+	await wait(0.2)
+	check(main._aims_wheel() and main.hud._hint.text.contains("3개 더"), "돌림판을 바라보면 무엇을 해야 하는지 알려 준다")
+	await click()
+	same(Game.spin, {}, "전구가 다 켜지기 전에는 돌릴 수 없다")
+	for i in 3:
+		Game.missions[0].now = Game.missions[0].goal
+		Game._finish_missions()
+	same([Game.lamps, Game.can_spin()], [3, true], "미션을 마칠 때마다 전구가 켜진다")
+	await click()
+	same([Game.lamps, Game.spin.is_empty(), Game.can_spin(), Game.knows("wheel")], [0, false, false, true], "돌리면 전구가 꺼진다")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	same(int(kept.lamps), 3, "도는 중에 저장하면 돌리기 전으로 남긴다")
+	var got: Array = []
+	var note := func(_by: int, gift: String, amount: float, _fresh: bool, _bagged: bool) -> void: got.append([gift, amount])
+	Net.wheel_won.connect(note)
+	for slot in Data.WHEEL.size():
+		Game.trays.clear()
+		Game.bag.clear()
+		Game.fever_left = 0.0
+		Game.lucky = ""
+		Game.lamps = 3
+		var before := [Game.money, Game.total_dolls]
+		Game.spin = {"slot": slot, "at": 0.5, "by": 1}
+		Game.spin_left = Data.WHEEL_TIME
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(wheel._to < wheel._from - TAU * 4.0, "여러 바퀴를 돈다")
+		Game.spin_left = 0.01
+		await wait(0.1)
+		var turned := fposmod(wheel._disc.rotation.z - sin(wheel._swing * 14.0) * 0.05 * wheel._swing, TAU) / TAU * pegs
+		var start := 0
+		for i in slot:
+			start += int(Data.WHEEL[i][1])
+		check(turned > start and turned < start + int(Data.WHEEL[slot][1]), "바늘이 %d번 칸을 가리킨다" % slot)
+		same(got.back()[0], Data.WHEEL[slot][0], "그 칸의 선물이 나온다")
+		match Data.WHEEL[slot][0]:
+			"star": check(Game.money > before[0], "스타를 받는다")
+			"again": same(Game.lamps, 6, "한 번 더 돌릴 수 있다")
+			"fever": check(Game.in_fever(), "피버 타임이 열린다")
+			"lucky": check(not Game.lucky.is_empty(), "행운의 기계가 정해진다")
+			"gift", "shiny":
+				same([Game.bag, Game.total_dolls], [[int(got.back()[1])] as Array[int], int(before[1]) + 1], "인형이 가방에 들어온다")
+				check(Data.WHEEL[slot][0] == "gift" or Data.is_shiny(Game.bag[0]), "반짝이 칸에서는 반짝이 인형이 나온다")
+		same(Game.spin, {}, "멈춘다")
+	Net.wheel_won.disconnect(note)
+	var counts := {}
+	for i in 6000:
+		Game.spin = {}
+		Game.lamps = 3
+		Game.spin_wheel(1)
+		counts[Game.spin.slot] = counts.get(Game.spin.slot, 0) + 1
+	for slot in Data.WHEEL.size():
+		check(absf(counts[slot] / 6000.0 - float(Data.WHEEL[slot][1]) / pegs) < 0.025, "칸의 폭만큼 나온다")
+	Game.reset()
+	main.build_world()
+	main.showcase.clear()
+	await wait(0.1)
+
+
 func _check_bought() -> void:
 	for info in Data.UPGRADES:
 		for key: String in main._improved_by(info.id):
@@ -2184,6 +2272,8 @@ func _test_soak() -> void:
 			Game.contest_wait = 0.0
 			Game.ring_bell()
 			Game.start_fever()
+			Game.lamps = 6
+			Game.spin_wheel(1)
 			Game.money = Game.cost("shop")
 			check(Game.buy("shop"), "%s 이전한다" % Data.with_ro(Data.SHOPS[shop]))
 			await wait(2.6)

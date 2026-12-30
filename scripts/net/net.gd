@@ -22,6 +22,8 @@ signal popped(id: int, by: int, gift: String, amount: float)
 ## 함께하는 동안 뽑은 인형 수가 바뀌었다. crowned는 뽑기왕이 바뀌었는지 나타낸다.
 signal score_changed(crowned: bool)
 signal found(id: int, by: int, doll: int, fresh: bool, bagged: bool)
+## 돌림판에서 선물이 나왔다. gift는 star, gift, again, fever, lucky, shiny 가운데 하나이고, amount는 스타의 양이나 인형이다.
+signal wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bool)
 
 enum Role { ALONE, HOST, GUEST }
 
@@ -76,6 +78,7 @@ func _ready() -> void:
 	load_profile()
 	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
 	Game.contest_over.connect(_on_contest_over)
+	Game.wheel_stopped.connect(_on_wheel_stopped)
 	lobby = Lobby.new()
 	add_child(lobby)
 	var api := multiplayer as SceneMultiplayer
@@ -593,6 +596,29 @@ func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
 	_tell(_contest_over, [scores, record, stars])
 
 
+## 행운의 돌림판을 돌린다.
+func spin_wheel() -> void:
+	if role == Role.GUEST:
+		_spin_wheel.rpc_id(HOST_ID)
+	else:
+		Game.spin_wheel(HOST_ID)
+
+
+## 인형은 돌린 사람의 가방에 넣고, 나머지는 함께 받는다. 돌린 사람이 그사이 나갔으면 방 주인이 받는다.
+func _on_wheel_stopped(slot: int, by: int) -> void:
+	if by != HOST_ID and not _members.has(by):
+		by = HOST_ID
+	var gift := Game.take_prize(slot)
+	var fresh := false
+	var bagged := true
+	if gift[0] in ["gift", "shiny"]:
+		fresh = Game.collected[gift[1]] == 0
+		Game.win_doll(gift[1])
+		bagged = _hand_doll(gift[1], by)
+	_tell(_wheel_won, [by, gift[0], gift[1], fresh, bagged])
+	wheel_won.emit(by, gift[0], gift[1], fresh, bagged)
+
+
 ## 숨은 인형을 찾았다.
 func find(id: int) -> void:
 	if role == Role.GUEST:
@@ -607,16 +633,20 @@ func _catch_hider(id: int, by: int) -> void:
 	var doll := Game.find_hider(id)
 	if doll < 0:
 		return
-	var bagged := false
-	if by == HOST_ID:
-		bagged = Game.take_to_bag(doll)
-	elif _record(by).bag.size() < Game.bag_size():
-		_record(by).bag.append(doll)
-		bagged = true
-	if not bagged:
-		Game.add_to_tray("claw", doll)
+	var bagged := _hand_doll(doll, by)
 	_tell(_found, [id, by, doll, fresh, bagged])
 	found.emit(id, by, doll, fresh, bagged)
+
+
+## 인형을 가방에 넣어 준다. 가방이 꽉 찼으면 인형 뽑기 앞에 놓고 false.
+func _hand_doll(doll: int, by: int) -> bool:
+	if by == HOST_ID and Game.take_to_bag(doll):
+		return true
+	if by != HOST_ID and _record(by).bag.size() < Game.bag_size():
+		_record(by).bag.append(doll)
+		return true
+	Game.add_to_tray("claw", doll)
+	return false
 
 
 func tell_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
@@ -795,6 +825,23 @@ func _ring_bell() -> void:
 func _contest_over(scores: Dictionary, record: bool, stars: float) -> void:
 	if role == Role.GUEST:
 		Game.contest_over.emit(scores, record, stars)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _spin_wheel() -> void:
+	var id := _asker()
+	if id:
+		Game.spin_wheel(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bool) -> void:
+	if role != Role.GUEST:
+		return
+	if by == my_id() and bagged and gift in ["gift", "shiny"]:
+		Game.bag.append(int(amount))
+		Game.bag_changed.emit()
+	wheel_won.emit(by, gift, amount, fresh, bagged)
 
 
 @rpc("any_peer", "call_remote", "reliable")

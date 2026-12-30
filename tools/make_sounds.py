@@ -229,6 +229,13 @@ def bell_ding():
     return echo(mix(1.8, *layers), 0.06, 0.12, 2)
 
 
+def wheel_tick():
+    """돌림판의 바늘이 못에 톡 걸리는 소리."""
+    t = times(0.09)
+    body = np.sin(2 * np.pi * (900 + 700 * np.exp(-t * 160)) * t) * np.exp(-t * 75)
+    return mix(0.09, (0, body, 0.8), (0, noise(0.02, 260), 0.35))
+
+
 def whistle():
     """뽑기 대회의 시작과 끝을 알리는 호루라기."""
     layers = []
@@ -291,7 +298,7 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle,
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle, wheel_tick,
           step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
 
 if __name__ == "__main__":

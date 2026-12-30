@@ -578,6 +578,10 @@ def ui_bell():
     part(M.contest_bell)
 
 
+def ui_wheel():
+    part(M.prize_wheel)
+
+
 def ui_drawer():
     part(M.drawer)
 

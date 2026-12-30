@@ -330,7 +330,7 @@ func _make_mission() -> Dictionary:
 	var reward := Ui.label("", 19, Color("c98a1e"))
 	tail.add_child(reward)
 	tail.add_child(Ui.icon("ui_star", 24))
-	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar}
+	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar, "type": ""}
 
 
 func _build_menu() -> void:
@@ -729,16 +729,20 @@ func refresh_missions() -> void:
 		if i >= Game.missions.size():
 			continue
 		var mission := Game.missions[i]
+		if parts.type != mission.type:
+			# 새 미션이 오면 톡 튄다.
+			if parts.type:
+				Ui.pop(parts.card, 1.06)
+			parts.type = mission.type
 		(parts.star as Control).visible = mission.type == "earn"
 		(parts.text as Label).text = Game.mission_text(mission)
 		(parts.reward as Label).text = "+" + Data.short(mission.reward)
 		(parts.bar as ProgressBar).value = mission.now / mission.goal
 
 
-func _on_mission_done(index: int, reward: float) -> void:
+func _on_mission_done(_index: int, reward: float) -> void:
 	Sfx.play("mission")
 	toast("미션 완료! +%s" % Data.short(reward), Color("ffb84d"), "ui_mission", "ui_star")
-	Ui.pop(_mission_cards[index].card, 1.06)
 
 
 ## angle은 목적지 방향(라디안, 0이 정면). NAN이면 화살표를 숨긴다.

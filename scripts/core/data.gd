@@ -147,6 +147,18 @@ const CONTEST_SHOP := 1
 const CONTEST_PRIZE := 0.6
 const CONTEST_SECONDS := 20.0
 
+## 행운의 돌림판: 미션을 마칠 때마다 전구가 하나씩 켜지고, 다 켜지면 한 번 돌린다. 이 가게부터 놓인다.
+const WHEEL_SHOP := 2
+const WHEEL_LAMPS := 3
+## 모아 둘 수 있는 횟수와, 한 번 도는 시간(초).
+const WHEEL_SAVED := 3
+const WHEEL_TIME := 5.5
+## 맨 위에서 시계 방향으로 놓인 칸: [선물, 폭, 스타의 양]. 폭이 넓을수록 잘 나온다. 모델(make_machines.py의 WHEEL)과 순서와 폭이 같아야 한다.
+const WHEEL: Array[Array] = [["star", 4, 1.0], ["gift", 3, 0.0], ["again", 2, 0.0], ["fever", 3, 0.0], ["star", 4, 1.0], ["lucky", 3, 0.0], ["star", 3, 4.0], ["shiny", 2, 0.0]]
+## 스타 한 칸: 인형 몇 개의 값인지와, 최근 수입 몇 초어치인지 가운데 큰 쪽.
+const WHEEL_DOLLS := 4.0
+const WHEEL_SECONDS := 25.0
+
 ## 트로피: 인형을 이만큼 뽑을 때마다 서랍장 위에 황금 인형이 하나씩 놓이고 스타를 받는다. [뽑은 수, 인형]
 const TROPHIES: Array[Array] = [
 	[10, "rabbit"], [50, "bear"], [100, "cat"], [200, "duck"], [350, "penguin"], [500, "shiba"], [750, "pudding"],

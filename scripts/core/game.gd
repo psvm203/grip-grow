@@ -29,6 +29,10 @@ signal lucky_changed
 signal contest_changed
 ## 뽑기 대회가 끝났다. scores는 사람마다 뽑은 인형 수, record는 신기록인지, stars는 상금이다.
 signal contest_over(scores: Dictionary, record: bool, stars: float)
+## 돌림판의 전구가 켜지거나, 돌기 시작하거나, 멈췄다.
+signal wheel_changed
+## 돌림판이 멈췄다. 방 주인의 게임에서만 알리고, 선물은 Net이 나누어 준다.
+signal wheel_stopped(slot: int, by: int)
 signal trophy_won(index: int, stars: float)
 
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
@@ -70,6 +74,8 @@ var trays := {}
 var machine_states := {}
 var missions: Array[Dictionary] = []
 var missions_done := 0
+## 미션마다 진행이 없던 시간(초). 방 주인만 센다.
+var _mission_idle: Array[float] = []
 var drawer: Array[Dictionary] = []
 ## 이미 해 봐서 더는 길을 안내하지 않는 일.
 var learned: Array[String] = []
@@ -98,6 +104,10 @@ var contest := {}
 var contest_left := 0.0
 var contest_wait := 0.0
 var contest_best := 0
+## 돌림판에 켜진 전구 수(다 켜고 남은 것까지)와, 도는 중이면 {"slot": 멈출 칸, "at": 칸 안의 위치(0~1), "by": 돌린 사람}.
+var lamps := 0
+var spin := {}
+var spin_left := 0.0
 var _bell_ready := false
 ## 마지막 반짝이 인형 뒤로 나온 인형 수.
 var shiny_wait := 0
@@ -134,9 +144,11 @@ func _process(delta: float) -> void:
 	_run_fever(delta)
 	_run_luck(delta)
 	_run_contest(delta)
+	_run_wheel(delta)
 	if not visiting:
 		_pace *= exp(-delta / PACE_SECONDS)
 		_run_visitors(delta)
+		_tire_missions(delta)
 	if _autosave >= AUTOSAVE_SECONDS:
 		save_game()
 
@@ -178,6 +190,8 @@ func reset() -> void:
 	machine_states = {}
 	missions = []
 	missions_done = 0
+	_mission_idle.resize(MISSION_SLOTS)
+	_mission_idle.fill(0.0)
 	learned = []
 	guests = {}
 	heat = 0
@@ -198,6 +212,9 @@ func reset() -> void:
 	contest_left = 0.0
 	contest_wait = 0.0
 	contest_best = 0
+	lamps = 0
+	spin = {}
+	spin_left = 0.0
 	_bell_ready = false
 	# 첫 반짝이 인형은 조금 일찍 만난다.
 	shiny_wait = 45
@@ -742,6 +759,64 @@ func _end_contest() -> void:
 	contest_over.emit(scores, record, stars)
 
 
+# ------------------------------------------------------------------ 행운의 돌림판
+func can_spin() -> bool:
+	return spin.is_empty() and lamps >= Data.WHEEL_LAMPS and level("shop") >= Data.WHEEL_SHOP
+
+
+## 돌림판을 돌린다. 어디에 멈출지는 칸의 폭대로 고른다.
+func spin_wheel(by: int) -> void:
+	if not can_spin():
+		return
+	lamps -= Data.WHEEL_LAMPS
+	var peg := randi() % wheel_pegs()
+	var slot := 0
+	while peg >= int(Data.WHEEL[slot][1]):
+		peg -= int(Data.WHEEL[slot][1])
+		slot += 1
+	spin = {"slot": slot, "at": randf_range(0.05, 0.95), "by": by}
+	spin_left = Data.WHEEL_TIME
+	wheel_changed.emit()
+
+
+## 못 사이의 칸 수. 모든 칸의 폭을 더한 값이다.
+static func wheel_pegs() -> int:
+	return Data.WHEEL.reduce(func(sum: int, slot: Array) -> int: return sum + int(slot[1]), 0)
+
+
+## 도는 모습은 저마다 보여 주지만, 멈추는 것은 방 주인이다.
+func _run_wheel(delta: float) -> void:
+	if spin.is_empty():
+		return
+	spin_left = maxf(0.0, spin_left - delta)
+	if spin_left <= 0.0 and not visiting:
+		var stopped := spin
+		spin = {}
+		wheel_changed.emit()
+		wheel_stopped.emit(stopped.slot, stopped.by)
+
+
+## 멈춘 칸의 선물을 [선물, 스타의 양이나 인형]으로 돌려준다. 인형은 아직 세지 않는다.
+func take_prize(slot: int) -> Array:
+	var prize: Array = Data.WHEEL[slot]
+	match prize[0]:
+		"star":
+			var stars := Data.nice(maxf(mean_price() * Data.WHEEL_DOLLS, _pace * Data.WHEEL_SECONDS) * prize[2])
+			add_money(stars)
+			return ["star", stars]
+		"again":
+			lamps += Data.WHEEL_LAMPS
+			wheel_changed.emit()
+		"fever":
+			start_fever()
+		"lucky":
+			bring_luck()
+		"gift", "shiny":
+			var doll := open_gift(Data.KINDS.filter(has_machine).pick_random())
+			return [prize[0], Data.shiny(Data.plain(doll)) if prize[0] == "shiny" else doll]
+	return [prize[0], 0]
+
+
 func is_wanted(doll: int) -> bool:
 	return not order.is_empty() and Data.plain(doll) == int(order.doll)
 
@@ -846,6 +921,8 @@ const MISSION_SLOTS := 3
 ## 미션에 필요한 인형 값 대비 보상의 비율.
 const MISSION_REWARD := 0.25
 const YUT_MISSION := 0.2
+## 이만큼(초) 진행이 없는 미션은 새 미션으로 바꾼다. 많이 채운 미션일수록 세 배까지 오래 기다린다.
+const MISSION_PATIENCE := 240.0
 ## 기계마다 솜씨를 겨루는 미션: 기계 → [종류, 처음 목표, 가장 큰 목표, 할 일].
 ## 이어서 해야 하는 것(streak_)은 한 번 놓치면 0부터 다시 센다.
 const TRICKS := {
@@ -954,11 +1031,24 @@ static func _mission_task(mission: Dictionary) -> String:
 	return "%s 등급%s 인형 %d개 뽑기" % [Data.GRADES[grade], "" if grade == Data.GRADES.size() - 1 else " 이상", int(goal)]
 
 
+## 하지 않는 기계의 미션이 자리를 다 차지하지 않게, 오래 내버려 둔 미션을 바꾼다.
+func _tire_missions(delta: float) -> void:
+	if not events_enabled or total_sold == 0:
+		return
+	for i in missions.size():
+		_mission_idle[i] += delta
+		if _mission_idle[i] >= MISSION_PATIENCE * (1.0 + 2.0 * missions[i].now / missions[i].goal):
+			_mission_idle[i] = 0.0
+			missions[i] = _new_mission()
+			missions_changed.emit()
+
+
 func progress_missions(types: Array, amount: float) -> void:
 	var changed := false
-	for mission in missions:
-		if types.has(mission.type):
-			mission.now = minf(mission.goal, mission.now + amount)
+	for i in missions.size():
+		if types.has(missions[i].type):
+			missions[i].now = minf(missions[i].goal, missions[i].now + amount)
+			_mission_idle[i] = 0.0
 			changed = true
 	if changed:
 		_finish_missions()
@@ -967,9 +1057,10 @@ func progress_missions(types: Array, amount: float) -> void:
 
 ## 이어서 해낸 횟수처럼 지금까지의 값을 그대로 적는 미션.
 func reach_mission(type: String, value: float) -> void:
-	for mission in missions:
-		if mission.type == type and mission.now != value:
-			mission.now = minf(mission.goal, value)
+	for i in missions.size():
+		if missions[i].type == type and missions[i].now != value:
+			missions[i].now = minf(missions[i].goal, value)
+			_mission_idle[i] = 0.0
 			_finish_missions()
 			missions_changed.emit()
 			return
@@ -982,7 +1073,10 @@ func _finish_missions() -> void:
 			continue
 		var reward: float = missions[i].reward
 		missions_done += 1
+		lamps = mini(lamps + 1, Data.WHEEL_LAMPS * Data.WHEEL_SAVED)
+		wheel_changed.emit()
 		missions[i] = _new_mission()
+		_mission_idle[i] = 0.0
 		money += reward
 		total_earned += reward
 		money_changed.emit()
@@ -1041,7 +1135,7 @@ func shared() -> Dictionary:
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
 		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "balloon": balloon, "hider": hider, "lucky": lucky,
-		"contest": [contest, can_ring(), contest_best],
+		"contest": [contest, can_ring(), contest_best], "wheel": [lamps, spin],
 	}
 
 
@@ -1095,6 +1189,12 @@ func apply_shared(news: Dictionary) -> void:
 		_bell_ready = news.contest[1]
 		contest_best = news.contest[2]
 		contest_changed.emit()
+	if news.has("wheel"):
+		if spin.is_empty():
+			spin_left = Data.WHEEL_TIME
+		lamps = news.wheel[0]
+		spin = news.wheel[1]
+		wheel_changed.emit()
 	if news.has("trays"):
 		for key: String in news.trays:
 			if tray(key) != news.trays[key]:
@@ -1202,6 +1302,8 @@ func to_dict() -> Dictionary:
 		"balloon": balloon, "balloon_wait": balloon_wait, "hider": hider, "hider_wait": hider_wait, "shiny_wait": shiny_wait,
 		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
 		"contest": contest, "contest_left": contest_left, "contest_wait": contest_wait, "contest_best": contest_best,
+		# 도는 중에 저장하면 돌리기 전으로 되돌려 둔다.
+		"lamps": lamps + (0 if spin.is_empty() else Data.WHEEL_LAMPS),
 	}
 
 
@@ -1272,6 +1374,7 @@ func _load_visitors(data: Dictionary) -> void:
 		lucky_left = clampf(float(data.get("lucky_left", 0.0)), 0.0, Data.LUCKY_TIME)
 	contest_wait = clampf(float(data.get("contest_wait", 0.0)), 0.0, Data.CONTEST_REST)
 	contest_best = int(data.get("contest_best", 0))
+	lamps = int(data.get("lamps", 0))
 	var running: Dictionary = data.get("contest", {})
 	if running.get("scores") is Dictionary:
 		contest = {"scores": {}}

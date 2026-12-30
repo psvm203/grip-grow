@@ -94,7 +94,7 @@ func _physics_process(delta: float) -> void:
 	time += delta
 	_fever_time += delta if Game.in_fever() else 0.0
 	if time >= _next_report or time >= minutes * 60.0:
-		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d, 피버 %d%%" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls, 100.0 * _fever_time / time])
+		print("PLAY skip=%d %5.1f분 수입 %s/분, 인형 %d, 피버 %d%%, 미션 %d" % [skip, time / 60.0, Data.short((Game.total_earned - _last_income) / (300.0 - maxf(0.0, _next_report - time)) * 60.0), Game.total_dolls, 100.0 * _fever_time / time, Game.missions_done])
 		_last_income = Game.total_earned
 		_next_report += 300.0
 	if time >= minutes * 60.0:
@@ -119,6 +119,9 @@ func _physics_process(delta: float) -> void:
 	if Game.can_buy(_cheapest()):
 		Game.buy(_cheapest())
 		return
+	# 걸어가는 시간은 세지 않고 그 자리에서 돌린다.
+	if Game.can_spin():
+		Net.spin_wheel()
 	if _goal.is_empty() or _stops.is_empty():
 		_choose()
 	var gap := _stops[0] - (main.player as Node3D).global_position
