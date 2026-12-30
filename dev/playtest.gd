@@ -7,6 +7,9 @@ extends Node
 ## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
 const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "hoop": 1.8}
 
+## 이만큼 모으면 팔러 간다.
+const ENOUGH := 20
+
 var minutes := 20.0
 var skip := 0
 var shots := ""
@@ -20,6 +23,7 @@ var _goal := ""
 var _last_income := 0.0
 var _next_report := 300.0
 var _fever_time := 0.0
+var _next_errand := 0.0
 
 
 func _ready() -> void:
@@ -124,6 +128,9 @@ func _physics_process(delta: float) -> void:
 		Net.spin_wheel()
 	if _goal.is_empty() or _stops.is_empty():
 		_choose()
+	# 가게를 옮기는 연출이 끝나면 설비가 다른 자리에 있으므로 늘 지금 자리로 간다.
+	if _stops.size() == 1:
+		_stops[0] = main.stations[_goal].pad_position()
 	var gap := _stops[0] - (main.player as Node3D).global_position
 	var flat := Vector2(gap.x, gap.z)
 	if flat.length() < 0.4:
@@ -141,6 +148,14 @@ func _physics_process(delta: float) -> void:
 
 func _choose() -> void:
 	_goal = main._next_goal()[0]
+	# 자동 기계 앞에는 이따금만 들르고, 가방이 다 차기를 기다리지 않고 판다.
+	if _goal.begins_with("auto_"):
+		if time < _next_errand:
+			_goal = _best_machine()
+		else:
+			_next_errand = time + 60.0
+	if Game.bag.size() >= mini(Game.bag_size(), ENOUGH):
+		_goal = "counter"
 	if _goal in Data.KINDS and Game.tray(_goal).is_empty():
 		_goal = _best_machine()
 	_stops = [main.stations[_goal].pad_position()]
