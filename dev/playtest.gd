@@ -55,8 +55,9 @@ func _ready() -> void:
 		var pick := _cheapest()
 		Game.levels[pick] += 1
 		if pick == "shop":
-			# 지역마다 인형을 하나는 뽑아야 다음 지역으로 갈 수 있다.
-			Game.collected[Data.dolls_of(Game.local_kinds()[0])[0]] += 1
+			# 지역마다 인형을 모두 하나씩 뽑아야 다음 지역으로 갈 수 있다.
+			for doll in Game.local_dolls():
+				Game.collected[doll] += 1
 	Game._income_factor = -1.0
 	# 여기까지 왔다면 피버 타임도 여러 번 지났을 것이다.
 	Game.fevers = floori(skip / 6.0)
@@ -101,7 +102,7 @@ func _steer(way: Vector2) -> void:
 func _best_machine() -> String:
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return Game.has_machine(kind) and main.stations.has(kind))
 	if not Game.missing("shop").is_empty():
-		return Game.local_kinds()[0]
+		return Data.DOLLS[Game.local_dolls().filter(func(doll: int) -> bool: return Game.collected[doll] == 0)[0]].kind
 	for kind: String in kinds:
 		if time >= float(_retry.get(kind, 0.0)):
 			return kind

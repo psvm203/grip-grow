@@ -418,6 +418,20 @@ func _ready() -> void:
 		await _shot("third_counter", "third")
 		Game.settings.third = false
 		main._update_frozen()
+	if _wants("bubbles"):
+		Game.order = {"id": 1, "wants": [[0, 2], [3, 1], [9, 2]], "who": 5, "wear": 1, "color": 2}
+		Game.order_wait = 300.0
+		Game.order_changed.emit(false)
+		await _wait(2.4)
+		var counter: CounterShow = main.counter_show
+		for i in 4:
+			main.player.global_position = counter.to_global([Vector3(0, 0, 2.6), Vector3(3.8, 0, 3.2), Vector3(-2.4, 0, 3.0), Vector3(2.5, 0, 3.2)][i])
+			main.player.reset_physics_interpolation()
+			var way: Vector3 = counter.to_global(Vector3(1.0, 0, 0)) - main.player.global_position
+			main.turn_view(atan2(-way.x, -way.z), 0.05)
+			counter._speak("이 인형은 정말 멋져요!\n많이 가져왔네요!")
+			await _wait(0.6)
+			await _shot("bubbles_%d" % i, "bubbles")
 	if _wants("throw"):
 		main.player.global_position = Vector3(0, 0, 0.8)
 		main.player.reset_physics_interpolation()

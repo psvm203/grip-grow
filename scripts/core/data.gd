@@ -26,7 +26,7 @@ const MACHINES := {
 	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기"},
 	"push": {"name": "밀어내기", "shop": 1, "mult": 1.3, "color": Color("5cc6a0"), "hint": "A/D 좌우, W/S 높이, 클릭·스페이스바로 밀기"},
 	"dart": {"name": "다트", "shop": 1, "mult": 1.45, "color": Color("ef6f7c"), "hint": "클릭·스페이스바로 세로줄, 가로줄을 차례로 멈춰 풍선 맞히기"},
-	"gun": {"name": "사격", "shop": 2, "mult": 1.6, "color": Color("9c82ea"), "hint": "마우스나 WASD로 조준하고, 클릭·스페이스바로 발사"},
+	"gun": {"name": "사격", "shop": 2, "mult": 1.5, "color": Color("9c82ea"), "hint": "마우스나 WASD로 조준하고, 클릭·스페이스바로 발사"},
 	"clip": {"name": "빨래집게", "shop": 3, "mult": 1.7, "color": Color("5fa9ef"), "hint": "화살표 아래에 왔을 때 클릭·스페이스바"},
 	"yut": {"name": "윷놀이", "shop": 4, "mult": 1.95, "color": Color("f0a94a"), "hint": "클릭·스페이스바로 윷 던지기, STOP 단추나 S로 멈추고 상품 받기"},
 	"bowl": {"name": "볼링", "shop": 5, "mult": 2.1, "color": Color("d987d6"), "hint": "마우스나 A/D로 자리를 잡고, 화살표가 겨눌 때 클릭·스페이스바로 굴리기"},
@@ -183,6 +183,9 @@ const MISSIONS: Array[Array] = [
 const SHOPS: Array[String] = ["골목", "오락실", "쇼핑몰", "수족관", "놀이공원", "과자나라", "우주"]
 ## 가게마다 흐르는 배경음악(assets/audio/music_이름.ogg).
 const SHOP_MUSIC: Array[String] = ["alley", "arcade", "mall", "aqua", "park", "candy", "space"]
+## 지금 지역의 기계에서 아직 뽑지 못한 인형은 등급이 높아도 적어도 이 확률로 들어온다. 다음 지역으로 가는 길이 운에 막히지 않게 한다.
+const LOCAL_CHANCE := 0.05
+
 ## 가게마다 나오는 가장 높은 등급.
 const TOP_GRADE: Array[int] = [1, 2, 3, 4, 5, 5, 6]
 ## 가게를 옮길 때마다 늘어나는 수입(%). 도감의 보너스와 더한다.
@@ -203,16 +206,15 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "shop", "name": "가게 이전"},
 ]
 
-## names: 단계별 이름(0단계 포함). need: 먼저 모두 구매해야 하는 업그레이드. after: 먼저 한 번이라도 구매해야 하는 업그레이드. kind: 해금이 필요한 기계.
+## names: 단계별 이름(0단계 포함). need: 먼저 모두 구매해야 하는 업그레이드. kind: 해금이 필요한 기계.
 ## titled: 카드 제목에 업그레이드 이름 대신 살 단계의 이름을 쓴다. alone: 혼자일 때만 먼저 사야 하는 업그레이드(잠긴 채로 보여 준다).
 ## max가 1이면 단계별 효과를 보여 주지 않는다.
 const UPGRADES: Array[Dictionary] = [
 	{"id": "speed", "cat": "move", "name": "이동속도", "max": 5, "cost": 20.0, "grow": 3.2, "desc": "더 빠르게 걷는다",
 		"titled": true, "names": ["맨발", "슬리퍼", "운동화", "스케이트", "킥보드", "제트부츠"]},
-	{"id": "bag", "cat": "move", "name": "인형 가방", "max": 5, "cost": 25.0, "grow": 3.5, "desc": "인형을 한 번에 더 많이 옮긴다",
+	{"id": "bag", "cat": "move", "name": "인형 가방", "max": 5, "cost": 25.0, "grow": 3.5, "desc": "나와 거북이 직원이 인형을 한 번에 더 많이 옮긴다",
 		"titled": true, "names": ["맨손", "종이봉투", "에코백", "책가방", "여행 캐리어", "산타 보따리"]},
-	{"id": "turtle", "cat": "move", "name": "거북이 직원", "max": 5, "cost": 5000.0, "grow": 6.0, "desc": "기계 앞에 나온 인형을 수레에 실어 판매대로 나른다", "need": ["bag"]},
-	{"id": "turtle_load", "cat": "move", "name": "거북이 수레", "max": 5, "cost": 12000.0, "grow": 5.0, "desc": "거북이 직원이 한 번에 더 많은 인형을 나른다", "after": "turtle"},
+	{"id": "turtle", "cat": "move", "name": "거북이 직원", "max": 5, "cost": 30000.0, "grow": 5.0, "desc": "기계 앞에 나온 인형을 수레에 실어 판매대로 나른다"},
 	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 15.0, "grow": 3.6, "desc": "한 번에 더 큰 돈을 인출한다",
 		"names": ["1천원", "2천원", "5천원", "5만원"]},
 	{"id": "exchange", "cat": "money", "name": "크레딧 교환 속도", "max": 5, "cost": 12.0, "grow": 3.5, "desc": "크레딧이 더 빠르게 나온다"},
@@ -261,13 +263,13 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "dart_clerk", "cat": "dart", "name": "다트 점원", "max": 1, "cost": 1.1e5, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다", "kind": "dart"},
 	{"id": "dart_add", "cat": "dart", "name": "다트 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "다트 기계를 1대 추가로 설치한다", "kind": "dart", "alone": "dart_clerk"},
 	{"id": "dart_wait", "cat": "dart", "name": "점원 쉬는 시간", "max": 10, "cost": 1.5e5, "grow": 2.6, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다", "kind": "dart", "need": ["dart_clerk"]},
-	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 28000.0, "grow": 4.3, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다", "kind": "gun"},
-	{"id": "gun_size", "cat": "gun", "name": "코르크 크기", "max": 5, "cost": 32000.0, "grow": 4.3, "desc": "맞히기 쉽고 여러 인형을 함께 맞힌다", "kind": "gun"},
-	{"id": "gun_count", "cat": "gun", "name": "코르크 개수", "max": 5, "cost": 36000.0, "grow": 4.3, "desc": "한 번에 장전하는 코르크가 늘어난다", "kind": "gun",
+	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 3600.0, "grow": 6.8, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다", "kind": "gun"},
+	{"id": "gun_size", "cat": "gun", "name": "코르크 크기", "max": 5, "cost": 4000.0, "grow": 6.8, "desc": "맞히기 쉽고 여러 인형을 함께 맞힌다", "kind": "gun"},
+	{"id": "gun_count", "cat": "gun", "name": "코르크 개수", "max": 5, "cost": 4500.0, "grow": 6.8, "desc": "한 번에 장전하는 코르크가 늘어난다", "kind": "gun",
 		"names": ["3발", "4발", "5발", "6발", "8발", "10발"]},
-	{"id": "gun_reload", "cat": "gun", "name": "장전 속도", "max": 5, "cost": 24000.0, "grow": 4.3, "desc": "다 쏜 코르크를 빠르게 다시 장전한다", "kind": "gun"},
-	{"id": "gun_steady", "cat": "gun", "name": "조준 안정", "max": 5, "cost": 20000.0, "grow": 4.2, "desc": "조준점이 덜 흔들린다", "kind": "gun"},
-	{"id": "gun_lines", "cat": "gun", "name": "인형 줄 수", "max": 3, "cost": 1.2e5, "grow": 4.2, "desc": "선반에 인형이 더 많이 늘어선다", "kind": "gun",
+	{"id": "gun_reload", "cat": "gun", "name": "장전 속도", "max": 5, "cost": 3000.0, "grow": 6.8, "desc": "다 쏜 코르크를 빠르게 다시 장전한다", "kind": "gun"},
+	{"id": "gun_steady", "cat": "gun", "name": "조준 안정", "max": 5, "cost": 2500.0, "grow": 6.8, "desc": "조준점이 덜 흔들린다", "kind": "gun"},
+	{"id": "gun_lines", "cat": "gun", "name": "인형 줄 수", "max": 3, "cost": 30000.0, "grow": 7.0, "desc": "선반에 인형이 더 많이 늘어선다", "kind": "gun",
 		"names": ["1줄", "2줄", "3줄", "4줄"]},
 	{"id": "gun_bounce", "cat": "gun", "name": "튕기는 코르크", "max": 1, "cost": 8.0e6, "grow": 1.0, "desc": "맞힌 코르크가 가까운 인형으로 한 번 더 튕긴다", "kind": "gun"},
 	{"id": "gun_clerk", "cat": "gun", "name": "사격 점원", "max": 1, "cost": 9.0e5, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다", "kind": "gun"},
@@ -315,9 +317,9 @@ const TIP_WORTH := 0.8
 
 const WALK_SPEED: Array[float] = [3.0, 3.8, 4.8, 6.0, 7.6, 10.0]
 const BAG_SIZE: Array[int] = [1, 3, 6, 12, 25, 50]
-## 거북이 직원의 빠르기(m/s)와 수레에 싣는 인형 수.
+## 거북이 직원의 빠르기(m/s). 수레에는 내 가방의 CART_BAGS배만큼 싣는다.
 const TURTLE_SPEED: Array[float] = [0.0, 1.1, 1.6, 2.4, 3.6, 5.4]
-const TURTLE_LOAD: Array[int] = [20, 40, 80, 150, 300, 600]
+const CART_BAGS := 10
 const ATM_BILL: Array[int] = [1000, 2000, 5000, 50000]
 ## ATM 단계마다 나오는 지폐: [한 장의 금액, 장수]
 const ATM_NOTES: Array[Array] = [[1000, 1], [1000, 2], [5000, 1], [50000, 1]]
@@ -347,7 +349,7 @@ const BOOST := {
 	"claw_h": 1.27, "claw_v": 1.27, "claw_steady": 0.7,
 	"push_speed": 1.3, "push_force": 1.42, "push_slick": 1.36, "push_stock": 0.7,
 	"clip_arrow": 1.33, "clip_loose": 1.55, "clip_stock": 0.7,
-	"gun_power": 1.11, "gun_size": 1.2, "gun_reload": 0.74, "gun_steady": 0.7,
+	"gun_power": 1.08, "gun_size": 1.17, "gun_reload": 0.78, "gun_steady": 0.76,
 	"dart_slow": 0.86, "dart_size": 1.2, "dart_reload": 0.74,
 	"yut_speed": 1.3,
 	"bowl_power": 1.33, "bowl_size": 1.16, "bowl_slow": 0.86, "bowl_reload": 0.74, "bowl_domino": 1.6,
@@ -452,7 +454,6 @@ static func effect(id: String, level: int) -> String:
 		"speed": return "초속 %sm" % String.num(WALK_SPEED[level], 1)
 		"bag": return "%d개" % BAG_SIZE[level]
 		"turtle": return "초속 %sm" % String.num(TURTLE_SPEED[level], 1) if level > 0 else "없음"
-		"turtle_load": return "%d개" % TURTLE_LOAD[level]
 		"atm": return won(ATM_BILL[level])
 		"exchange": return "초당 %s개" % String.num(EXCHANGE_RATE[level], 1)
 		"coin": return str(COIN_VALUE[level])
@@ -504,6 +505,11 @@ static func bought_text(id: String, level: int) -> String:
 ## 업그레이드 카드의 그림. 탈것과 가방은 살 물건을 보여 준다.
 static func picture(id: String, level: int) -> String:
 	return "up_%s_%d" % [id, mini(level + 1, upgrade(id).max)] if id in ["speed", "bag"] else "up_" + id
+
+
+## 거북이 수레에 싣는 인형 수. 가방이 커지면 함께 커진다.
+static func cart_size(bag: int) -> int:
+	return BAG_SIZE[bag] * CART_BAGS
 
 
 ## 점원이 한 번 뽑고 쉬는 시간(초).

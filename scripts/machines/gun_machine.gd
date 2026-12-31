@@ -53,20 +53,20 @@ func cork_total() -> int:
 
 
 func cork_speed() -> float:
-	return 7.5 * boost("gun_power")
+	return 10.0 * boost("gun_power")
 
 
 func cork_radius() -> float:
-	return 0.03 * boost("gun_size")
+	return 0.034 * boost("gun_size")
 
 
 ## 다 쏜 코르크를 모두 다시 채우는 시간.
 func reload_time() -> float:
-	return 3.0 * boost("gun_reload")
+	return 2.4 * boost("gun_reload")
 
 
 func sway_size() -> float:
-	return 0.1 * boost("gun_steady")
+	return 0.065 * boost("gun_steady")
 
 
 func shot_power() -> float:
@@ -227,12 +227,12 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
 		trick("head_gun")
-		toy.tilt_target += 0.24 * force * (0.35 + rel)
+		toy.tilt_target += 0.28 * force * (0.35 + rel)
 		toy.vel += Vector2(-side * 0.1, -1.0) * slide_speed(0.025 * force)
 	else:
 		# 아랫부분: 조금 밀린다.
-		toy.tilt_target += 0.037 * force
-		toy.vel += Vector2(-side * 0.2, -1.0) * slide_speed(0.092 * force)
+		toy.tilt_target += 0.045 * force
+		toy.vel += Vector2(-side * 0.2, -1.0) * slide_speed(0.11 * force)
 	if toy.tilt_target >= TOPPLE:
 		message.emit("명중!", Color("9c82ea"))
 

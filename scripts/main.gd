@@ -1377,10 +1377,6 @@ func _update_guide(near: Station) -> void:
 			hint = "클릭해서 서랍장 꾸미기"
 		elif shopping:
 			hint = "숫자 1을 눌러 '%s'를 사 보세요" % Data.upgrade("claw_aim").name
-		elif Game.level("speed") == Player.JET and not Game.knows("fly"):
-			hint = "스페이스바를 누르면 날 수 있어요"
-			if player.is_flying():
-				Game.learn("fly")
 		elif not Game.knows(goal[2]):
 			hint = goal[1]
 		if not ready and _aims_toy():

@@ -16,6 +16,8 @@ const ATM_TO_EXCHANGE := 7.1
 const TURTLE_TRIP := 34.0
 ## 손님이 주문한 인형을 골라 뽑아 건네는 데 걸리는 시간(분). 인형을 빨리 뽑을수록 짧아진다.
 const ORDER_FIND := 6.0
+## 숨은 인형을 하나 찾는 데 걸리는 시간(분). 쉬는 시간에 찾아다니는 시간을 더했다. 셋 가운데 하나는 놓친다.
+const HIDER_EVERY := 6.0
 
 var skill := 1.0
 var policy := "best"
@@ -23,6 +25,7 @@ var verbose := false
 var collected: Array[float] = []
 ## 업그레이드를 산 뒤의 수입을 어림하는 중인지. 새 지역의 첫 인형을 뽑는 잠깐 동안의 수입은 빼고 견준다.
 var _guessing := false
+var _hunt := 0.0
 
 
 func _ready() -> void:
@@ -66,8 +69,8 @@ func machine_rate(kind: String, clerk: bool) -> Array[float]:
 			time = 1.1 + (0.15 if clerk else 4.6)
 		"gun":
 			var corks := Data.CORK_COUNT[l("gun_count")]
-			wins = 0.27 * corks / 3.0 * pow(1.1, l("gun_power")) * pow(1.09, l("gun_size")) * pow(1.07, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
-			time = 0.45 + corks * (0.63 if clerk else 1.13) + 3.0 * Game.boost("gun_reload")
+			wins = 0.38 * corks / 3.0 * pow(1.07, l("gun_power")) * pow(1.07, l("gun_size")) * pow(1.047, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
+			time = 0.45 + corks * (0.63 if clerk else 1.13) + 2.4 * Game.boost("gun_reload")
 		"yut":
 			wins = 0.34 * pow(1.28, l("yut_clear")) * pow(3.0, l("yut_shield"))
 			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if clerk else 1.6)
@@ -137,9 +140,9 @@ func totals() -> Dictionary:
 				best = kind
 	# 새 지역에 가면 그곳의 인형을 뽑을 때까지 새 기계를 한다.
 	if not _guessing and not Game.missing("shop").is_empty():
-		for kind in Data.KINDS:
-			if Data.MACHINES[kind].shop == l("shop"):
-				best = kind
+		for doll in Game.local_dolls():
+			if Game.collected[doll] == 0:
+				best = Data.DOLLS[doll].kind
 	# 사람이 하는 동안 점원은 한 대 더 놓은 기계로 옮겨 간다. 없으면 쉰다.
 	var by_hand := manual_dolls(best) * (1.0 + lucky_share())
 	by_kind[best] = by_hand + (by_kind[best] if l(best + "_add") > 0 else 0.0)
@@ -155,7 +158,7 @@ func totals() -> Dictionary:
 		dolls += by_kind[kind]
 	if l("turtle") > 0:
 		# 거북이 직원이 다 나르지 못한 인형은 사람이 가방으로 나른다.
-		var load := Data.TURTLE_LOAD[l("turtle_load")] * Data.TURTLE_SPEED[l("turtle")] / TURTLE_TRIP * 60.0 + Data.BAG_SIZE[l("bag")]
+		var load := Data.cart_size(l("bag")) * Data.TURTLE_SPEED[l("turtle")] / TURTLE_TRIP * 60.0 + Data.BAG_SIZE[l("bag")]
 		income *= minf(1.0, load / maxf(dolls, 0.1))
 	income *= 1.0 + (Data.SHINY_VALUE - 1.0) * shiny_share()
 	income *= 1.0 + 3.0 * Game.MISSION_REWARD * 0.6
@@ -186,10 +189,21 @@ func shiny_share() -> float:
 
 
 func collect(by_kind: Dictionary, minutes: float) -> void:
-	var chances := Data.grade_chances(l("shop"), l("luck"))
+	# 다음 지역으로 가려고 찾는 인형은 가끔 소품 뒤에 숨어 있기도 하다.
+	_hunt += minutes
+	while _hunt > HIDER_EVERY:
+		_hunt -= HIDER_EVERY
+		var left := Game.local_dolls().filter(func(doll: int) -> bool: return Game.collected[doll] == 0)
+		left.sort_custom(func(a: int, b: int) -> bool: return Data.DOLLS[a].grade < Data.DOLLS[b].grade)
+		if not left.is_empty():
+			collected[left[0]] += 1.0
+			Game.collected[left[0]] += 1
+	var chances := {}
+	for kind in Data.KINDS:
+		chances[kind] = Game.chances_of(kind)
 	for doll in Data.PLAIN_DOLLS.size():
 		var info := Data.PLAIN_DOLLS[doll]
-		var share := chances[info.grade] * (0.5 if info.grade == 0 else 1.0)
+		var share: float = chances[info.kind][info.grade] * (0.5 if info.grade == 0 else 1.0)
 		collected[doll] += by_kind[info.kind] * minutes * share
 		Game.collected[doll] = int(collected[doll])
 		Game.collected[Data.shiny(doll)] = int(collected[doll] * shiny_share())
@@ -204,6 +218,7 @@ func _run() -> void:
 	var order: Array[String] = []
 	var waits: Array[float] = []
 	var shop_times: Array[String] = []
+	var found_times: Array[String] = []
 	while minutes < 900.0:
 		var now := totals()
 		# 투자 대비 수입 증가가 가장 큰 업그레이드를 고른다.
@@ -240,12 +255,15 @@ func _run() -> void:
 			spent = maxf(Game.cost(pick) - Game.money, 0.0) / now.income + UPGRADE_SECONDS / 60.0
 		if goal_time < 0.0 and dolls + now.dolls * spent >= Data.GOAL:
 			goal_time = minutes + (Data.GOAL - dolls) / now.dolls
+		var was_missing := not Game.missing("shop").is_empty()
 		minutes += spent
 		dolls += now.dolls * spent
 		fevers += now.fever * spent * 60.0 / Game.fever_time()
 		Game.fevers = int(fevers)
 		Game.money += now.income * spent
 		collect(now.by_kind, spent)
+		if was_missing and Game.missing("shop").is_empty():
+			found_times.append("%s %.0f분" % [Data.SHOPS[l("shop")], minutes])
 		if pick.is_empty():
 			if goal_time >= 0.0:
 				break
@@ -265,6 +283,7 @@ func _run() -> void:
 	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%" % [
 		policy, skill, Data.GOAL, goal_time, goal_time / 60.0, order.size(), minutes, waits[waits.size() / 2], waits[-1], long, Game.album_percent()])
 	print("RESULT 가게: ", ", ".join(shop_times))
+	print("RESULT 그 지역의 인형을 모두 뽑은 때: ", ", ".join(found_times))
 	if verbose:
 		for cat in Data.CATEGORIES:
 			var sum := 0.0

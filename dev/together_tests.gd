@@ -723,7 +723,8 @@ func skip_map() -> void:
 
 func _check_moving() -> void:
 	Game.money = 1e6
-	Net.win("claw", 0)
+	for doll in Game.local_dolls():
+		Net.win("claw", doll)
 	await wait(0.4)
 	same(await ask(2, "use_machine", ["claw"]), true, "이전하기 전에 기계를 쓴다")
 	await see(1, "Game.buy('shop')")

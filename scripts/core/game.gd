@@ -30,7 +30,8 @@ signal lucky_changed
 ## 7: 손님이 인형을 여러 개 주문한다. 선물 풍선, 뽑기 대회, 돌림판, 스티커 북이 없어졌다.
 ## 8: 가게를 옮겨도 인형값이 2배가 되지 않는다. 컨베이어 대신 거북이 직원이 인형을 나르고, 행운은 기계 한 대에만 온다.
 ## 9: 지역이 일곱 곳으로 늘고 차례가 바뀌었다. 다트와 볼링의 인형이 늘어 반짝이 인형의 번호가 밀렸다. 기계는 종류마다 2대까지만 놓는다.
-const SAVE_VERSION := 9
+## 10: 거북이 수레 업그레이드가 없어지고, 수레의 크기가 인형 가방을 따른다.
+const SAVE_VERSION := 10
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
 ## 기록을 남겨 두는 손님 수. 넘치면 가장 오래전에 온 손님부터 지운다.
@@ -233,21 +234,18 @@ func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not has_machine(item.kind):
 		return true
-	if item.has("after") and level(item.after) == 0:
-		return true
 	return item.has("need") and not item.need.all(is_max)
 
 
 ## 화면에는 보이지만 먼저 갖춰야 할 것이 있는 업그레이드의 조건. 바로 살 수 있으면 비어 있다.
-## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있고, 가게를 옮기려면 지금 지역의 인형을 하나는 뽑아야 한다.
+## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있고, 가게를 옮기려면 지금 지역의 인형을 종류마다 하나씩은 뽑아야 한다.
 func missing(id: String) -> String:
 	if is_max(id):
 		return ""
 	if id == "shop":
-		var kinds := local_kinds()
-		if kinds.any(func(kind: String) -> bool: return set_count(kind) > 0):
-			return ""
-		return "%s 인형 1개 필요" % "·".join(kinds.map(func(kind: String) -> String: return Data.MACHINES[kind].name))
+		var dolls := local_dolls()
+		var found := dolls.filter(func(doll: int) -> bool: return collected[doll] > 0).size()
+		return "" if found == dolls.size() else "이 지역 인형 모두 뽑기 (%d/%d)" % [found, dolls.size()]
 	var first: String = Data.upgrade(id).get("alone", "")
 	return "%s 필요" % Data.upgrade(first).name if not first.is_empty() and players < 2 and level(first) == 0 else ""
 
@@ -255,6 +253,14 @@ func missing(id: String) -> String:
 ## 지금 지역에서 처음 나온 기계들.
 func local_kinds() -> Array:
 	return Data.KINDS.filter(func(kind: String) -> bool: return int(Data.MACHINES[kind].shop) == level("shop"))
+
+
+## 지금 지역에서 처음 나온 기계들의 인형 가운데 이 지역에서 뽑을 수 있는 것. 종류마다 하나씩 뽑으면 다음 지역으로 옮길 수 있다.
+func local_dolls() -> Array[int]:
+	var result: Array[int] = []
+	for kind: String in local_kinds():
+		result.append_array(Data.dolls_of(kind).filter(func(doll: int) -> bool: return int(Data.DOLLS[doll].grade) <= Data.top_grade(level("shop"))))
+	return result
 
 
 func can_buy(id: String) -> bool:
@@ -448,11 +454,26 @@ func pay_play() -> bool:
 
 # ------------------------------------------------------------------ 인형
 func roll_doll(kind: String) -> int:
-	return maybe_shiny(doll_of(kind, _roll_grade()))
+	return maybe_shiny(doll_of(kind, _roll_grade(kind)))
 
 
-func _roll_grade() -> int:
+## 기계에 새로 들어오는 인형의 등급별 확률. 지금 지역에서 아직 뽑지 못한 인형은 조금 더 자주 나온다.
+func chances_of(kind: String) -> Array[float]:
 	var chances := Data.grade_chances(level("shop"), level("luck"))
+	if not local_kinds().has(kind):
+		return chances
+	var more := 0.0
+	for doll: int in Data.dolls_of(kind):
+		var grade: int = Data.DOLLS[doll].grade
+		if grade > 0 and grade <= Data.top_grade(level("shop")) and collected[doll] == 0 and chances[grade] < Data.LOCAL_CHANCE:
+			more += Data.LOCAL_CHANCE - chances[grade]
+			chances[grade] = Data.LOCAL_CHANCE
+	chances[0] -= more
+	return chances
+
+
+func _roll_grade(kind: String) -> int:
+	var chances := chances_of(kind)
 	var pick := randf()
 	for grade in chances.size():
 		pick -= chances[grade]
@@ -488,7 +509,7 @@ func stock_doll(kind: String, inside: Array, room: int) -> int:
 func open_gift(kind: String) -> int:
 	var best := 0
 	for i in Data.GIFT_ROLLS:
-		best = maxi(best, _roll_grade())
+		best = maxi(best, _roll_grade(kind))
 	var doll := doll_of(kind, best)
 	return Data.shiny(doll) if randf() < Data.GIFT_SHINY else doll
 
@@ -784,11 +805,15 @@ func _end_order(happy: bool) -> void:
 
 
 ## 인형 하나가 소품 뒤에 숨는다. 도감에 없는 인형이 있으면 그 가운데 가장 흔한 인형이, 없으면 아무나 숨는다.
+## 너무 귀한 인형은 숨지 않지만, 다음 지역으로 가려면 뽑아야 하는 인형은 귀해도 숨는다.
 func send_hider() -> void:
 	var grades := _open_grades()
 	var dolls: Array[int] = []
 	for kind in Data.KINDS.filter(has_machine):
 		dolls.append_array(Data.dolls_of(kind).filter(func(doll: int) -> bool: return grades.has(int(Data.DOLLS[doll].grade))))
+	for doll in local_dolls():
+		if collected[doll] == 0 and not dolls.has(doll):
+			dolls.append(doll)
 	var missing := dolls.filter(func(doll: int) -> bool: return collected[doll] == 0)
 	if not missing.is_empty():
 		var easiest: int = missing.map(func(doll: int) -> int: return Data.DOLLS[doll].grade).min()
@@ -1348,7 +1373,17 @@ static func _upgrade_save(old: Dictionary) -> Dictionary:
 		_reprice(data)
 	if version < 9:
 		_move_regions(data)
+	if version < 10:
+		_return_cart(data)
 	return data
+
+
+## 없어진 거북이 수레 업그레이드에 쓴 스타를 돌려준다.
+static func _return_cart(data: Dictionary) -> void:
+	var levels: Dictionary = data.get("levels", {})
+	for level in int(levels.get("turtle_load", 0)):
+		data.money = float(data.get("money", 0.0)) + Data.nice(12000.0 * pow(5.0, level))
+	levels.erase("turtle_load")
 
 
 ## 예전 지역이 지금의 어느 지역인지: 골목, 문방구, 오락실, 쇼핑몰, 놀이공원, 우주. 쓰던 기계를 모두 그대로 쓸 수 있는 곳으로 옮긴다.
@@ -1366,9 +1401,6 @@ static func _move_regions(data: Dictionary) -> void:
 		order.wants = [[order.doll, 1]]
 	var levels: Dictionary = data.get("levels", {})
 	levels.shop = OLD_SHOPS[clampi(int(levels.get("shop", 0)), 0, OLD_SHOPS.size() - 1)]
-	# 수레에 50개를 싣던 거북이가 전보다 적게 싣지 않게 한다.
-	if int(levels.get("turtle", 0)) > 0:
-		levels.turtle_load = 2
 	data.levels = levels
 	data.machines = {}
 	data.mission_stage = -1

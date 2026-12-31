@@ -149,11 +149,6 @@ func _fly(delta: float) -> float:
 	return float(rising)
 
 
-## 제트부츠로 떠 있는지. 부딪쳐 날아가는 것은 세지 않는다.
-func is_flying() -> bool:
-	return position.y > 0.4 and not _flung
-
-
 ## 바닥이나 기계 위에 내려앉는다.
 func _land() -> void:
 	# 기계 지붕에 걸리면 더 떨어지지 않는다.
