@@ -13,13 +13,13 @@ var busy := false:
 			busy = value
 			refresh()
 
-var _arms: Array[MeshInstance3D] = []
+var _arms: Array[Node3D] = []
 var _bag: MeshInstance3D
 var _load: Array[MeshInstance3D] = []
 var _bills: Array[Bill] = []
 ## 오른손과 거기에 든 지폐, 크레딧.
 var _money: Node3D
-var _money_arm: MeshInstance3D
+var _money_arm: Node3D
 var _note := 0
 var _notes := 0
 var _pile: Node3D
@@ -33,8 +33,9 @@ var _amount := 0.0
 
 
 func _ready() -> void:
-	for side in [-1.0, 1.0]:
-		var arm := Toys.make("player/player_arm", 1.5)
+	for i in 2:
+		var arm := Node3D.new()
+		arm.scale = Vector3.ONE * 1.5
 		add_child(arm)
 		_arms.append(arm)
 	_bag = MeshInstance3D.new()
@@ -46,10 +47,11 @@ func _ready() -> void:
 		_load.append(toy)
 	_money = Node3D.new()
 	add_child(_money)
-	_money_arm = Toys.make("player/player_arm", 1.4)
+	_money_arm = Node3D.new()
 	# 오른쪽 아래에서 올라온 손이 크레딧을 받치고, 지폐는 아래쪽을 쥔다.
 	_money_arm.position = Vector3(0.43, -0.63, -0.5)
 	_money_arm.quaternion = Quaternion(Vector3.DOWN, (Vector3(0.3, -0.43, -0.74) - _money_arm.position).normalized())
+	_money_arm.scale = Vector3.ONE * 1.4
 	_money.add_child(_money_arm)
 	for i in 2:
 		var bill := Bill.create(Data.ATM_NOTES[0][0])
@@ -71,11 +73,21 @@ func _ready() -> void:
 		_coins.append(coin)
 	_credit_label = _make_label(_money)
 	_doll_label = _make_label(self)
-	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dress()
+	Net.style_changed.connect(_dress)
 	Game.bag_changed.connect(refresh)
 	Game.upgraded.connect(func(_id: String) -> void: refresh())
 	refresh()
+
+
+## 꾸미기에서 고른 옷소매와 피부색을 입힌다.
+func _dress() -> void:
+	for arm: Node3D in _arms + [_money_arm]:
+		for child in arm.get_children():
+			child.free()
+		arm.add_child(Looks.arm(Net.profile.style))
+	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _make_label(parent: Node3D) -> Label3D:

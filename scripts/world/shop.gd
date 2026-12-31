@@ -56,6 +56,8 @@ var level := 0
 ## 건드릴 수 있는 소품: {node, jelly, box(소품 기준), kind, rest(동전이 다시 숨기까지 남은 시간)}
 var toys: Array[Dictionary] = []
 var _spinners: Array[Dictionary] = []
+## 가게 안에 놓인 소품: {node, area(바닥에서 차지하는 자리), nodes(함께 치울 것들)}
+var _props: Array[Dictionary] = []
 
 
 ## 가게가 오른쪽으로 넓어진 만큼의 거리(m).
@@ -102,15 +104,26 @@ static func aim_gap(node: Node3D, box: AABB, from: Vector3, way: Vector3) -> flo
 
 
 ## 바라보고 있는 소품의 번호. 없으면 -1.
-func aimed_toy(from: Vector3, way: Vector3) -> int:
+func aimed_toy(from: Vector3, way: Vector3, reach := POKE_REACH) -> int:
 	var best := -1
-	var nearest := POKE_REACH
+	var nearest := reach
 	for i in toys.size():
 		var gap := aim_gap(toys[i].node, toys[i].box, from, way)
 		if gap < nearest:
 			nearest = gap
 			best = i
 	return best
+
+
+## 기계를 놓을 자리에 겹친 소품을 치운다. 가로등이면 불빛도 함께 치운다.
+func make_room(area: Rect2) -> void:
+	for prop: Dictionary in _props.duplicate():
+		if not area.intersects(prop.area):
+			continue
+		_props.erase(prop)
+		toys = toys.filter(func(toy: Dictionary) -> bool: return toy.node != prop.node)
+		for node: Node in prop.nodes:
+			node.queue_free()
 
 
 ## 소품을 톡 건드린다. 말랑하게 눌렸다 튀고, 숨어 있던 동전이 있으면 나온다. 동전이 나온 자리를 돌려준다(없으면 null).
@@ -216,7 +229,8 @@ func _prop(model: String, at: Vector3, turn := 0.0, size := 1.0) -> MeshInstance
 	node.rotation.y = deg_to_rad(turn)
 	add_child(node)
 	if bounds(level).has_point(Vector2(at.x, at.z)):
-		_block(node)
+		var box := node.transform * node.mesh.get_aabb()
+		_props.append({"node": node, "area": Rect2(box.position.x, box.position.z, box.size.x, box.size.z), "nodes": [node, _block(node)]})
 		if POKES.has(model):
 			_tease(node, model)
 	return node
@@ -228,7 +242,7 @@ func _tease(node: MeshInstance3D, model: String) -> void:
 
 
 ## 가게 안의 소품은 걸어서 통과하지 못하게 한다.
-func _block(node: MeshInstance3D) -> void:
+func _block(node: MeshInstance3D) -> StaticBody3D:
 	var box := node.mesh.get_aabb()
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -241,6 +255,7 @@ func _block(node: MeshInstance3D) -> void:
 	body.position = node.position + node.basis.orthonormalized() * (box.get_center() * node.scale)
 	body.rotation = node.rotation
 	add_child(body)
+	return body
 
 
 func _kenney(path: String, at: Vector3, turn := 0.0, size := 1.0) -> Node3D:
@@ -266,13 +281,14 @@ func _banner(text: String, at: Vector3, color: Color, size := 0.9) -> void:
 	add_child(label)
 
 
-func _lamp(at: Vector3, color: Color, energy := 1.4, reach := 7.0) -> void:
+func _lamp(at: Vector3, color: Color, energy := 1.4, reach := 7.0) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = at
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = reach
 	add_child(light)
+	return light
 
 
 func _alley() -> void:
@@ -299,7 +315,8 @@ func _alley() -> void:
 
 func _lamp_post(at: Vector3) -> void:
 	_prop("lamp_post", at, 0.0 if at.z < 0.0 else 180.0)
-	_lamp(at + Vector3(0, 2.6, 0.8 if at.z < 0.0 else -0.8), Color("ffdf9e"), 1.2, 6.0)
+	var light := _lamp(at + Vector3(0, 2.6, 0.8 if at.z < 0.0 else -0.8), Color("ffdf9e"), 1.2, 6.0)
+	_props[-1].nodes.append(light)
 
 
 func _cloud(at: Vector3, size: float) -> void:

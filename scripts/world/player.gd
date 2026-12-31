@@ -1,11 +1,11 @@
 class_name Player
 extends CharacterBody3D
-## 주인공. 1인칭이라 화면에는 그림자만 보인다.
+## 주인공. 1인칭에서는 그림자만, 3인칭에서는 온몸이 보인다.
 
 var frozen := false
-var lift := 0.0
 ## 바라보는 방향. 걷는 방향의 기준이 된다.
 var yaw := 0.0
+var avatar: Avatar
 
 ## 피버 타임에 빨라져도 걸어 다니기 어렵지 않게 이보다(m/s) 빨라지지는 않는다.
 const FASTEST := 13.0
@@ -13,7 +13,9 @@ const FASTEST := 13.0
 ## 킥보드 바퀴와 제트부츠의 소리: 이동속도 단계 → [파일, 크기].
 const RIDES := {4: ["ride_roll", 0.11], 5: ["ride_jet", 0.1]}
 
-var _avatar: Avatar
+var _doll_label: Label3D
+var _credit_label: Label3D
+var _wallet := [0, 0]
 var _ride: AudioStreamPlayer
 var _ride_level := 0
 
@@ -29,9 +31,13 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.65
 	add_child(shape)
-	_avatar = Avatar.create(0, true)
-	_avatar.audible = true
-	add_child(_avatar)
+	avatar = Avatar.create(Net.profile.style, true)
+	avatar.audible = true
+	add_child(avatar)
+	_doll_label = _make_label()
+	_credit_label = _make_label()
+	_credit_label.position = Vector3(-0.27, 0.82, 0.36)
+	Net.style_changed.connect(func() -> void: avatar.wear(Net.profile.style))
 	_ride = AudioStreamPlayer.new()
 	_ride.bus = &"Sound"
 	add_child(_ride)
@@ -40,7 +46,45 @@ func _ready() -> void:
 
 
 func _show_bag() -> void:
-	_avatar.show_dolls(Game.bag_top())
+	avatar.show_dolls(Game.bag_top())
+	_count()
+
+
+## 손에 든 지폐와 크레딧을 캐릭터에게도 들려 준다. 3인칭에서는 손 위에 크레딧 수를 보여 준다.
+func show_wallet(note: int, credits: int) -> void:
+	if _wallet == [note, credits]:
+		return
+	_wallet = [note, credits]
+	avatar.show_money(note, Game.next_credit(credits))
+	_count()
+
+
+## 온몸을 보여 줄지, 그림자만 보여 줄지 정한다.
+func show_self(seen: bool) -> void:
+	if avatar.only_shadow == seen:
+		avatar.only_shadow = not seen
+		_count()
+
+
+## 3인칭에서만 보이는 숫자: 가방 위의 인형 수와 손 위의 크레딧 수.
+func _count() -> void:
+	var seen := not avatar.only_shadow
+	var held := Game.bag.size()
+	_doll_label.visible = seen and held > 0
+	_doll_label.text = "%d개" % held
+	_doll_label.position = avatar.load_spot() + Vector3(0, 0.42 if Game.level("bag") == 0 else 0.34, 0)
+	_credit_label.visible = seen and _wallet[1] > 0
+	_credit_label.text = Data.comma(_wallet[1])
+
+
+func _make_label() -> Label3D:
+	var label := Toys.label("", 0.13, Color.WHITE, Color("6b5a78"))
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.render_priority = 6
+	label.outline_render_priority = 5
+	avatar.add_child(label)
+	return label
 
 
 func _physics_process(delta: float) -> void:
@@ -55,8 +99,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 	move_and_slide()
 	position.y = 0.0
-	_avatar.lift = lift
-	_avatar.animate(delta, yaw, velocity.length())
+	avatar.animate(delta, yaw, velocity.length())
 	_hum(delta)
 
 

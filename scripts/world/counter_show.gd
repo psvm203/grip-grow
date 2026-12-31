@@ -198,8 +198,8 @@ func _speak(line: String) -> void:
 
 
 ## 점원을 바라보고 있는지 알려 준다.
-func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return Shop.aim_gap(self, AABB(KEEPER + Vector3(-0.45, 0.3, -0.45), Vector3(0.9, 1.6, 0.9)), from, way) < Shop.POKE_REACH
+func is_aimed(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> bool:
+	return Shop.aim_gap(self, AABB(KEEPER + Vector3(-0.45, 0.3, -0.45), Vector3(0.9, 1.6, 0.9)), from, way) < reach
 
 
 ## 점원을 톡 건드린다. 깡충거리며 한마디 한다.
@@ -209,6 +209,13 @@ func poke() -> void:
 	Effects.burst(self, to_global(KEEPER + Vector3(0, 1.62, 0.5)), Color.WHITE, 5, "heart", 1.8, 0.14)
 	if _talk_wait <= 0.6:
 		_speak(KeeperTalk.poked(Game.level("shop"), _said))
+
+
+## 던진 크레딧에 맞았다.
+func hit(line: int) -> void:
+	_joy = maxf(_joy, 0.5)
+	_keeper_jelly.kick(3.0)
+	_speak(KeeperTalk.hit(Game.level("shop"), line))
 
 
 ## 이어서 판 금액을 계산대에 더해서 보여 준다.

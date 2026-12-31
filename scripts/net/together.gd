@@ -6,7 +6,7 @@ const POSE_SECONDS := 0.05
 ## 가만히 있거나 멈춰 있어도 이 간격(초)마다 한 번은 보내, 중간에 사라진 소식을 메운다.
 const POSE_REPEAT := 1.0
 const FULL_SECONDS := 3.0
-## 이 등급부터는 친구가 뽑았을 때 알려 준다.
+## 이 등급부터는 친구가 처음 뽑았을 때 알려 준다.
 const RARE := 3
 
 ## 게임 진행을 맡은 main.
@@ -20,6 +20,8 @@ var _look := {}
 var _machine_wait := 0.0
 var _full_wait := {}
 var _last := {}
+var _turtle_pose: Array = []
+var _turtle_age := 0.0
 
 
 func _init(owner_game: Node3D) -> void:
@@ -78,12 +80,12 @@ func _physics_process(delta: float) -> void:
 	if _machine_wait <= 0.0:
 		_machine_wait += 1.0 / Machine.NET_RATE
 		_send_machines()
+		_send_turtle()
 
 
 func _process(_delta: float) -> void:
 	for id: int in friends:
 		var friend: Friend = friends[id]
-		friend.avatar.lift = game.lift_at(friend.position)
 		friend.show_from(game.camera.global_position, not in_the_way(friend.position))
 
 
@@ -173,8 +175,21 @@ func _send_machines() -> void:
 			Net.send_machine(key, data)
 
 
+## 거북이 직원은 방 주인의 게임에서 움직인다. 쉬는 동안에는 가끔만 알린다.
+func _send_turtle() -> void:
+	_turtle_age += 1.0 / Machine.NET_RATE
+	if game.turtle == null or Net.is_guest():
+		return
+	var pose: Array = game.turtle.pose()
+	if pose != _turtle_pose or _turtle_age > POSE_REPEAT:
+		_turtle_pose = pose
+		_turtle_age = 0.0
+		Net.send_turtle(pose[0], pose[1])
+
+
 func send_everything() -> void:
 	_full_wait.clear()
+	_turtle_pose = []
 
 
 func show_machine(key: String, data: PackedByteArray) -> void:
@@ -195,14 +210,14 @@ func show_look(id: int, look: Dictionary) -> void:
 		friend.dress(look)
 
 
-## by가 0이면 점원이 뽑은 것이다.
-func show_win(key: String, doll: int, by: int) -> void:
+## by가 0이면 점원이 뽑은 것이다. fresh는 이 가게에서 처음 뽑은 인형인지 나타낸다.
+func show_win(key: String, doll: int, by: int, fresh: bool) -> void:
 	if not has_machine(key):
 		return
 	game.celebrate(game.machines[key])
 	Sfx.play("win", -14.0)
 	var info := Data.DOLLS[doll]
-	if by > 0 and (int(info.grade) >= RARE or Data.is_shiny(doll)):
+	if fresh and by > 0 and (int(info.grade) >= RARE or Data.is_shiny(doll)):
 		game.hud.toast("%s 님이 %s %s 뽑았어요!" % [Net.name_of(by), Data.GRADES[info.grade], Data.with_eul(info.name)], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 
@@ -233,9 +248,9 @@ func show_wave(from: int, to: int) -> void:
 
 
 ## 바라보고 있는 사람의 번호. 없으면 0.
-func aimed_friend(from: Vector3, way: Vector3) -> int:
+func aimed_friend(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> int:
 	for id: int in friends:
-		if (friends[id] as Friend).is_aimed(from, way):
+		if (friends[id] as Friend).is_aimed(from, way, reach):
 			return id
 	return 0
 
@@ -245,15 +260,38 @@ func show_given(key: String, doll: int) -> void:
 		game.show_pickup(game.machines[key], doll)
 
 
-func show_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
-	var target: Conveyor = game.belts().get(belt)
+func show_turtle(place: Vector2, yaw: float) -> void:
+	if game.turtle:
+		game.turtle.follow(place, yaw)
+
+
+# ------------------------------------------------------------------ 크레딧 던지기
+## 친구가 던진 크레딧. 누가 맞았는지는 던진 사람이 알려 준다(show_hit).
+func show_throw(from: Vector3, speed: Vector3) -> void:
+	game.world.add_child(ThrownCredit.create(from, speed))
+	if from.distance_to(game.player.global_position) < 12.0:
+		Sfx.play("throw", -6.0, 1.5)
+
+
+## what은 맞은 것의 이름이다: 손님, 판매대 점원, 거북이, 기계의 점원(기계 이름), 함께하는 사람(번호).
+func show_hit(what: String, line: int, by: int) -> void:
+	if what.is_valid_int():
+		_strike_person(int(what), by)
+		return
+	var target: Node3D = game.hit_targets().get(what)
 	if target:
-		target.put(doll, from, distance)
+		target.hit(line)
+		if target.global_position.distance_to(game.player.global_position) < 12.0:
+			Sfx.play("bonk", -4.0, 1.5)
 
 
-func belt_items() -> Dictionary:
-	var items := {}
-	var belts: Dictionary = game.belts()
-	for key: String in belts:
-		items[key] = (belts[key] as Conveyor).items()
-	return items
+## 사람이 맞으면 모두에게 소리가 들린다. 맞은 사람에게는 누가 던졌는지 알려 준다.
+func _strike_person(id: int, by: int) -> void:
+	if friends.has(id):
+		(friends[id] as Friend).hit()
+		var gap: float = (friends[id] as Friend).position.distance_to(game.player.global_position)
+		Sfx.play("coin_hit", -clampf(gap - 3.0, 0.0, 16.0))
+	elif id == Net.my_id():
+		Sfx.play("coin_hit")
+		game.flinch()
+		game.hud.toast("%s 님이 던진 크레딧에 맞았어요!" % Net.name_of(by), Net.color_of(by), "ui_credit")

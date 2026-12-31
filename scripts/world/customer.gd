@@ -37,6 +37,8 @@ var _from := DOOR
 var _to := SPOT
 var _phase := 0.0
 var _wait := 0.0
+## 크레딧에 맞아 하는 말이 끝날 때까지 남은 시간(초).
+var _talk := 0.0
 
 
 func _ready() -> void:
@@ -73,8 +75,8 @@ func go() -> void:
 
 
 ## 손님을 바라보고 있는지 알려 준다.
-func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return mood == Mood.WAITING and Shop.aim_gap(self, AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, SIZE, 0.9)), from, way) < Shop.POKE_REACH
+func is_aimed(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> bool:
+	return mood == Mood.WAITING and Shop.aim_gap(self, AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, SIZE, 0.9)), from, way) < reach
 
 
 ## 손님을 톡 건드린다.
@@ -82,6 +84,15 @@ func poke() -> void:
 	_jelly.kick(2.2)
 	Sfx.play("talk", 0.0, randf_range(1.1, 1.4))
 	Effects.burst(get_parent(), to_global(Vector3(0, SIZE, 0.2)), Color.WHITE, 5, "heart", 1.8, 0.14)
+
+
+## 던진 크레딧에 맞았다. 한마디 한 뒤에 원하는 인형을 다시 보여 준다.
+func hit(line: int) -> void:
+	_jelly.kick(3.0)
+	Sfx.play("talk", 0.0, randf_range(1.1, 1.4))
+	_bubble.position = Vector3(0.1, SIZE + 0.42, 0)
+	_bubble.say(HitTalk.customer(line))
+	_talk = SpeechBubble.time_for(HitTalk.customer(line)) + 0.4
 
 
 ## 인형을 안는 자리(판매대 기준).
@@ -135,6 +146,11 @@ func _stay() -> void:
 	mood = Mood.WAITING
 	position = SPOT
 	_wait = LAST_WAIT
+	_talk = 0.0
+	_ask()
+
+
+func _ask() -> void:
 	if Game.order.is_empty():
 		return
 	_bubble.position = Vector3(0.1, SIZE + 0.72, 0)
@@ -189,6 +205,10 @@ func _process(delta: float) -> void:
 			var peek := smoothstep(0.75, 1.0, sin(_phase * 0.9))
 			_body.position.y = absf(sin(_phase * 8.0)) * 0.07 * peek
 			_body.rotation.z = sin(_phase * 1.6) * 0.03
+			if _talk > 0.0:
+				_talk -= delta
+				if _talk <= 0.0:
+					_ask()
 			# 주문이 끝났는데 인형이 오지 않으면 돌아간다.
 			_wait = _wait - delta if Game.order.is_empty() else LAST_WAIT
 			if _wait <= 0.0:

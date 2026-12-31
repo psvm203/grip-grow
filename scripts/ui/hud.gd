@@ -11,6 +11,7 @@ var upgrades: UpgradeWindow
 var album: AlbumWindow
 var settings: SettingsWindow
 var together: TogetherWindow
+var looks: LooksWindow
 var drawer: DrawerPanel
 var ending: Ending
 
@@ -44,9 +45,6 @@ var _crosshair: Panel
 var _machine_card: PanelContainer
 var _machine_title: Label
 var _corks: Array[TextureRect] = []
-## 코르크를 다시 채우는 동안 기계 이름 위에 보여 주는 막대.
-var _load_card: PanelContainer
-var _load_bar: ProgressBar
 var _machine_hint: Label
 var _leave: Button
 var _pop: Label
@@ -100,6 +98,9 @@ func _ready() -> void:
 	together.room_opened.connect(func() -> void:
 		if title_open():
 			start_pressed.emit())
+	looks = LooksWindow.new()
+	_root.add_child(looks)
+	looks.closed.connect(func() -> void: window_changed.emit())
 	ending = Ending.new()
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
@@ -116,7 +117,7 @@ func _ready() -> void:
 	Net.score_changed.connect(_on_score)
 	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
 	Net.person_gone.connect(func(who: String) -> void: toast("%s 님이 나갔어요" % who, Ui.SOFT, "ui_friends"))
-	Net.bought.connect(_on_friend_bought)
+	Net.bought.connect(_on_bought)
 	refresh_all()
 
 
@@ -218,9 +219,12 @@ func _on_score(crowned: bool) -> void:
 		toast("%s 뽑기왕이 되었어요!" % ("내가" if champion == Net.my_id() else Net.name_of(champion) + " 님이"), Net.color_of(champion), "wear_crown")
 
 
-func _on_friend_bought(id: String, by: int) -> void:
-	if id != "shop":
-		toast("%s 님이 %s 샀어요" % [Net.name_of(by), Data.with_eul(Data.title(id, Game.level(id) - 1))], Color("b07ad0"), Data.picture(id, Game.level(id) - 1))
+## 나와 친구가 산 업그레이드를 위쪽에 알린다. 가게를 옮기면 화면이 바뀌며 따로 알린다.
+func _on_bought(id: String, by: int) -> void:
+	if id == "shop":
+		return
+	var who := "" if by == Net.my_id() else "%s 님이 " % Net.name_of(by)
+	toast(who + Data.bought_text(id, Game.level(id)), Color("5fb98e") if who.is_empty() else Color("b07ad0"), Data.picture(id, Game.level(id) - 1))
 
 
 func _build_goal() -> void:
@@ -283,21 +287,29 @@ func _make_mission() -> Dictionary:
 	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar, "type": ""}
 
 
+## 메뉴 단추의 폭. 다섯 개를 놓아도 가운데의 안내와 겹치지 않는다.
+const MENU_WIDTH := 100
+
+
 func _build_menu() -> void:
-	_menu = Ui.row(12)
+	_menu = Ui.row(8)
 	_menu.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_menu.offset_right = -24
 	_menu.offset_bottom = -22
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(_menu)
-	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together]]:
-		var button := Ui.button("%s" % item[0], item[3], 20)
+	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together], ["꾸미기", "ui_looks", "5", Ui.GOLD, open_looks]]:
+		var button := Ui.button("%s" % item[0], item[3], 19)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var style := button.get_theme_stylebox(state) as StyleBoxFlat
+			style.content_margin_left = 6
+			style.content_margin_right = 6
 		button.icon = Ui.texture(item[1])
 		button.expand_icon = true
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.custom_minimum_size = Vector2(122, 116)
+		button.custom_minimum_size = Vector2(MENU_WIDTH, 112)
 		button.pressed.connect(item[4])
 		_menu.add_child(button)
 		var key := Ui.label(item[2], 16, Color.WHITE)
@@ -314,7 +326,7 @@ func _add_dot(button: Button) -> Panel:
 	var dot := Panel.new()
 	dot.add_theme_stylebox_override("panel", Ui.box(Color("ff6f8f"), 13, 0, 4))
 	dot.size = Vector2(28, 28)
-	dot.position = Vector2(102, -8)
+	dot.position = Vector2(MENU_WIDTH - 20, -8)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.visible = false
 	button.add_child(dot)
@@ -452,22 +464,6 @@ func _build_machine() -> void:
 	_pop.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_pop.modulate.a = 0.0
 	_play.add_child(_pop)
-	_load_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 20, 12, 8)
-	_load_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_load_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_load_card.offset_bottom = -138
-	_load_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_load_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_load_card.visible = false
-	_play.add_child(_load_card)
-	var load_row := Ui.row(12)
-	_load_card.add_child(load_row)
-	load_row.add_child(Ui.icon("ui_cork", 30))
-	load_row.add_child(Ui.label("장전 중", 22))
-	_load_bar = Ui.bar(Ui.GOLD, 18)
-	_load_bar.custom_minimum_size.x = 300
-	_load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	load_row.add_child(_load_bar)
 
 
 ## 피버 타임: 화면 가장자리의 무지갯빛과, 위쪽의 남은 시간.
@@ -499,7 +495,7 @@ func _update_lucky() -> void:
 	_lucky.visible = not Game.lucky.is_empty()
 	if _lucky.visible:
 		var left := ceili(Game.lucky_left)
-		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky].name, Data.LUCKY_COPIES, left / 60, left % 60]
+		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky.get_slice("_", 0)].name, Data.LUCKY_COPIES, left / 60, left % 60]
 
 
 func _update_fever(delta: float) -> void:
@@ -588,6 +584,11 @@ func show_title(has_save: bool, notice := "") -> void:
 	friends.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	friends.pressed.connect(open_together)
 	rows.add_child(friends)
+	var dress := Ui.button("캐릭터 꾸미기", Ui.GOLD, 26)
+	dress.custom_minimum_size = Vector2(340, 62)
+	dress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	dress.pressed.connect(open_looks)
+	rows.add_child(dress)
 	if has_save:
 		var fresh := Ui.button("새로하기", Ui.LILAC, 26)
 		fresh.custom_minimum_size = Vector2(340, 62)
@@ -711,13 +712,9 @@ func show_machine(machine: Machine) -> void:
 		_machine_hint.text = info.hint
 	else:
 		_pop.modulate.a = 0.0
-		_load_card.visible = false
 
 
 func update_machine(machine: Machine) -> void:
-	var loaded := machine.loading()
-	_load_card.visible = loaded >= 0.0
-	_load_bar.value = loaded
 	var shots := machine.shots()
 	if shots.is_empty():
 		return
@@ -744,7 +741,8 @@ func pop_message(text: String, color: Color) -> void:
 
 ## picture는 글 앞에, tail은 글 뒤에 붙일 아이콘이다.
 func toast(text: String, color: Color, picture := "", tail := "") -> void:
-	while _toasts.get_child_count() >= (TOASTS_PLAYING if _machine_card.visible else TOASTS):
+	# 업그레이드 창에서는 목록을 가리지 않게 마지막 것만 보여 준다.
+	while _toasts.get_child_count() >= (1 if upgrades.visible else TOASTS_PLAYING if _machine_card.visible else TOASTS):
 		var oldest := _toasts.get_child(0)
 		_toasts.remove_child(oldest)
 		oldest.queue_free()
@@ -775,14 +773,14 @@ func _on_album(doll: int, step: int) -> void:
 
 # ------------------------------------------------------------------ 창
 func open_window() -> GameWindow:
-	for window: GameWindow in [upgrades, album, settings, together, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, ending]:
 		if window.visible:
 			return window
 	return null
 
 
 func close_windows() -> void:
-	for window: GameWindow in [upgrades, album, settings, together, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, ending]:
 		window.close()
 
 
@@ -809,3 +807,7 @@ func open_settings() -> void:
 
 func open_together() -> void:
 	_toggle(together)
+
+
+func open_looks() -> void:
+	_toggle(looks)

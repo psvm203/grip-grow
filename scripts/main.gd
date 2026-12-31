@@ -5,33 +5,47 @@ enum Mode { TITLE, WALK, MACHINE, DRAWER }
 
 ## 기계에서 세게 맞았을 때 화면이 당겨지는 각도(시야각).
 const PUNCH := 1.3
-## 기계가 놓이는 자리의 x 좌표. 추가로 설치하는 기계는 맞은편 줄에 마주 보게 놓는다.
+## 기계가 놓이는 자리의 x 좌표. 뒷줄에는 처음 기계와 3번째 기계를, 맞은편 줄에는 2번째와 4번째 기계를 마주 보게 놓는다.
 const BACK_Z := -6.0
 const BACK_SLOTS := {
-	"clip": -7.7, "claw": -1.5, "push": 4.7, "gun": 10.9, "yut": 17.1, "hoop": 23.3,
+	"clip": -7.7, "clip_3": -4.6, "claw": -1.5, "claw_3": 1.6, "push": 4.7, "push_3": 7.8,
+	"gun": 10.9, "gun_3": 14.0, "yut": 17.1, "yut_3": 20.2, "hoop": 23.3, "hoop_3": 26.4,
 }
 const FRONT_Z := 6.2
 const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55, "yut_2": 5.05, "hoop_2": 7.55}
-## 이 빠르기(m/s)부터 시야가 넓어지고, 가장 빠를 때 이만큼(도) 넓어진다. LEAN은 옆으로 1m/s 움직일 때 기우는 정도(라디안)다.
+## 4번째 기계의 자리: [좁은 가게, 넓은 가게]
+const FOURTH_SLOTS: Array[Dictionary] = [
+	{"clip_4": 5.05, "claw_4": 7.55, "push_4": 10.05, "gun_4": -7.45},
+	{"clip_4": 10.05, "claw_4": 12.55, "push_4": 15.05, "gun_4": 17.55, "yut_4": 20.05, "hoop_4": 22.55},
+]
+const MACHINE_SIZE := Vector2(2.4, 2.1)
+## 이 빠르기(m/s)부터 시야가 넓어지고, 가장 빠를 때 이만큼(도) 넓어진다. LEAN은 이동속도 단계마다 옆으로 1m/s 움직일 때 기우는 정도(라디안)다.
 const RUSH_FROM := 4.0
 const RUSH_FOV := 9.0
-const LEAN := 0.0042
+const LEAN: Array[float] = [0.0, 0.0, 0.0, 0.0042, 0.0036, 0.0008]
 ## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
 const HUES := {
 	"claw_2": 0.16, "push_2": -0.2, "clip_2": 0.34, "gun_2": 0.4, "yut_2": 0.3, "hoop_2": 0.5,
+	"claw_3": 0.62, "push_3": 0.3, "clip_3": -0.18, "gun_3": 0.2, "yut_3": 0.62, "hoop_3": 0.25,
+	"claw_4": 0.4, "push_4": 0.52, "clip_4": 0.56, "gun_4": -0.24, "yut_4": -0.18, "hoop_4": 0.74,
 }
-const BELT_PATH: PackedVector3Array = [Vector3(-9.4, 0, -2.95), Vector3(16.0, 0, -2.95), Vector3(16.0, 0, 5.8), Vector3(14.9, 0, 5.8)]
-const FRONT_BELT_PATH: PackedVector3Array = [Vector3(-6.3, 0, 3.15), Vector3(10.9, 0, 3.15), Vector3(10.9, 0, 5.8), Vector3(11.7, 0, 5.8)]
 const COUNTER_AT := Vector3(13.3, 0, 5.6)
-## 이보다 오른쪽에 있는 판매대와 벨트의 끝은 가게가 넓어지면 함께 밀려난다.
+## 거북이 직원이 쉬는 판매대 옆자리.
+const TURTLE_AT := Vector3(11.5, 0, 3.0)
+## 이보다 오른쪽에 있는 설비는 가게가 넓어지면 함께 밀려난다.
 const RIGHT_SIDE := 10.0
 const WITHDRAW_TIME := 1.0
 const EYE := 1.5
 const FOV := 62.0
 ## 친구를 다시 건드릴 수 있을 때까지의 시간(밀리초).
 const WAVE_REST := 450
+## 크레딧을 다시 던질 수 있을 때까지의 시간(초).
+const THROW_REST := 0.16
+## 3인칭에서 카메라가 도는 중심의 높이와, 거기에서 물러나는 거리.
+const PIVOT := 1.28
+const BEHIND := Vector3(0.5, 0.35, 3.3)
 const LOOK_SPEED := 0.0022
 const LOOK_LIMIT := 1.35
 const START := Vector3(-11.5, 0, 4.8)
@@ -45,8 +59,7 @@ var camera: Camera3D
 var world: Node3D
 var machines := {}
 var stations := {}
-var conveyor: Conveyor
-var front_conveyor: Conveyor
+var turtle: Turtle
 var cabinet: DrawerCabinet
 var current: Machine
 var atm_show: AtmShow
@@ -63,8 +76,11 @@ var _lean := 0.0
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
-## 마지막으로 친구를 건드린 때(밀리초).
+## 마지막으로 친구를 건드린 때와 크레딧을 던진 때(밀리초).
 var _waved_at := 0
+var _throw_rest := 0.0
+## 3인칭 카메라가 물러난 정도(0~1). 벽이나 기계에 막히면 줄어든다.
+var _back := 1.0
 
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
@@ -75,7 +91,6 @@ var capture_mouse := true
 
 var _guide: Node3D
 var _hands: Hands
-var _lift := 0.0
 var _view_from := Transform3D.IDENTITY
 var _view_fov := 60.0
 var _view_blend := 1.0
@@ -232,9 +247,6 @@ func _on_entered(data: Dictionary) -> void:
 	Game.visit(data.game)
 	Game.players = Net.people.size()
 	build_world()
-	for key: String in data.belts:
-		if belts().has(key):
-			(belts()[key] as Conveyor).set_items(data.belts[key])
 	hud.refresh_all()
 	start_game()
 	Net.ask_machines()
@@ -279,26 +291,13 @@ func look() -> Dictionary:
 	return {"dolls": Array(Game.bag_top()), "note": _note if Game.bill > 0 and not has_card else 0, "coin": 0 if has_card else Game.next_credit(Game.coins)}
 
 
-func belts() -> Dictionary:
-	var result := {}
-	for belt: Conveyor in [conveyor, front_conveyor]:
-		if belt:
-			result[belt.key] = belt
-	return result
-
-
-func lift_at(at: Vector3) -> float:
-	return Conveyor.HEIGHT if _over_belt(at) else 0.0
-
-
 # ------------------------------------------------------------------ 가게 만들기
 func _clear_world() -> void:
 	for machine: Machine in machines.values():
 		machine.hand_in()
 	machines.clear()
 	stations.clear()
-	conveyor = null
-	front_conveyor = null
+	turtle = null
 	cabinet = null
 	hidden = null
 	showcase.clear()
@@ -327,9 +326,9 @@ func build_world() -> void:
 	var drawer := _add_station("drawer", "", "서랍장", Vector3(3.1, 2.4, 0.8), Vector3(0, 0, 1.5), 2.95, Vector3(-11.3, 0, -6.6))
 	cabinet = DrawerCabinet.new()
 	drawer.add_child(cabinet)
-	for key: String in BACK_SLOTS.keys() + FRONT_SLOTS.keys():
-		_place_machine(key)
-	_place_conveyor()
+	for kind in Data.KINDS:
+		_place_machines(kind)
+	_place_turtle()
 	_place_luck()
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
@@ -343,16 +342,14 @@ func build_world() -> void:
 	_play_music()
 
 
-## 혼자일 때는 놓지 않는 추가 기계 앞에 인형이 남아 있으면 처음 기계로 옮긴다.
+## 놓지 않은 기계나 없는 거북이 직원 앞으로 인형이 남아 있으면 처음 기계로 옮긴다.
 func _gather_leftovers() -> void:
-	for key: String in FRONT_SLOTS:
-		if not _is_installed(key) and not Game.tray(key).is_empty():
-			Game.tray(machine_kind(key)).append_array(Game.tray(key))
+	for key: String in Game.trays.keys():
+		var kind := machine_kind(key)
+		var known: bool = Game.level("turtle") > 0 if key == Turtle.TRAY else Game.machine_keys(kind).has(key)
+		if not known and not Game.tray(key).is_empty():
+			Game.tray(kind if Data.KINDS.has(kind) and Game.has_machine(kind) else "claw").append_array(Game.tray(key))
 			Game.trays.erase(key)
-	var belt: Array = Game.trays.get("belt_front", [])
-	if not belt.is_empty() and not FRONT_SLOTS.keys().any(_is_installed):
-		Game.tray("belt").append_array(belt)
-		Game.trays.erase("belt_front")
 
 
 ## ATM, 크레딧 교환기, 판매대의 연출을 붙인다.
@@ -362,7 +359,7 @@ func _add_shows() -> void:
 	atm_show = AtmShow.create(stations.atm.model)
 	stations.atm.add_child(atm_show)
 	exchange_show = ExchangeShow.create(stations.exchange.model)
-	exchange_show.wallet = _hands.credit_place
+	exchange_show.wallet = _credit_place
 	exchange_show.arrived.connect(func(_value: int, streak: int) -> void:
 		Sfx.play("coin", 0.0, 1.0 + minf(streak, 16) * 0.045)
 		_hands.bump_credits())
@@ -442,27 +439,36 @@ static func machine_kind(key: String) -> String:
 	return key.get_slice("_", 0)
 
 
-static func _is_installed(key: String) -> bool:
-	return not FRONT_SLOTS.has(key) or Game.level(machine_kind(key) + "_add") > 0
+## 기계가 놓일 자리와 방향. 맞은편 줄의 기계는 돌아서서 마주 본다.
+static func slot(key: String, shop_level: int) -> Transform3D:
+	if BACK_SLOTS.has(key):
+		return Transform3D(Basis.IDENTITY, Vector3(BACK_SLOTS[key], 0, BACK_Z))
+	var row: Dictionary = FRONT_SLOTS if FRONT_SLOTS.has(key) else FOURTH_SLOTS[int(shop_level >= Shop.WIDE_LEVEL)]
+	return Transform3D(Basis(Vector3.UP, PI), Vector3(row[key], 0, FRONT_Z))
 
 
-## 설치한 기계를 놓는다. 아직 사지 않은 기계의 자리는 비워 둔다.
+## 산 만큼 기계를 놓는다. 이미 놓은 기계는 그대로 둔다. 새로 놓은 기계의 이름을 돌려준다.
+func _place_machines(kind: String) -> Array[String]:
+	var placed: Array[String] = []
+	for key in Game.machine_keys(kind):
+		if not machines.has(key):
+			_place_machine(key)
+			placed.append(key)
+	return placed
+
+
 func _place_machine(key: String) -> void:
 	var kind := machine_kind(key)
-	var old := world.get_node_or_null("slot_" + key)
-	if old:
-		old.free()
-	if not Game.has_machine(kind) or not _is_installed(key):
-		return
 	var station := Station.create(key, "", "", Vector3(2.4, 2.4, 2.1), Vector3(0, 0, 2.05), 3.2)
 	station.reach = 0.95
 	var machine := Machine.create(kind)
 	machine.key = key
 	machine.hue = HUES.get(key, 0.0)
 	machine.mirror = not Net.runs(key)
-	machine.twin = machines.get(kind + "_2" if key == kind else kind)
-	if machine.twin:
-		machine.twin.twin = machine
+	for mate: Machine in machines.values():
+		if mate.kind == kind:
+			mate.mates.append(machine)
+			machine.mates.append(mate)
 	station.add_child(machine)
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
@@ -476,32 +482,25 @@ func _place_machine(key: String) -> void:
 	machines[key] = machine
 	stations[key] = station
 	station.name = "slot_" + key
-	var front := FRONT_SLOTS.has(key)
-	station.position = Vector3(FRONT_SLOTS[key], 0, FRONT_Z) if front else Vector3(BACK_SLOTS[key], 0, BACK_Z)
-	station.rotation.y = PI if front else 0.0
+	station.transform = slot(key, Game.level("shop"))
+	# 그 자리에 있던 소품을 치운다.
+	shop.make_room(Rect2(Vector2(station.position.x, station.position.z) - MACHINE_SIZE / 2.0, MACHINE_SIZE))
 	world.add_child(station)
 
 
-func _place_conveyor() -> void:
-	if Game.level("conveyor") == 0:
+## 거북이 직원은 방 주인의 게임에서 움직인다.
+func _place_turtle() -> void:
+	if Game.level("turtle") == 0 or turtle:
 		return
-	if conveyor == null:
-		conveyor = _add_belt(BELT_PATH, "belt")
-	if front_conveyor == null and FRONT_SLOTS.keys().any(_is_installed):
-		front_conveyor = _add_belt(FRONT_BELT_PATH, "belt_front")
+	turtle = Turtle.create(machines, shop, _in_shop(TURTLE_AT))
+	turtle.follows = Net.is_guest()
+	world.add_child(turtle)
+	turtle.arrived.connect(_sell)
 
 
 ## 가게가 넓어지면 오른쪽 끝에 있는 설비를 그만큼 옮긴다.
 static func _in_shop(at: Vector3) -> Vector3:
 	return at + Vector3(Shop.extra(Game.level("shop")) if at.x > RIGHT_SIDE else 0.0, 0, 0)
-
-
-func _add_belt(path: PackedVector3Array, key: String) -> Conveyor:
-	var belt := Conveyor.new()
-	world.add_child(belt)
-	belt.setup(Array(path).map(_in_shop), key)
-	belt.arrived.connect(_sell)
-	return belt
 
 
 func _on_upgraded(id: String) -> void:
@@ -516,10 +515,10 @@ func _on_upgraded(id: String) -> void:
 			hud.refresh_all()
 			_announce_shop())
 	elif id.ends_with("_add"):
-		_install(id.trim_suffix("_add") + "_2")
-		_place_conveyor()
-	elif id == "conveyor":
-		_place_conveyor()
+		_install(id.trim_suffix("_add"))
+	elif id == "turtle" and turtle == null:
+		_place_turtle()
+		Effects.burst(world, turtle.global_position + Vector3(0, 0.8, 0), Color("ffe28a"), 30)
 	elif id == "claw_aim":
 		Game.learn("upgrade")
 	if mode == Mode.TITLE or id == "shop":
@@ -535,7 +534,7 @@ func _show_bought() -> void:
 	var spots := {}
 	for id in _bought:
 		var picture := Data.picture(id, Game.level(id) - 1)
-		var keys := _improved_by(id).filter(func(key: String) -> bool: return stations.has(key))
+		var keys := _improved_by(id).filter(func(key: String) -> bool: return stations.has(key) or key == Turtle.TRAY and turtle != null)
 		# 정해진 자리가 없으면 눈앞에 보여 준다.
 		for key: String in keys if not keys.is_empty() else [""]:
 			var nth: int = spots.get(key, 0)
@@ -546,8 +545,8 @@ func _show_bought() -> void:
 				if key.is_empty():
 					if mode == Mode.WALK:
 						_pop_picture(picture, _ahead(2.2), 0.32)
-				elif stations.has(key) and (current == null or machines.get(key) != current):
-					_pop_picture(picture, (stations[key] as Station).to_global(Vector3(0, 2.0, 1.45) if machines.has(key) else Vector3(0, 1.9, 0.8))))
+				elif (stations.has(key) or key == Turtle.TRAY and turtle != null) and (current == null or machines.get(key) != current):
+					_pop_picture(picture, turtle.global_position + Vector3(0, 1.6, 0) if key == Turtle.TRAY else (stations[key] as Station).to_global(Vector3(0, 2.0, 1.45) if machines.has(key) else Vector3(0, 1.9, 0.8))))
 	_bought.clear()
 
 
@@ -557,7 +556,7 @@ func _improved_by(id: String) -> Array:
 	if info.has("kind"):
 		var only_first := id.ends_with("_wait") or id.ends_with("_clerk")
 		return machines.keys().filter(func(key: String) -> bool: return key == info.kind if only_first else machine_kind(key) == info.kind)
-	return {"atm": ["atm"], "exchange": ["exchange"], "coin": ["exchange"], "price": ["counter"], "order": ["counter"]}.get(id, [])
+	return {"atm": ["atm"], "exchange": ["exchange"], "coin": ["exchange"], "price": ["counter"], "order": ["counter"], "turtle": [Turtle.TRAY]}.get(id, [])
 
 
 func _pop_picture(picture: String, at: Vector3, size := 0.7) -> void:
@@ -580,10 +579,13 @@ func _pop_picture(picture: String, at: Vector3, size := 0.7) -> void:
 	tween.tween_callback(sprite.queue_free)
 
 
-func _install(key: String) -> void:
-	_place_machine(key)
-	_place_luck()
-	Effects.burst(world, (stations[key] as Station).to_global(Vector3(0, 2, 1.2)), Color("ffe28a"), 40)
+func _install(kind: String) -> void:
+	var toys := shop.toys.size()
+	for key in _place_machines(kind):
+		Effects.burst(world, (stations[key] as Station).to_global(Vector3(0, 2, 1.2)), Color("ffe28a"), 40)
+	# 소품이 치워졌으면 그 뒤에 숨어 있던 인형도 다른 곳에 숨는다.
+	if shop.toys.size() != toys:
+		_on_hider()
 
 
 func _announce_shop() -> void:
@@ -650,10 +652,10 @@ func _on_lucky() -> void:
 	if Game.lucky.is_empty() or mode == Mode.TITLE:
 		return
 	Sfx.play("order_come", 0.0, 1.25)
-	hud.toast("행운의 기계! %s 인형을 %d개씩 줘요" % [Data.with_eun(Data.MACHINES[Game.lucky].name), Data.LUCKY_COPIES], Color("d99a1e"), "ui_star")
+	hud.toast("행운의 기계! 별이 뜬 %s 인형을 %d개씩 줘요" % [Data.with_eun(Data.MACHINES[machine_kind(Game.lucky)].name), Data.LUCKY_COPIES], Color("d99a1e"), "ui_star")
 
 
-## 행운의 기계 위에 별을 띄운다. 한 대 더 놓은 기계에도 함께 띄운다.
+## 행운의 기계 위에 별을 띄운다.
 func _place_luck() -> void:
 	for key: String in stations:
 		var old := stations[key].get_node_or_null("Lucky") as LuckySign
@@ -686,13 +688,13 @@ func _on_hider() -> void:
 
 
 func _aims_hidden() -> bool:
-	return is_instance_valid(hidden) and mode == Mode.WALK and hidden.is_aimed(camera.global_position, -camera.global_basis.z)
+	return is_instance_valid(hidden) and mode == Mode.WALK and hidden.is_aimed(_sight(), -camera.global_basis.z)
 
 
 func _on_found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
 	var mine := by == Net.my_id()
 	if is_instance_valid(hidden) and hidden.id == id:
-		var goal := func() -> Transform3D: return Transform3D(Basis.from_scale(Vector3.ONE * 0.2), _ahead(0.45, 0.6))
+		var goal := func() -> Transform3D: return Transform3D(Basis.from_scale(Vector3.ONE * 0.2), _grasp())
 		hidden.jump_out(goal if mine else Callable())
 		hidden = null
 	if mode == Mode.TITLE:
@@ -747,14 +749,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.open_settings()
 		elif event.is_action_pressed("menu_together"):
 			hud.open_together()
+		elif event.is_action_pressed("menu_looks"):
+			hud.open_looks()
 	if hud.open_window():
 		return
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	var press := event.is_action_pressed("action")
 	match mode:
 		Mode.WALK:
-			if click or press or event.is_action_pressed("interact"):
-				_interact()
+			if event.is_action_pressed("view"):
+				Game.settings.third = not Game.settings.third
+				_change_view(0.3)
+				_update_frozen()
+			elif click or press or event.is_action_pressed("interact"):
+				_interact(click)
 		Mode.MACHINE:
 			if event.is_action_pressed("interact") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 				leave()
@@ -771,14 +779,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pick_drawer_cell(event.position)
 
 
-func _interact() -> void:
+## 앞에 있는 것을 쓴다. 쓸 것이 없으면 왼쪽 클릭은 크레딧을 던지고, 나머지는 톡 건드린다.
+func _interact(throwing := false) -> void:
 	if _aims_hidden():
 		Game.learn("hider")
 		Net.find(hidden.id)
 		return
 	var near := _near_station()
 	if near == null or not _faces(near) or near.kind != "drawer" and not machines.has(near.kind):
-		_poke()
+		if not throwing or not _throw():
+			_poke()
 		return
 	if near.kind == "drawer":
 		mode = Mode.DRAWER
@@ -791,22 +801,81 @@ func _interact() -> void:
 	_update_frozen()
 
 
-## 바라보고 있는 친구, 점원, 손님, 소품을 톡 건드린다. 소품에 숨어 있던 크레딧은 나만 갖는다.
+## 크레딧 하나를 바라보는 쪽으로 던진다. 신용카드가 있으면 줄지 않는다. 던질 크레딧이 없으면 거짓.
+func _throw() -> bool:
+	var has_card := Game.level("card") > 0
+	if not has_card and Game.coins <= 0:
+		return false
+	if _throw_rest > 0.0:
+		return true
+	_throw_rest = THROW_REST
+	if not has_card:
+		Game.add_credit(-1)
+	var from := camera.to_global(Vector3(0.22, -0.2, -0.45))
+	if is_third():
+		from = player.avatar.credit_place().origin + Vector3(0, 0.25, 0)
+	# 손은 눈보다 비켜 있으므로 바라보는 곳을 향해 던진다.
+	var speed := ThrownCredit.launch((_sight() - camera.global_basis.z * 7.0 - from).normalized())
+	world.add_child(ThrownCredit.create(from, speed, _strike))
+	Net.throw_credit(from, speed)
+	Sfx.play("throw", 0.0, 1.5)
+	return true
+
+
+## 던진 크레딧이 지나간 선분에 누가 있었는지 살핀다. 사람과 점원이 맞으면 모두에게 알리고, 소품은 내 화면에서만 건드린다.
+func _strike(from: Vector3, way: Vector3, reach: float) -> bool:
+	var friend := together.aimed_friend(from, way, reach)
+	if friend:
+		Net.hit(str(friend), 0)
+		return true
+	var targets := hit_targets()
+	for what: String in targets:
+		if targets[what].is_aimed(from, way, reach):
+			Net.hit(what, randi() % 1000)
+			return true
+	var index := shop.aimed_toy(from, way, reach)
+	if index >= 0:
+		_poke_toy(index)
+	return index >= 0
+
+
+## 크레딧에 맞으면 말을 하는 인형들: 이름 → 인형. 기계의 점원은 기계의 이름으로 부른다.
+func hit_targets() -> Dictionary:
+	var result := {"customer": customer, "keeper": counter_show}
+	if turtle:
+		result.turtle = turtle
+	for key: String in machines:
+		if machines[key].clerk:
+			result[key] = machines[key].clerk
+	return result
+
+
+## 누가 던진 크레딧에 맞아 화면이 움찔한다.
+func flinch() -> void:
+	_punch = 2.6
+
+
+## 바라보고 있는 친구, 점원, 손님, 소품을 톡 건드린다.
 func _poke() -> void:
+	var from := _sight()
 	var way := -camera.global_basis.z
-	var buddy := together.aimed_friend(camera.global_position, way)
+	var buddy := together.aimed_friend(from, way)
 	if buddy:
 		if Time.get_ticks_msec() - _waved_at > WAVE_REST:
 			_waved_at = Time.get_ticks_msec()
 			Net.wave(buddy)
 		return
-	for doll: Node3D in _dolls_around():
-		if doll.is_aimed(camera.global_position, way):
+	for doll: Node3D in hit_targets().values():
+		if doll.is_aimed(from, way):
 			doll.poke()
 			return
-	var index := shop.aimed_toy(camera.global_position, way)
-	if index < 0:
-		return
+	var index := shop.aimed_toy(from, way)
+	if index >= 0:
+		_poke_toy(index)
+
+
+## 소품을 건드린다. 숨어 있던 크레딧은 나만 갖는다.
+func _poke_toy(index: int) -> void:
 	var at: Variant = shop.poke(index)
 	if at != null and not Game.level("card"):
 		var amount := Data.COIN_VALUE[Game.level("coin")]
@@ -815,18 +884,14 @@ func _poke() -> void:
 		Effects.set_icon(Effects.float_text(world, Vector3(at.x, minf(at.y + 0.3, 1.9), at.z), "+%d" % amount, Color("e9ecff"), 0.4), "ui_credit")
 
 
-## 건드릴 수 있는 손님과 점원.
-func _dolls_around() -> Array:
-	return [customer, counter_show] + _clerks()
-
-
-func _clerks() -> Array:
-	return machines.values().filter(func(machine: Machine) -> bool: return machine.clerk != null).map(func(machine: Machine) -> Clerk: return machine.clerk)
+func _aims_clerk() -> bool:
+	return machines.values().any(func(machine: Machine) -> bool: return machine.clerk != null and machine.clerk.is_aimed(_sight(), -camera.global_basis.z))
 
 
 func _aims_toy() -> bool:
+	var from := _sight()
 	var way := -camera.global_basis.z
-	return _dolls_around().any(func(doll: Node3D) -> bool: return doll.is_aimed(camera.global_position, way)) or shop.aimed_toy(camera.global_position, way) >= 0 or together.aimed_friend(camera.global_position, way) > 0
+	return hit_targets().values().any(func(doll: Node3D) -> bool: return doll.is_aimed(from, way)) or shop.aimed_toy(from, way) >= 0 or together.aimed_friend(from, way) > 0
 
 
 ## 기계를 써도 되면 바로 조작을 시작한다. 그사이 다른 일을 하고 있으면 together가 기계를 다시 내놓는다.
@@ -874,13 +939,13 @@ func leave() -> void:
 
 ## 처음 뽑은 인형이 생겨 기계에서 나가는 법을 알려 줄 때인지.
 func _should_leave() -> bool:
-	return mode == Mode.MACHINE and current != null and conveyor == null and not Game.knows("leave") and not (Game.bag.is_empty() and Game.tray(current.key).is_empty())
+	return mode == Mode.MACHINE and current != null and turtle == null and not Game.knows("leave") and not (Game.bag.is_empty() and Game.tray(current.key).is_empty())
 
 
 func _update_frozen() -> void:
 	player.frozen = mode != Mode.WALK or hud.open_window() != null
 	player.visible = mode != Mode.MACHINE and mode != Mode.DRAWER
-	_hands.visible = mode == Mode.WALK or mode == Mode.MACHINE
+	_hands.visible = mode == Mode.WALK and not is_third() or mode == Mode.MACHINE
 	_hands.busy = mode == Mode.MACHINE
 	var walking := mode == Mode.WALK and hud.open_window() == null
 	hud.set_crosshair(walking)
@@ -918,6 +983,37 @@ func _ahead(distance: float, drop := 0.1) -> Vector3:
 	return player.global_position + Vector3(0, EYE - drop, 0) - Basis(Vector3.UP, look_yaw).z * distance
 
 
+func is_third() -> bool:
+	return Game.settings.third
+
+
+## 바라보는 선이 시작하는 곳. 3인칭에서는 카메라와 주인공 사이에 있는 것을 건너뛴다.
+func _sight() -> Vector3:
+	var from := camera.global_position
+	if is_third():
+		var way := -camera.global_basis.z
+		from += way * maxf(0.0, (player.global_position + Vector3(0, PIVOT, 0) - from).dot(way))
+	return from
+
+
+## 손에 쥔 것이 있는 곳. 1인칭에서는 화면 아래의 손, 3인칭에서는 캐릭터의 손이다.
+func _credit_place() -> Transform3D:
+	return player.avatar.credit_place() if is_third() else _hands.credit_place()
+
+
+func _bill_place(index: int) -> Transform3D:
+	return player.avatar.bill_place().translated(Vector3(0, index * 0.02, 0)) if is_third() else _hands.bill_place(index)
+
+
+func _load_place() -> Vector3:
+	return player.avatar.load_place() if is_third() else _hands.load_place()
+
+
+## 인형을 챙길 때 인형이 날아가는 곳.
+func _grasp() -> Vector3:
+	return player.avatar.load_place() if is_third() else _ahead(0.45, 0.6)
+
+
 # ------------------------------------------------------------------ 진행
 func _near_station() -> Station:
 	var best: Station = null
@@ -950,11 +1046,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_throw_rest -= delta
 	_move_camera(delta)
 	FeverLights.update(delta)
 	if mode == Mode.TITLE:
 		_guide.visible = false
-		_feed_conveyor()
 		return
 	var near := _near_station()
 	for key: String in stations:
@@ -967,18 +1063,12 @@ func _process(delta: float) -> void:
 	_run_counter(near, delta)
 	_update_wallet()
 	_run_pickup(near, delta)
-	_feed_conveyor()
 	_flush_sales(delta)
 	_update_guide(near)
-	player.lift = lift_at(player.global_position)
 	if current:
 		hud.update_machine(current)
 	_count_fever()
 	hud.stars_on_the_way = counter_show.pending
-
-
-func _over_belt(at: Vector3) -> bool:
-	return conveyor and conveyor.covers(at) or front_conveyor and front_conveyor.covers(at)
 
 
 func _run_atm(near: Station, delta: float) -> void:
@@ -1013,15 +1103,18 @@ func _to_hand(bills: Array[Bill]) -> void:
 		var bill := bills[i]
 		bill.reparent(world)
 		bill.morph(Bill.SIZE.y / 2.0, 1.5, 0.4)
-		Effects.fly(bill, _hands.bill_place.bind(i), 0.45, 0.12, bill.queue_free)
+		Effects.fly(bill, _bill_place.bind(i), 0.45, 0.12, bill.queue_free)
 	_flying_bill = bills[0]
 
 
 ## 손에 든 지폐와 크레딧을 맞춘다. 교환기에 넣었거나 날아오는 중인 것은 뺀다.
 func _update_wallet() -> void:
 	var has_card := Game.level("card") > 0
-	_hands.show_bills(_note, 0 if has_card or _exchange >= 0.0 or is_instance_valid(_flying_bill) else _notes_left())
-	_hands.show_credits(0 if has_card else maxi(0, Game.coins - exchange_show.flying))
+	var notes := 0 if has_card or _exchange >= 0.0 or is_instance_valid(_flying_bill) else _notes_left()
+	var credits := 0 if has_card else maxi(0, Game.coins - exchange_show.flying)
+	_hands.show_bills(_note, notes)
+	_hands.show_credits(credits)
+	player.show_wallet(_note if notes > 0 else 0, credits)
 
 
 func _notes_left() -> int:
@@ -1038,7 +1131,7 @@ func _run_exchanger(near: Station, delta: float) -> void:
 		if _exchange < 0.0:
 			var places: Array[Transform3D] = []
 			for i in _notes_left():
-				places.append(_hands.bill_place(i))
+				places.append(_bill_place(i))
 			exchange_show.begin(_note, places, Game.exchange_coins())
 			_exchange = 0.0
 			_exchange_time = Game.exchange_time()
@@ -1073,7 +1166,7 @@ func _run_counter(near: Station, delta: float) -> void:
 	if near != counter or Game.bag.is_empty() or _sell_wait > 0.0:
 		return
 	_sell_wait = clampf(1.4 / Game.bag.size(), 0.05, 0.22)
-	var from := _hands.load_place()
+	var from := _load_place()
 	var hurry := 1.0 - _sell_wait / 0.22
 	var doll := Game.take_from_bag()
 	_hauled += 1
@@ -1092,7 +1185,7 @@ func _run_counter(near: Station, delta: float) -> void:
 	Net.tell_sale(doll, from, price, Game.sale_reward, hurry, Net.HOST_ID, wanted)
 
 
-## 컨베이어로 도착한 인형을 판다.
+## 거북이 직원이 싣고 온 인형을 판다.
 func _sell(doll: int, at: Vector3) -> void:
 	if Net.is_guest():
 		return
@@ -1138,7 +1231,7 @@ func _flush_sales(delta: float) -> void:
 
 func _run_pickup(near: Station, delta: float) -> void:
 	_pick_wait -= delta
-	if conveyor or near == null or not machines.has(near.kind) or _pick_wait > 0.0:
+	if near == null or not machines.has(near.kind) or _pick_wait > 0.0:
 		return
 	var machine: Machine = machines[near.kind]
 	# 손님은 달라고 한 인형이 도착하기 전에 다음 인형을 부탁할 수 있다.
@@ -1158,29 +1251,13 @@ func show_pickup(machine: Machine, doll: int) -> void:
 	Game.learn("pickup")
 	Sfx.play("pickup")
 	if mode == Mode.WALK:
-		Effects.fly_doll(world, doll, machine.to_global(Machine.TRAY_AT), _ahead(0.45, 0.6), 0.22)
-
-
-func _feed_conveyor() -> void:
-	if conveyor == null or Net.is_guest():
-		return
-	for key: String in machines:
-		var machine: Machine = machines[key]
-		if Game.tray(key).is_empty():
-			continue
-		var at := machine.to_global(Machine.TRAY_AT)
-		var belt := front_conveyor if FRONT_SLOTS.has(key) else conveyor
-		var entry := belt.entry_for(at.x)
-		if belt.is_free(entry):
-			var doll := Game.take_from_tray(key)
-			belt.put(doll, at, entry)
-			Net.tell_belt(belt.key, doll, at, entry)
+		Effects.fly_doll(world, doll, machine.to_global(Machine.TRAY_AT), _grasp(), 0.22)
 
 
 ## 다음에 갈 곳: [설비, 안내 문구, 할 일의 이름]
 func _next_goal() -> Array:
 	var waiting := ""
-	if conveyor == null:
+	if turtle == null:
 		for key: String in machines:
 			if not Game.tray(key).is_empty():
 				waiting = key
@@ -1237,8 +1314,8 @@ func _update_guide(near: Station) -> void:
 			hint = goal[1]
 		if not ready and _aims_toy():
 			ready = true
-			if not Game.knows("cheer") and _clerks().any(func(clerk: Clerk) -> bool: return clerk.is_aimed(camera.global_position, -camera.global_basis.z)):
-				hint = "클릭해서 점원 응원하기"
+			if not Game.knows("cheer") and _aims_clerk():
+				hint = "E를 눌러 점원 응원하기"
 	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
 	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
 	if working and near.progress >= 0.0:
@@ -1265,8 +1342,25 @@ func _wanted_view() -> Transform3D:
 		var from := Vector3(-1.5 + sin(time * 0.25) * 1.6, 2.7, 1.9)
 		return Transform3D(Basis.IDENTITY, from).looking_at(Vector3(-1.5, 1.75, -6.0))
 	# 물리 주기 사이의 위치를 써야 걸을 때 화면이 떨리지 않는다.
-	var eye := player.get_global_transform_interpolated().origin + Vector3(0, EYE + _lift, 0)
-	return Transform3D(Basis.from_euler(Vector3(look_pitch, look_yaw, 0)), eye)
+	var feet := player.get_global_transform_interpolated().origin
+	var turn := Basis.from_euler(Vector3(look_pitch, look_yaw, 0))
+	if is_third():
+		return Transform3D(turn, feet + Vector3(0, PIVOT, 0) + turn * BEHIND * _back)
+	return Transform3D(turn, feet + Vector3(0, EYE, 0))
+
+
+## 3인칭 카메라가 벽이나 기계, 바닥을 뚫지 않게 당긴다. 막히면 바로 다가가고, 트이면 천천히 물러난다.
+func _keep_behind(delta: float) -> void:
+	var pivot := player.get_global_transform_interpolated().origin + Vector3(0, PIVOT, 0)
+	var reach := Basis.from_euler(Vector3(look_pitch, look_yaw, 0)) * BEHIND
+	var free := 1.0
+	var query := PhysicsRayQueryParameters3D.create(pivot, pivot + reach * 1.1, 1)
+	var wall := get_world_3d().direct_space_state.intersect_ray(query)
+	if not wall.is_empty():
+		free = clampf((pivot.distance_to(wall.position) - 0.25) / reach.length(), 0.08, 1.0)
+	if reach.y < 0.0:
+		free = minf(free, (PIVOT - 0.22) / -reach.y)
+	_back = minf(free, lerpf(_back, free, 1.0 - exp(-delta * 6.0)))
 
 
 func _wanted_fov() -> float:
@@ -1286,8 +1380,7 @@ func _rush(delta: float) -> void:
 	var going := player.velocity if mode == Mode.WALK else Vector3.ZERO
 	var weight := 1.0 - exp(-delta * 5.0)
 	_wide = lerpf(_wide, RUSH_FOV * smoothstep(RUSH_FROM, Data.WALK_SPEED[-1], going.length()), weight)
-	var riding := Game.level("speed") >= 3
-	_lean = lerpf(_lean, -(Basis(Vector3.UP, -look_yaw) * going).x * LEAN if riding else 0.0, weight)
+	_lean = lerpf(_lean, -(Basis(Vector3.UP, -look_yaw) * going).x * LEAN[Game.level("speed")], weight)
 	# 시야가 바뀌어도 손과 가방은 같은 크기로 보이게 한다.
 	var stretch := tan(deg_to_rad(camera.fov + _wide) / 2.0) / tan(deg_to_rad(FOV) / 2.0)
 	_hands.scale = Vector3(stretch, stretch, 1.0)
@@ -1296,7 +1389,8 @@ func _rush(delta: float) -> void:
 
 
 func _move_camera(delta: float) -> void:
-	_lift = lerpf(_lift, player.lift, 1.0 - exp(-delta * 9.0))
+	if is_third():
+		_keep_behind(delta)
 	var view := _wanted_view()
 	var fov := _wanted_fov()
 	if _view_blend < 1.0:
@@ -1305,6 +1399,8 @@ func _move_camera(delta: float) -> void:
 		view = _view_from.interpolate_with(view, weight)
 		fov = lerpf(_view_fov, fov, weight)
 	camera.global_transform = view
+	# 카메라가 너무 다가오면 캐릭터가 화면을 가리지 않게 그림자만 남긴다.
+	player.show_self(is_third() and mode == Mode.WALK and view.origin.distance_to(player.global_position + Vector3(0, PIVOT, 0)) > 0.8)
 	_punch *= exp(-delta * 9.0)
 	camera.fov = fov - PUNCH * _punch
 	_rush(delta)

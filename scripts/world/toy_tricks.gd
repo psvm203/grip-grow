@@ -2,7 +2,6 @@ class_name ToyTricks
 extends RefCounted
 ## 소품을 건드리면 저마다 벌이는 재롱. 내 화면에서만 보이고, 끝나면 모두 제자리로 돌아온다.
 
-const WISHES: Array[String] = ["인형 많이 뽑게\n해 주세요!", "반짝이 인형을\n만나게 해 주세요!", "집게가 튼튼해지게\n해 주세요!", "부자 되게\n해 주세요!", "피버 타임이\n빨리 오게 해 주세요!"]
 const CANDY: Array[Color] = [Color("ff8fae"), Color("ffd45c"), Color("8ed9b5"), Color("9ccbf7"), Color("c9b7f5"), Color("ffa98f")]
 ## 춤 기계의 불빛이 도는 시간(초).
 const DANCE_TIME := 6.0
@@ -23,8 +22,6 @@ static func play(shop: Shop, toy: Dictionary, top: Vector3) -> void:
 			_play_arcade(shop, top + front * 0.3)
 		"dance_machine":
 			_disco(shop, top + front * 0.6)
-		"fountain":
-			_wish(shop, top)
 		"mannequin":
 			_move(toy, 1.1, func(t: float) -> Array: return [Vector3.ZERO, Vector3(0, TAU * 2.0 * (1.0 - pow(1.0 - t, 3.0)), 0)])
 		"pencils":
@@ -138,26 +135,6 @@ static func _disco(shop: Shop, at: Vector3) -> void:
 		light.light_color = Color.from_hsv(fmod(floorf(t * DANCE_TIME * 3.0) * 0.23, 1.0), 0.6, 1.0)
 		light.light_energy = 2.4 * minf(1.0, (1.0 - t) * 6.0) * (0.6 + 0.4 * absf(sin(t * DANCE_TIME * PI * 3.0))), 0.0, 1.0, DANCE_TIME)
 	tween.tween_callback(light.queue_free)
-
-
-## 동전을 퐁당 던지고 소원을 빈다. 크레딧은 줄지 않는다.
-static func _wish(shop: Shop, top: Vector3) -> void:
-	var coin := Credit.create(1)
-	shop.add_child(coin)
-	var view := shop.get_viewport().get_camera_3d()
-	var from := view.global_position + view.global_basis * Vector3(0.25, -0.3, -0.6)
-	var to := Vector3(top.x, top.y * 0.45, top.z) + (from - top).slide(Vector3.UP).normalized() * 0.75
-	var size := coin.scale
-	var tween := coin.create_tween()
-	tween.tween_method(func(t: float) -> void:
-		coin.global_position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 0.7, 0)
-		coin.rotation = Vector3(t * 14.0, t * 3.0, 0)
-		coin.scale = size, 0.0, 1.0, 0.62)
-	tween.tween_callback(func() -> void:
-		coin.queue_free()
-		Sfx.play("plop", 0.0, 1.5)
-		Effects.burst(shop, to, Color("bfeaff"), 26, "sparkle", 3.4, 0.14)
-		Effects.float_text(shop, to + Vector3(0, 0.5, 0), WISHES.pick_random(), Color("d8f3ff"), 0.17))
 
 
 ## 쓰레기통 뒤에서 고양이가 고개를 내밀었다가 숨는다.

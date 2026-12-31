@@ -1,10 +1,10 @@
 class_name Showcase
 extends Node3D
-## 귀하거나 처음 보는 인형을 뽑으면 화면 오른쪽에 크게 보여 준다. 카메라의 자식으로 쓰며, 조작을 막지 않는다.
+## 처음 뽑은 인형을 화면 오른쪽에 크게 보여 준다. 이미 뽑아 본 인형은 선물 상자에서 나왔을 때만 잠깐 보여 준다. 카메라의 자식으로 쓰며, 조작을 막지 않는다.
 
 const PLACE := Vector3(0.33, -0.02, -1.0)
 const SIZE := 0.27
-## 이 등급부터 늘 보여 준다.
+## 이 등급부터 더 크게 축하한다.
 const RARE := 3
 ## 뒤를 보고 나타나 한 바퀴 반을 돌고, 이만큼(시간의 비율) 지나면 얼굴을 보인 채 멈춘다.
 const SPIN := 0.62
@@ -17,7 +17,7 @@ var _busy := false
 func offer(doll: int, fresh: bool, boxed := false) -> void:
 	var grade: int = Data.DOLLS[doll].grade
 	var shiny := Data.is_shiny(doll)
-	if not shiny and not fresh and not boxed and grade < RARE:
+	if not fresh and not boxed:
 		return
 	# 밀려 있으면 귀한 것만 남긴다.
 	if _queue.size() >= 2 and not shiny:
@@ -71,7 +71,28 @@ func _unwrap(item: Dictionary) -> void:
 		stand.queue_free()
 		Sfx.play("balloon_pop", -6.0)
 		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.05, -0.2)), 60, 0.6)
-		_present(item))
+		if item.fresh:
+			_present(item)
+		else:
+			_peek(item))
+
+
+## 상자에서 나온 인형이 앞을 보고 톡 튀어 올랐다가 사라진다. 이미 뽑아 본 인형이라 빙글 돌지 않는다.
+func _peek(item: Dictionary) -> void:
+	var toy := Toys.doll(item.doll, SIZE * 0.8)
+	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	toy.position = PLACE + Vector3(0, -SIZE * 0.5, 0)
+	toy.rotation.y = facing()
+	add_child(toy)
+	var size := toy.scale
+	var tween := toy.create_tween()
+	tween.tween_property(toy, "scale", size, 0.22).from(size * 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(toy, "position:y", toy.position.y + 0.05, 0.22).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.7)
+	tween.tween_property(toy, "scale", size * 0.02, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void:
+		toy.queue_free()
+		_next())
 
 
 func _present(item: Dictionary) -> void:
