@@ -2,9 +2,6 @@ class_name Shop
 extends Node3D
 ## 가게 단계별 바닥, 벽, 장식, 하늘과 빛.
 
-## 춤 기계를 건드렸다.
-signal danced(seconds: float)
-
 const BOUNDS := Rect2(-16.5, -7.2, 33.6, 14.6)
 ## 윷놀이와 농구가 들어오는 가게는 오른쪽으로 이만큼 더 넓다.
 const WIDER := 12.4

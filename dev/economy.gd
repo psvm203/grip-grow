@@ -48,7 +48,7 @@ func machine_rate(kind: String, auto: bool) -> Array[float]:
 	var wins := 0.0
 	match kind:
 		"claw":
-			wins = 0.47 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
+			wins = 0.44 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
 			time = 1.4 + 3.3 / Game.boost("claw_h") + 2.9 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
 			time += 0.15 if auto else 3.4
 		"push":

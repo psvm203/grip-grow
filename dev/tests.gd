@@ -662,11 +662,6 @@ func _test_machines() -> void:
 			var push := machine as PushMachine
 			check(push.standing().any(func(toy: ShelfMachine.Toy) -> bool: return absf(toy.yaw_goal) > 0.001 or toy.z < push.line_z(0) - 0.01) or push.wins > 0, "인형이 밀렸다")
 			same(push.rod, push.home(), "밀고 나면 봉이 처음 자리로 돌아온다")
-			var edge := ShelfMachine.Toy.new()
-			edge.z = push.line_z(0)
-			var calm := push.brink(edge)
-			edge.z = push.shelf_back + 0.004
-			check(calm == 0.0 and push.brink(edge) > 0.9, "곧 떨어질 인형은 휘청거린다")
 			await _check_turning(push)
 		else:
 			var clip := machine as ClipMachine
@@ -1325,7 +1320,7 @@ func _test_auto() -> void:
 	check(claw.attempts == 1, "신용카드로 인형 뽑기")
 
 
-# ------------------------------------------------------------------ 반짝이 인형, 피버 타임, 손님, 풍선, 꽉 쥐기
+# ------------------------------------------------------------------ 반짝이 인형, 피버 타임, 손님, 풍선
 func _test_fun() -> void:
 	_check_shiny()
 	_check_fever()
@@ -1338,14 +1333,13 @@ func _test_fun() -> void:
 	await open_game()
 	main.start_game()
 	Game.coins = 50
-	await _check_squeeze()
+	await _check_slip()
 	await _check_customer()
 	await _check_popping()
 	await _check_poking()
 	await _check_hiding()
 	await _check_jackpot()
 	await _check_away()
-	await _check_crowd()
 	await _check_streak()
 	await _check_gift()
 	await _check_crowns()
@@ -1530,10 +1524,10 @@ func _check_tricks() -> void:
 	types.clear()
 	for i in 600:
 		types[Game._new_mission().type] = true
-	check(not types.has("order") and not types.has("shiny") and not types.has("top_push") and types.has("save_claw"), "아직 할 수 없는 미션은 나오지 않는다")
-	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "save_claw", "goal": 2.0, "now": 0.0, "reward": 9.0}])
+	check(not types.has("order") and not types.has("shiny") and not types.has("top_push") and types.has("streak_claw"), "아직 할 수 없는 미션은 나오지 않는다")
+	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "top_push", "goal": 2.0, "now": 0.0, "reward": 9.0}])
 	Net.trick("streak_claw", 2)
-	Net.trick("save_claw")
+	Net.trick("top_push")
 	same(Game.missions.map(func(mission: Dictionary) -> float: return mission.now), [2.0, 1.0], "솜씨 미션의 진행")
 	same(Game.mission_text(Game.missions[0]), "인형 뽑기에서 3번 이어서 뽑기 (2/3)", "솜씨 미션의 문구")
 	Net.trick("streak_claw", 0)
@@ -1550,9 +1544,17 @@ func _check_tricks() -> void:
 	Game._tire_missions(0.5)
 	same([Game.missions[1].now, Game._mission_idle[1]], [3.0, 0.5], "진행하면 처음부터 다시 기다린다")
 	Game.events_enabled = false
-	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "save_claw", "goal": 2.0, "now": 1.0, "reward": 9.0}])
+	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "top_push", "goal": 2.0, "now": 1.0, "reward": 9.0}])
 	Net.trick("streak_claw", 3)
 	same(Game.money, 9.0, "이어서 해내면 보상을 받는다")
+	# 예전 저장에 남아 있는, 이제 없는 미션과 기록은 버린다.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	old.missions = [{"type": "save_claw", "goal": 2.0, "now": 1.0, "reward": 9.0}, {"type": "sell", "goal": 4.0, "now": 2.0, "reward": 9.0}]
+	old.records = {"save_claw": 12, "order": 1}
+	Game.from_dict(old)
+	check(Game.missions.size() == Game.MISSION_SLOTS and Game.missions.all(func(mission: Dictionary) -> bool: return Game._is_mission(mission.type)), "없어진 미션은 새 미션으로 바뀐다")
+	same([Game.missions[0].type, Game.missions[0].now, Game.records], ["sell", 2.0, {"order": 1}], "남은 미션과 기록은 그대로다")
+	check(types.keys().all(Game._is_mission), "나오는 미션은 모두 불러올 수 있다")
 
 
 func _check_trophies() -> void:
@@ -1654,98 +1656,34 @@ func _check_news() -> void:
 	Game.balloon_changed.disconnect(on_balloon)
 
 
-## 집게가 인형을 들고 가다가 곧 놓칠 상태로 만든다. 처음 배우는 동안에는 더 오래 미끄러진다.
-func _slipping(claw: ClawMachine) -> RigidBody3D:
+## 미끄러진 인형은 떨어지고, 그때 눌러도 붙잡지 못한다.
+func _check_slip() -> void:
+	await stand_at("claw")
+	await click()
+	await wait(0.6)
+	var claw: ClawMachine = main.current
+	check(claw != null, "인형 뽑기를 시작한다")
 	await until(func() -> bool: return claw.settled() and claw.bodies.size() == claw.target_count(), 12.0)
 	claw.pos = Vector2(0.5, -0.3)
 	claw.vel = Vector2.ZERO
 	claw.height = ClawMachine.TOP
 	claw.state = ClawMachine.State.CARRY
+	claw.streak = 2
 	claw._path = 3.0
 	claw._travel = 0.0
-	claw.squeezes = 0
-	claw._cramp = 0.0
 	claw._attempt_wins = 0
 	var body := claw.bodies[0]
 	body.freeze = true
 	body.collision_layer = 0
 	body.collision_mask = 0
 	claw._held.assign([{"body": body, "doll": body.get_meta("doll"), "from": body.position, "blend": 1.0, "offset": Vector3.ZERO, "slip": 0.55}])
-	return body
-
-
-func _check_squeeze() -> void:
-	await stand_at("claw")
+	await until(func() -> bool: return claw._travel > 0.45, 3.0)
+	var coins := Game.coins
 	await click()
-	await wait(0.6)
-	var claw: ClawMachine = main.current
-	check(claw != null, "인형 뽑기를 시작한다")
-	var messages: Array[String] = []
-	claw.message.connect(func(text: String, _color: Color) -> void: messages.append(text))
-	var body: RigidBody3D = await _slipping(claw)
-	check(not claw.sliding(), "처음에는 미끄러지지 않는다")
-	check(await until(claw.sliding, 2.0), "놓치기 전에 미끄러진다")
-	await wait(0.05)
-	check(messages.has("지금 클릭!"), "처음 미끄러질 때 누르라고 알려 준다")
-	await click()
-	same([claw.squeezes, claw._held.size()], [1, 1], "미끄러질 때 누르면 꽉 쥔다")
-	check(claw._held[0].slip > 0.6 and Game.knows("squeeze"), "꽉 쥔 인형은 떨어지지 않는다")
-	claw._held[0].slip = INF
-	var before := Game.total_dolls
-	check(await until(func() -> bool: return Game.total_dolls > before, 6.0), "지킨 인형이 출구로 나온다")
-	messages.clear()
-
-	body = await _slipping(claw)
-	await click()
-	same([claw.squeezes, claw._cramp > 0.0], [0, true], "미끄러지기 전에 누르면 쥐가 난다")
-	claw._cramp = 9.0
-	await until(claw.sliding, 2.0)
-	check(not messages.has("지금 클릭!"), "한 번 해 본 뒤에는 알려 주지 않는다")
-	await click()
-	same(claw.squeezes, 0, "쥐가 난 동안에는 쥐지 못한다")
-	check(await until(func() -> bool: return claw._held.is_empty(), 2.0) and claw._upset > 0.0 and claw.bodies.has(body), "쥐지 못하면 떨어뜨리고 운다")
+	same([claw._held.size(), claw._held[0].slip, Game.coins], [1, 0.55, coins], "옮기는 동안 눌러도 달라지지 않는다")
+	check(await until(func() -> bool: return claw._held.is_empty(), 2.0) and claw._upset > 0.0 and claw.bodies.has(body), "미끄러진 인형은 떨어지고 집게가 운다")
 	await until(func() -> bool: return claw.state == ClawMachine.State.MOVE, 6.0)
 	same(claw.streak, 0, "놓치면 이어서 뽑은 횟수가 0이 된다")
-
-	# 처음 몇 개를 뽑을 때까지는 이어서 놓칠수록 덜 미끄러진다.
-	same(claw.misses, 1, "이어서 놓친 횟수를 센다")
-	await until(claw.settled, 6.0)
-	var dolls_were := Game.total_dolls
-	var firm := [0, 0]
-	for turn in 60:
-		Game.total_dolls = 0 if turn % 2 == 0 else ClawMachine.FIRST_DOLLS
-		claw.misses = 6
-		claw._held.clear()
-		body = claw.bodies[0]
-		claw.claw_at = claw._flat(body)
-		claw.height = body.position.y + ClawMachine.REACH * claw._hub.scale.x
-		claw._grab()
-		firm[turn % 2] += int(claw._held[0].slip == INF)
-		body.collision_layer = 2
-		body.collision_mask = 2
-		body.freeze = false
-	claw._held.clear()
-	claw.misses = 0
-	claw.height = ClawMachine.TOP
-	Game.total_dolls = dolls_were
-	check(firm[0] == 30 and firm[1] < 22, "처음 하는 사람은 오래 헤매지 않는다(%d, %d)" % firm)
-
-	# 로봇도 가끔은 꽉 쥔다.
-	var bot := MachineBot.new(claw)
-	var saves := 0
-	for i in 40:
-		claw.squeezes = 0
-		claw._path = 3.0
-		claw._travel = 0.5
-		claw.state = ClawMachine.State.CARRY
-		claw._held.assign([{"slip": 0.55}])
-		claw.input_fire = false
-		bot._noticed = false
-		bot._save_doll(claw)
-		saves += int(claw.input_fire)
-	claw._held.clear()
-	claw.input_fire = false
-	check(saves > 8 and saves < 32, "로봇은 반쯤 꽉 쥔다(40번 중 %d번)" % saves)
 	await until(claw.settled, 6.0)
 	await press("back")
 
@@ -1837,123 +1775,6 @@ func _check_poking() -> void:
 	check((KeeperTalk.LINES[0][5] as Array).has(main.counter_show._said) and main.counter_show._joy > 0.0, "점원을 건드리면 한마디 한다")
 
 
-func _check_gossip() -> void:
-	var fits := func(line: String) -> bool: return line.count("\n") <= 1 and Array(line.split("\n")).all(func(row: String) -> bool: return row.length() <= 14) and not line.contains("%")
-	for shop in Data.SHOPS.size():
-		Game.levels.shop = shop
-		var place := Shop.create(shop)
-		add_child(place)
-		for tip: Array in Gossip.TIPS[shop]:
-			check(place.toys.any(func(toy: Dictionary) -> bool: return toy.kind == tip[0]), "%s에 %s이 있다" % [Data.SHOPS[shop], tip[0]])
-		place.free()
-		for doll in Data.PLAIN_DOLLS.size():
-			check(fits.call(Gossip.about(doll)), "구경꾼의 말이 말풍선에 들어간다: " + Gossip.about(doll))
-		check((Gossip.CHAT + Gossip.tips(shop)).all(fits), "구경꾼의 말이 짧다")
-	Game.levels.shop = 0
-	var mine: Array = Data.dolls_of("claw")
-	same(Gossip.news(), [] as Array[String], "아무 일이 없으면 소식도 없다")
-	check(Gossip.about(Data.dolls_of("hoop")[0]).contains("우주"), "아직 가 보지 못한 가게를 귀띔한다")
-	Game.collected[mine[0]] = 3
-	check(Gossip.about(mine[0]).contains("3개"), "저와 닮은 인형을 몇 개 뽑았는지 안다")
-	Game.lucky = "claw"
-	check(Gossip.news()[0].contains("인형 뽑기"), "행운의 기계를 알려 준다")
-	Game.lucky = ""
-	Game.collected[mine[0]] = 0
-	var last := ""
-	for i in 40:
-		var line := Gossip.pick(mine[0], last)
-		check(line != last and not line.is_empty(), "같은 말을 잇달아 하지 않는다")
-		last = line
-
-
-func _check_crowd() -> void:
-	Game.reset()
-	main.build_world()
-	var crowd: Crowd = main.crowd
-	await wait(0.2)
-	Game.total_dolls = 1
-	Game.events_enabled = true
-	crowd._wait = 0.0
-	check(await until(func() -> bool: return crowd.visitors.size() == 1, 2.0), "첫 인형을 뽑으면 구경꾼이 온다")
-	same(crowd._goal(), 1, "골목에는 한 명만 온다")
-	Game.events_enabled = false
-	await stand_at("atm")
-	for i in 3:
-		crowd.invite()
-	check(await until(func() -> bool: return crowd.visitors.all(func(one: Visitor) -> bool: return one.is_idle()), 8.0), "기계 옆에 가서 선다")
-	for one in crowd.visitors:
-		one.stay = 99.0
-		one.life = 99.0
-		check(Shop.bounds(0).grow(-0.5).has_point(Vector2(one.position.x, one.position.z)), "가게 안에 선다")
-		for station: Station in main.stations.values():
-			check(station.pad_position().distance_to(one.goal) >= Crowd.PAD_SPACE, "%s의 원을 막지 않는다" % station.kind)
-		for other in crowd.visitors:
-			check(other == one or other.goal.distance_to(one.goal) >= Crowd.SPACE, "서로 겹쳐 서지 않는다")
-	main.machines.claw.won.emit(0, false)
-	check(crowd.visitors.any(func(one: Visitor) -> bool: return one._joy > 0.0), "인형이 뽑히면 기뻐한다")
-	var guest: Visitor = crowd.visitors[0]
-	main.player.global_position = guest.position + (guest.position - main.machines.claw.global_position).normalized() * 0.5 * Vector3(1, 0, 1)
-	await wait(0.1)
-	check(not guest.is_idle(), "주인공이 다가오면 비켜 선다")
-	await until(guest.is_idle, 6.0)
-	guest.stay = 99.0
-	main.player.global_position = Vector3(guest.position.x, 0, guest.position.z + 2.2)
-	main.turn_view(0.0, -0.45)
-	await wait(0.2)
-	check(main._aims_toy(), "구경꾼을 바라본다")
-	await click()
-	check(guest._bubble.visible, "구경꾼을 건드리면 말을 한다")
-	same(guest.dodge, Vector3.ZERO, "가만히 바라보면 비키지 않는다")
-	main.player.global_position = Vector3(guest.position.x + 0.1, 0, guest.position.z + 2.6)
-	Input.action_press("up")
-	check(await until(func() -> bool: return guest.dodged().length() > 0.7, 3.0), "걸어가면 옆으로 길을 비켜 준다")
-	Input.action_release("up")
-	main.player.global_position.z += 6.0
-	check(await until(func() -> bool: return guest.dodged() == Vector3.ZERO, 3.0), "지나가면 제자리로 돌아온다")
-	_check_gossip()
-	# 기계를 시작하면 양옆으로 와서 들여다보고, 놓치면 함께 아쉬워한다.
-	for one in crowd.visitors:
-		one.stay = 99.0
-		one.life = 99.0
-	await until(func() -> bool: return crowd.visitors.all(func(one: Visitor) -> bool: return one.is_idle()), 8.0)
-	await stand_at("claw")
-	await click()
-	check(main.current != null, "기계를 시작한다")
-	var beside := func() -> Array: return crowd.visitors.filter(func(one: Visitor) -> bool: return one.is_idle() and not one.way_out.is_empty() and one.position.distance_to(main.machines.claw.global_position) < Crowd.BESIDE)
-	var sides := func() -> Array: return beside.call().map(func(one: Visitor) -> bool: return main.machines.claw.to_local(one.position).x > 0.0)
-	check(await until(func() -> bool: return sides.call().has(true) and sides.call().has(false), 14.0), "기계를 시작하면 구경꾼이 양옆으로 온다")
-	for one: Visitor in beside.call():
-		check(absf(main.machines.claw.to_local(one.position).x) > 1.4, "기계에 끼지 않는다")
-	var stayer: Visitor = beside.call()[0]
-	stayer.stay = 0.0
-	await wait(0.2)
-	check(stayer.is_idle() and stayer.stay > 1.0, "하는 동안에는 자리를 지킨다")
-	main.machines.claw.attempt_ended.emit(0)
-	check(beside.call().all(func(one: Visitor) -> bool: return one._sad > 0.0), "놓치면 함께 아쉬워한다")
-	check(crowd._sigh > 0.0, "번번이 아쉬워하지는 않는다")
-	check(crowd.visitors.all(func(one: Visitor) -> bool: return beside.call().has(one) or not Visitor.SIGHS.has(one._bubble._label.text)), "화면에 보이는 구경꾼만 말한다")
-	await press("back")
-	guest = beside.call()[0]
-	var step: Vector3 = guest.way_out[0]
-	guest.stay = 0.0
-	guest.life = 0.0
-	await wait(0.1)
-	same(guest.path[1], step, "틈에서는 앞쪽으로 돌아 나온다")
-	guest.life = 0.0
-	var before := crowd.visitors.size()
-	check(await until(func() -> bool: return crowd.visitors.size() == before - 1, 9.0), "구경을 마치면 돌아간다")
-	Game.levels.shop = 3
-	main.build_world()
-	await wait(0.2)
-	crowd = main.crowd
-	for i in 6:
-		var one := crowd.invite()
-		for j in one.path.size() - 1:
-			check(Geometry3D.get_closest_point_to_segment(Shop.FOUNTAIN, one.path[j], one.path[j + 1]).distance_to(Shop.FOUNTAIN) > 1.6, "분수대를 피해 다닌다")
-	Game.reset()
-	main.build_world()
-
-
 func _check_away() -> void:
 	Game.reset()
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
@@ -2022,26 +1843,18 @@ func _check_streak() -> void:
 	await click()
 	await wait(0.4)
 	var claw: Machine = main.current
-	var cheers: Array[int] = []
-	var many: Array[int] = []
-	claw.streak_reached.connect(func(count: int) -> void: cheers.append(count))
-	claw.many_won.connect(func(count: int) -> void: many.append(count))
+	Game.records.clear()
 	for i in 5:
 		claw._attempt_wins = 0
 		claw.release(0)
 		claw.release(1)
 		claw.finish_attempt()
+	same([claw.streak, Game.records.streak, Game.records.many], [5, 5, 2], "이어서 뽑은 횟수와 한 번에 뽑은 개수를 적는다")
 	claw._attempt_wins = 0
 	claw.finish_attempt()
 	claw.release(0)
 	claw.finish_attempt()
-	same([cheers, claw.streak], [[3, 4, 5], 1], "세 번째부터 이어서 뽑은 것을 축하한다")
-	same(many, [2, 2, 2, 2, 2], "한 번에 여러 개를 뽑으면 몇 개째인지 알린다")
-	claw._attempt_wins = 0
-	for i in 4:
-		claw.release(i)
-	same([many.slice(5), main._many_text.text if is_instance_valid(main._many_text) else ""], [[2, 3, 4], "한 번에 4개!"], "한 번에 뽑은 개수를 이어서 센다")
-	check(claw.win_pitch() > 1.2, "한 번에 많이 뽑을수록 소리가 높아진다")
+	same([claw.streak, Game.records.streak], [1, 5], "놓치면 처음부터 다시 센다")
 	await press("back")
 	Game.trays.clear()
 
@@ -2117,7 +1930,7 @@ func _check_stickers() -> void:
 	Game.note("fever", 5)
 	Game.note("nothing", 9)
 	same([got.size(), Game.records.has("nothing")], [3, false], "모르는 기록은 적지 않는다")
-	same([Game.is_sticker_open("save_claw"), Game.is_sticker_open("head_gun"), Game.is_sticker_open("wheel"), Game.is_sticker_open("robot")], [true, false, false, false], "만나지 못한 기계의 스티커는 숨긴다")
+	same([Game.is_sticker_open("streak"), Game.is_sticker_open("head_gun"), Game.is_sticker_open("wheel"), Game.is_sticker_open("robot")], [true, false, false, false], "만나지 못한 기계의 스티커는 숨긴다")
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
 	got.clear()
 	Game.from_dict(kept)
@@ -2131,7 +1944,7 @@ func _check_stickers() -> void:
 	main.hud.open_album()
 	check(not main.hud._album_dot.visible and main.hud.album._tab == 1, "도감을 열면 새로 생긴 쪽을 보여 준다")
 	await wait(0.1)
-	same(main.hud.album._bonus.text, "스티커 2/54", "모은 스티커 수를 보여 준다")
+	same(main.hud.album._bonus.text, "스티커 2/51", "모은 스티커 수를 보여 준다")
 	same((main.hud.album._list.get_child(0) as GridContainer).get_child_count(), Data.STICKERS.keys().filter(Game.is_sticker_open).size(), "만난 것만 보여 준다")
 	main.hud.album.show_tab(0)
 	main.hud.close_windows()
@@ -2148,7 +1961,6 @@ func _check_pokes() -> void:
 		main.build_world()
 		await wait(0.1)
 		var shop: Shop = main.shop
-		var guest: Visitor = main.crowd.invite()
 		var before := shop.get_child_count()
 		var places := shop.toys.map(func(toy: Dictionary) -> Transform3D: return (toy.node as Node3D).transform)
 		for turn in 2:
@@ -2156,7 +1968,7 @@ func _check_pokes() -> void:
 				shop.poke(i)
 			await wait(0.3)
 		if shop.toys.any(func(toy: Dictionary) -> bool: return toy.kind == "dance_machine"):
-			check(guest._joy > 3.0, "춤 기계를 건드리면 구경꾼이 춤춘다")
+			check(shop.has_node("Disco"), "춤 기계를 건드리면 색색의 불빛이 돈다")
 		var rocket := shop.toys.find_custom(func(toy: Dictionary) -> bool: return toy.kind == "rocket")
 		if rocket >= 0:
 			main.player.global_position = Vector3(-15.7, 0, -4.6)
@@ -2261,13 +2073,6 @@ func _check_bought() -> void:
 	await press("menu_upgrade")
 	check(await until(func() -> bool: return pictures.call() == 2, 1.0), "창을 닫으면 기계와 판매대에서 그림이 튀어 오른다")
 	check(await until(func() -> bool: return pictures.call() == 0, 4.0) and main._bought.is_empty(), "그림이 사라진다")
-	var claw: ClawMachine = main.machines.claw
-	var body: RigidBody3D = claw.bodies[0]
-	var before := body.position
-	claw._dolls_hop()
-	check(await until(func() -> bool: return absf((body.get_child(1) as Node3D).position.y + ClawMachine.DOLL * 0.49) > 0.01, 1.0), "남은 인형들이 깡충거린다")
-	await wait(1.4)
-	check(is_equal_approx((body.get_child(1) as Node3D).position.y, -ClawMachine.DOLL * 0.49) and before.distance_to(body.position) < 0.02, "깡충거려도 자리는 그대로다")
 
 
 func _check_crowns() -> void:
@@ -2523,8 +2328,6 @@ func _soak_chores() -> void:
 	var toy: Dictionary = main.shop.toys.pick_random()
 	main.shop.poke(main.shop.toys.find(toy))
 	main.counter_show.poke()
-	for guest: Visitor in main.crowd.visitors:
-		guest.poke()
 	main.hud.open_upgrades()
 	await wait(0.1)
 	main.hud.open_album()

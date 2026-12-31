@@ -205,23 +205,6 @@ def claw_hub_sad():
     claw_hub(_sad_face)
 
 
-def _strain_face():
-    """이를 악물고 버티는 얼굴."""
-    for side in (-1, 1):
-        ball((side * 0.045, -0.126, 0.192), (0.014, 0.01, 0.017), INK, gloss=True, seg=8)
-        tube([(side * 0.076, -0.117, 0.236), (side * 0.028, -0.136, 0.216)], 0.0065, INK, gloss=True, sides=6)
-        ball((side * 0.082, -0.108, 0.15), (0.024, 0.011, 0.015), "#ff5f86", seg=8)
-    box((0, -0.13, 0.146), (0.062, 0.016, 0.026), INK, 0.008)
-    box((0, -0.136, 0.146), (0.052, 0.012, 0.017), WHITE, 0.004)
-    for x in (-0.013, 0.013):
-        box((x, -0.142, 0.146), (0.003, 0.004, 0.017), "#b9aec8", 0)
-    ball((0.094, -0.106, 0.222), (0.012, 0.009, 0.018), "#7cc8ff", gloss=True, seg=10)
-
-
-def claw_hub_strain():
-    claw_hub(_strain_face)
-
-
 def _glad_face():
     """눈을 감고 활짝 웃는 얼굴."""
     for side in (-1, 1):
@@ -618,7 +601,7 @@ def drawer():
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold, contest_bell,
     wheel_disc, wheel_stand, wheel_pointer,
-    claw_hub, claw_hub_sad, claw_hub_strain, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
+    claw_hub, claw_hub_sad, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, auto_robot,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,
     hoop_board, hoop_rim, basketball, hoop_spring,

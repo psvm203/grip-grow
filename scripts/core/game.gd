@@ -966,7 +966,7 @@ const MISSION_PATIENCE := 240.0
 ## 기계마다 솜씨를 겨루는 미션: 기계 → [종류, 처음 목표, 가장 큰 목표, 할 일].
 ## 이어서 해야 하는 것(streak_)은 한 번 놓치면 0부터 다시 센다.
 const TRICKS := {
-	"claw": [["streak_claw", 2, 4, "인형 뽑기에서 %d번 이어서 뽑기"], ["save_claw", 1, 6, "미끄러지는 인형 %d번 꽉 쥐기"]],
+	"claw": [["streak_claw", 2, 4, "인형 뽑기에서 %d번 이어서 뽑기"]],
 	"push": [["top_push", 1, 8, "위 선반의 인형 %d개 밀어내기"]],
 	"clip": [["exact_clip", 2, 9, "빨래집게 %d번 활짝 벌리기"]],
 	"gun": [["head_gun", 3, 14, "코르크로 머리 %d번 맞히기"]],
@@ -1045,6 +1045,10 @@ static func _special(type: String) -> Array:
 		if trick[0] == type:
 			return trick.slice(1)
 	return EVENTS.get(type, [])
+
+
+static func _is_mission(type: String) -> bool:
+	return type in ["win", "sell", "earn"] or type.begins_with("win_") or type.begins_with("grade_") or not _special(type).is_empty()
 
 
 ## 할 일과 진행 상황. 예: 인형 12개 뽑기 (9/12)
@@ -1385,8 +1389,9 @@ func from_dict(data: Dictionary) -> void:
 		trays[key] = _valid_dolls(data.trays[key])
 	machine_states = data.get("machines", {})
 	var saved_missions: Array = data.get("missions", [])
+	# 이제 없는 미션은 새 미션으로 바꾼다.
 	if not saved_missions.is_empty():
-		missions.assign(saved_missions)
+		missions.assign(saved_missions.filter(func(mission: Dictionary) -> bool: return _is_mission(mission.type)))
 	missions_done = int(data.get("missions_done", 0))
 	var saved_drawer: Array = data.get("drawer", [])
 	for i in mini(saved_drawer.size(), DRAWER_CELLS):

@@ -18,8 +18,6 @@ const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2":
 const RUSH_FROM := 4.0
 const RUSH_FOV := 9.0
 const LEAN := 0.0042
-## 한 번에 뽑은 개수를 알리는 글자의 자리. 이어서 뽑기를 축하하는 글자와 겹치지 않게 아래에 둔다.
-const MANY_AT := Vector3(-0.1, 1.12, 1.0)
 ## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
@@ -61,7 +59,6 @@ var together: Together
 var customer: Customer
 var balloon: GiftBalloon
 var hidden: HiddenDoll
-var crowd: Crowd
 var showcase: Showcase
 var bell: ContestBell
 var wheel: PrizeWheel
@@ -74,7 +71,6 @@ var _contest_tick := 0
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
 var _punch := 0.0
-var _many_text: Label3D
 ## 마지막으로 친구를 건드린 때(밀리초).
 var _waved_at := 0
 
@@ -431,9 +427,6 @@ func _add_shows() -> void:
 	world.add_child(_marks)
 	_on_balloon()
 	_on_hider()
-	crowd = Crowd.new(self)
-	world.add_child(crowd)
-	shop.danced.connect(crowd.dance)
 
 
 ## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
@@ -524,17 +517,11 @@ func _place_machine(key: String) -> void:
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))
 	machine.impact.connect(_on_machine_impact.bind(machine))
-	machine.streak_reached.connect(_on_streak.bind(machine))
-	machine.many_won.connect(_on_many.bind(machine))
 	machine.won.connect(func(doll: int, boxed: bool) -> void:
 		if machine == current:
-			showcase.offer(doll, Game.collected[doll] == 0, boxed)
-		crowd.cheer(key, not auto and (boxed or Data.is_shiny(doll) or int(Data.DOLLS[doll].grade) >= Showcase.RARE)))
+			showcase.offer(doll, Game.collected[doll] == 0, boxed))
 	if not auto:
 		machine.attempt_started.connect(func() -> void: Game.learn(kind))
-		machine.attempt_ended.connect(func(won: int) -> void:
-			if won == 0 and machine == current:
-				crowd.sigh(key))
 	machines[key] = machine
 	stations[key] = station
 	station.name = "slot_" + key
@@ -670,7 +657,7 @@ func _on_machine_message(text: String, color: Color, machine: Machine) -> void:
 
 func _on_machine_sound(sound: String, machine: Machine) -> void:
 	if machine == current:
-		Sfx.play(sound, 0.0, machine.win_pitch() if sound == "win" else 1.0)
+		Sfx.play(sound)
 	elif sound == "win" and mode != Mode.TITLE:
 		Sfx.play(sound, -14.0)
 	if sound == "win":
@@ -683,26 +670,6 @@ func _on_machine_impact(at: Vector3, power: float, color: Color, machine: Machin
 		return
 	_punch = maxf(_punch, power)
 	Effects.burst(world, machine.to_global(at), color, 3 + int(power * 9.0), "sparkle", 0.9 + power * 1.3, 0.07 + power * 0.06)
-
-
-## 이어서 뽑을수록 크게 축하한다.
-func _on_streak(count: int, machine: Machine) -> void:
-	if machine != current:
-		return
-	crowd.cheer(machine.key, true)
-	var at := machine.to_global(Vector3(0, 1.55, 1.0))
-	Effects.confetti(world, at, mini(20 + count * 8, 90), 0.8)
-	Effects.float_text(world, at, "%d연속!" % count, Color.from_hsv(fposmod(0.13 - 0.06 * (count - Machine.STREAK_CHEER), 1.0), 0.42, 1.0), minf(0.17 + 0.012 * count, 0.3))
-	Sfx.play("fever_end", -4.0, 1.0 + 0.06 * mini(count - Machine.STREAK_CHEER, 8))
-
-
-## 한 번에 여러 개가 쏟아지면 몇 개째인지 크게 센다. 같은 글자를 고쳐 가며 키운다.
-func _on_many(count: int, machine: Machine) -> void:
-	if machine != current:
-		return
-	if is_instance_valid(_many_text):
-		_many_text.free()
-	_many_text = Effects.float_text(world, machine.to_global(MANY_AT), "한 번에 %d개!" % count, Color("fff0a8").lerp(Color("ff9ec4"), minf((count - 2) / 6.0, 1.0)), minf(0.1 + 0.01 * count, 0.17))
 
 
 ## 인형이 나온 기계 앞에 반짝이를 뿌린다.
@@ -780,7 +747,6 @@ func _on_contest() -> void:
 	Sfx.play("whistle")
 	if on:
 		hud.toast("뽑기 대회 시작! %d초 동안 많이 뽑아 보세요" % int(Data.CONTEST_TIME), Color("e0668a"), "ui_bell")
-		crowd.applaud()
 
 
 func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
@@ -795,7 +761,6 @@ func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
 	var text := "뽑기 대회 끝!" if alone else "뽑기 대회 1등은 %s! %d개" % ["나" if first == Net.my_id() else Net.name_of(first) + " 님", scores[first]]
 	hud.toast("%s +%s" % [text, Data.short(stars)], Color("e0668a"), "ui_bell", "ui_star")
 	Sfx.play("clap")
-	crowd.applaud()
 
 
 ## 미션을 마쳐 전구가 다 켜지면 돌림판을 돌릴 수 있다고 알린다.
@@ -812,7 +777,6 @@ func _on_wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bo
 	if mode == Mode.TITLE or not is_instance_valid(wheel):
 		return
 	wheel.celebrate()
-	crowd.applaud()
 	var mine := by == Net.my_id()
 	match gift:
 		"star":
@@ -1058,9 +1022,9 @@ func _poke() -> void:
 		Effects.set_icon(Effects.float_text(world, Vector3(at.x, minf(at.y + 0.3, 1.9), at.z), "+%d" % amount, Color("e9ecff"), 0.4), "ui_credit")
 
 
-## 건드릴 수 있는 점원, 손님, 구경꾼.
+## 건드릴 수 있는 손님과 점원.
 func _dolls_around() -> Array:
-	return [customer, counter_show] + crowd.visitors
+	return [customer, counter_show]
 
 
 func _aims_toy() -> bool:
@@ -1082,7 +1046,6 @@ func _on_claimed(key: String, ok: bool) -> void:
 	mode = Mode.MACHINE
 	_change_view()
 	hud.show_machine(current)
-	crowd.gather(key)
 	Sfx.play("click")
 	_update_frozen()
 

@@ -151,18 +151,8 @@ def balloon_pop():
     return echo(mix(1.2, (0, snap, 0.55), (0, thump, 0.9), (0.06, shimmer(0.7, count=18), 0.5), (0.07, bell(84, 0.8), 0.5), (0.15, bell(91, 0.8), 0.5)), gain=0.2)
 
 
-def creak():
-    """꽉 쥔 손에서 인형이 미끄러지는 소리."""
-    t = times(0.42)
-    f = 520 - 240 * t / 0.42 + 40 * np.sin(2 * np.pi * 21 * t)
-    squeak = np.sign(np.sin(2 * np.pi * np.cumsum(f) / RATE)) * 0.35 + np.sin(2 * np.pi * np.cumsum(f * 2.02) / RATE) * 0.4
-    squeak = np.convolve(squeak, np.ones(9) / 9, "same")
-    gate = 0.55 + 0.45 * np.sin(2 * np.pi * 17 * t)
-    return squeak * gate * np.minimum(1, t * 40) * np.minimum(1, (0.42 - t) * 12) * 0.8
-
-
 def squeeze():
-    """꽉 쥐어 붙잡는 소리: 말랑한 뽁과 맑은 종."""
+    """친구를 톡 건드리는 소리: 말랑한 뽁과 맑은 종."""
     puff = sweep(240, 620, 0.11) * np.exp(-times(0.11) * 10)
     return mix(0.7, (0, puff, 1.0), (0, noise(0.05, 60, 2), 0.3), (0.05, bell(84, 0.6), 0.5), (0.11, bell(88, 0.55), 0.55))
 
@@ -196,7 +186,7 @@ def hello():
 
 
 def clap():
-    """구경꾼들의 짝짝짝."""
+    """여럿이 짝짝짝 박수치는 소리."""
     layers = []
     for hand in range(5):
         beat = rng.uniform(0.15, 0.2)
@@ -298,7 +288,7 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, creak, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle, wheel_tick,
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle, wheel_tick,
           step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
 
 if __name__ == "__main__":

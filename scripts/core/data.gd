@@ -22,7 +22,7 @@ const GRADE_HOLD: Array[float] = [1.0, 0.88, 0.76, 0.64, 0.53, 0.43, 0.34]
 
 const KINDS: Array[String] = ["claw", "push", "clip", "gun", "yut", "hoop"]
 const MACHINES := {
-	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기. 미끄러지면 한 번 더 눌러 꽉 쥐기"},
+	"claw": {"name": "인형 뽑기", "shop": 0, "mult": 1.0, "color": Color("ff86ac"), "hint": "WASD·방향키로 움직이고, 클릭·스페이스바로 뽑기"},
 	"push": {"name": "밀어내기", "shop": 1, "mult": 1.1, "color": Color("5cc6a0"), "hint": "A/D 좌우, W/S 높이, 클릭·스페이스바로 밀기"},
 	"clip": {"name": "빨래집게", "shop": 2, "mult": 0.8, "color": Color("5fa9ef"), "hint": "화살표 아래에 왔을 때 클릭·스페이스바"},
 	"gun": {"name": "사격", "shop": 3, "mult": 1.1, "color": Color("9c82ea"), "hint": "마우스나 WASD로 조준하고, 클릭·스페이스바로 발사"},
@@ -171,7 +171,6 @@ const STICKERS := {
 	"hider": ["doll_ghost", "숨은 인형 %d개 찾기", [2, 8, 25], false, ""],
 	"fever": ["up_fever", "피버 타임 %d번 열기", [5, 20, 60], false, ""],
 	"poke": ["prop_flower", "소품 %d번 건드리기", [15, 60, 200], false, ""],
-	"save_claw": ["up_claw_force", "미끄러지는 인형 %d번 꽉 쥐기", [10, 50, 200], false, "claw"],
 	"top_push": ["up_push_lines", "위 선반의 인형 %d개 밀어내기", [5, 30, 120], false, "push"],
 	"contest_top": ["ui_bell", "뽑기 대회에서 %d개 뽑기", [5, 15, 40], true, CONTEST_SHOP],
 	"exact_clip": ["up_clip_loose", "빨래집게 %d번 활짝 벌리기", [10, 50, 200], false, "clip"],

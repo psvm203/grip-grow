@@ -210,26 +210,6 @@ func _ready() -> void:
 				await _wait(0.55)
 				await _shot("hide_found", "hide")
 				await _wait(1.0)
-	if _wants("crowd"):
-		main.player.global_position = Vector3(1.0, 0, 3.2)
-		main.player.reset_physics_interpolation()
-		main.turn_view(0.35, -0.12)
-		for i in Crowd.COUNT[Game.level("shop")] + 2:
-			main.crowd.invite()
-		await _wait(5.0)
-		await _shot("crowd")
-		for i in 2:
-			for guest: Visitor in main.crowd.visitors:
-				guest.poke()
-			await _wait(0.5)
-			await _shot("crowd_talk_%d" % i, "crowd")
-		main.machines.claw.won.emit(0, false)
-		main.crowd.cheer("claw", true)
-		await _wait(3.0)
-		main.crowd._loud = 0.0
-		main.crowd.cheer("claw", true)
-		await _wait(0.4)
-		await _shot("crowd_cheer", "crowd")
 	if _wants("perf"):
 		await _measure()
 	if _wants("robot"):
@@ -361,18 +341,6 @@ func _ready() -> void:
 		main._welcome_back()
 		await _wait(2.1)
 		await _shot("away")
-	if _wants("eager"):
-		main.player.global_position = main.stations.claw.pad_position()
-		await _wait(0.2)
-		main._interact()
-		await _wait(1.0)
-		main.current.pos = Vector2(0.35, -0.1)
-		await _wait(0.8)
-		await _shot("eager_1", "eager")
-		main.current.pos = Vector2(-0.1, 0.2)
-		await _wait(0.8)
-		await _shot("eager_2", "eager")
-		main.leave()
 	if _wants("front"):
 		for i in 3:
 			main.player.global_position = Vector3([-13.0, -3.0, 8.0][i], 0, -1.0)
@@ -391,7 +359,7 @@ func _ready() -> void:
 		await _wait(1.55)
 		await _shot("rocket_2", "rocket")
 	if _wants("stickers"):
-		Game.records = {"streak": 12, "many": 3, "shiny": 4, "gift": 21, "order": 5, "balloon": 1, "fever": 23, "poke": 33, "save_claw": 230, "contest_top": 17, "head_gun": 81}
+		Game.records = {"streak": 12, "many": 3, "shiny": 4, "gift": 21, "order": 5, "balloon": 1, "fever": 23, "poke": 33, "contest_top": 17, "head_gun": 81}
 		main.hud.open_album()
 		main.hud.album.show_tab(1)
 		await _wait(0.5)
@@ -401,22 +369,6 @@ func _ready() -> void:
 		Game.note("order", 7)
 		await _wait(0.6)
 		await _shot("sticker_won", "stickers")
-	if _wants("streak"):
-		main.player.global_position = main.stations.claw.pad_position()
-		await _wait(0.2)
-		main._interact()
-		await _wait(0.9)
-		main.current.streak = 4
-		main.current.release(1)
-		await _wait(0.45)
-		await _shot("streak")
-		await _wait(1.6)
-		for i in 5:
-			main.current.release(1 + i)
-			await _wait(0.12)
-		await _wait(0.25)
-		await _shot("many")
-		main.leave()
 	if _wants("haul"):
 		var many := mini(Game.bag_size(), 30)
 		while Game.bag.size() < many:
@@ -446,29 +398,6 @@ func _ready() -> void:
 		Game.fever_left = 0.1
 		await _wait(0.8)
 		await _shot("countdown_2", "countdown")
-	if _wants("sigh"):
-		for i in 5:
-			main.crowd.invite()
-		await _wait(6.0)
-		for kind in Data.KINDS:
-			if not main.machines.has(kind) or not _wants("sigh_" + kind) and not _wants("sigh_all"):
-				continue
-			main.player.global_position = main.stations[kind].pad_position()
-			main.player.reset_physics_interpolation()
-			main.turn_view(main.stations[kind].global_rotation.y, -0.05)
-			await _wait(0.3)
-			main._interact()
-			await _wait(7.0)
-			main.crowd._sigh = 0.0
-			main.crowd.sigh(kind)
-			await _wait(0.45)
-			await _shot("sigh_%s" % kind, "sigh")
-			main.crowd._loud = 0.0
-			main.crowd.cheer(kind, true)
-			await _wait(0.6)
-			await _shot("sigh_%s_joy" % kind, "sigh")
-			main.leave()
-			await _wait(0.6)
 	if _wants("jackpot"):
 		main.player.global_position = main.stations.exchange.pad_position()
 		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)
@@ -549,7 +478,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## 가장 붐비는 때의 프레임 시간을 잰다: 자동 기계가 모두 돌고, 피버 타임에 구경꾼이 몰려왔다.
+## 가장 붐비는 때의 프레임 시간을 잰다: 자동 기계가 모두 돌고, 피버 타임에 여러 사건이 겹쳤다.
 func _measure() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -560,8 +489,6 @@ func _measure() -> void:
 			Game.send_hider()
 			Game.bring_luck()
 			Game.start_fever()
-			for i in 9:
-				main.crowd.invite()
 		main.player.global_position = Vector3(-9.0, 0, 2.6)
 		main.player.reset_physics_interpolation()
 		main.turn_view(-1.1, -0.05)
@@ -610,7 +537,7 @@ func _hit_scenes() -> void:
 		await _wait(0.5)
 
 
-## 손님, 선물 풍선, 꽉 쥐기, 귀한 인형, 피버 타임
+## 손님, 선물 풍선, 귀한 인형, 피버 타임
 func _fun_scenes() -> void:
 	Game.total_sold = 1
 	Game.call_customer()
@@ -658,9 +585,6 @@ func _fun_scenes() -> void:
 	body.freeze = true
 	await _wait(0.32)
 	await _shot("fun_slide", "fun")
-	claw.input_fire = true
-	await _wait(0.14)
-	await _shot("fun_squeeze", "fun")
 	main.showcase.offer(Data.shiny(2), true)
 	await _wait(0.9)
 	await _shot("fun_shiny", "fun")

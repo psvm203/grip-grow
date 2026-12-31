@@ -4,7 +4,7 @@ extends RefCounted
 
 const WISHES: Array[String] = ["인형 많이 뽑게\n해 주세요!", "반짝이 인형을\n만나게 해 주세요!", "집게가 튼튼해지게\n해 주세요!", "부자 되게\n해 주세요!", "피버 타임이\n빨리 오게 해 주세요!"]
 const CANDY: Array[Color] = [Color("ff8fae"), Color("ffd45c"), Color("8ed9b5"), Color("9ccbf7"), Color("c9b7f5"), Color("ffa98f")]
-## 춤 기계를 건드리면 구경꾼들이 함께 춤추는 시간(초).
+## 춤 기계의 불빛이 도는 시간(초).
 const DANCE_TIME := 6.0
 ## 오락기의 신기록이 나올 확률.
 const HIGH_SCORE := 0.12
@@ -124,9 +124,8 @@ static func _play_arcade(shop: Shop, at: Vector3) -> void:
 			Effects.confetti(shop, at, 40, 0.8))
 
 
-## 색색의 불빛이 돌고 구경꾼들이 함께 춤춘다.
+## 색색의 불빛이 돈다.
 static func _disco(shop: Shop, at: Vector3) -> void:
-	shop.danced.emit(DANCE_TIME)
 	if shop.has_node("Disco"):
 		return
 	var light := OmniLight3D.new()
@@ -206,7 +205,6 @@ static func _launch(shop: Shop, toy: Dictionary) -> void:
 	tween.tween_callback(func() -> void:
 		Sfx.play("fire", 4.0, 0.55)
 		Sfx.play("cheer")
-		shop.danced.emit(1.5)
 		Effects.float_text(shop, at, "발사!", Color("ff9ec4"), 0.5))
 	for i in 34:
 		tween.tween_callback(func() -> void:

@@ -567,8 +567,8 @@ func _check_belt() -> void:
 func _check_fun() -> void:
 	Game.levels["bag"] = 5
 	Game.upgraded.emit("bag")
-	Game.missions.assign([{"type": "save_claw", "goal": 9.0, "now": 0.0, "reward": 9.0}, {"type": "sell", "goal": 99.0, "now": 0.0, "reward": 9.0}, {"type": "earn", "goal": 1e9, "now": 0.0, "reward": 9.0}])
-	await see(1, "Net.trick('save_claw')")
+	Game.missions.assign([{"type": "top_push", "goal": 9.0, "now": 0.0, "reward": 9.0}, {"type": "sell", "goal": 99.0, "now": 0.0, "reward": 9.0}, {"type": "earn", "goal": 1e9, "now": 0.0, "reward": 9.0}])
+	await see(1, "Net.trick('top_push')")
 	await see(1, "Net.trick('order')")
 	await wait(0.2)
 	same(Game.missions[0].now, 1.0, "손님의 솜씨도 미션에 센다(엉뚱한 종류는 받지 않는다)")

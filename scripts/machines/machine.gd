@@ -13,10 +13,6 @@ signal sound(name: String)
 signal impact(at: Vector3, power: float, color: Color)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
 signal won(doll: int, boxed: bool)
-## 한 번도 놓치지 않고 이어서 뽑은 횟수가 STREAK_CHEER 이상이다.
-signal streak_reached(count: int)
-## 한 번에 여러 개를 뽑았다. 두 번째 인형부터 나올 때마다 알린다.
-signal many_won(count: int)
 
 const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
@@ -36,8 +32,6 @@ const ROBOT_STAGE := Vector3(0.12, 1.0, 1.12)
 const CHEER_REST := 0.5
 const CROWN_AT := Vector3(0, 2.97, 0.92)
 const CROWN_SIZE := 0.62
-## 이만큼 이어서 뽑으면 축하한다.
-const STREAK_CHEER := 3
 ## 1초에 모습을 보내는 횟수.
 const NET_RATE := 15.0
 ## 인형마다 붙이는 번호의 개수. 보내는 쪽과 받는 쪽이 같은 인형을 같은 번호로 부른다.
@@ -299,7 +293,6 @@ func release(doll: int) -> void:
 		doll = Game.open_gift(kind)
 		trick("gift")
 	won.emit(doll, boxed)
-	_dolls_hop()
 	var copies := Game.doll_copies("" if auto else key)
 	Net.win(key, doll)
 	sound.emit("win")
@@ -308,16 +301,6 @@ func release(doll: int) -> void:
 	trick("many", _attempt_wins)
 	if _attempt_wins == 1:
 		trick("streak", streak + 1)
-	# 한 번도 놓치지 않고 이어서 뽑으면 축하한다.
-	if _attempt_wins == 1 and streak + 1 >= STREAK_CHEER:
-		streak_reached.emit(streak + 1)
-	if _attempt_wins > 1:
-		many_won.emit(_attempt_wins)
-
-
-## 이어서 뽑을수록, 한 번에 많이 뽑을수록 높아지는 소리의 높이.
-func win_pitch() -> float:
-	return 1.0 + 0.05 * mini(streak, 8) + 0.07 * mini(maxi(_attempt_wins - 1, 0), 9)
 
 
 func update_tray() -> void:
@@ -466,8 +449,6 @@ func _free_slot() -> int:
 
 
 # 아래는 기계마다 다르게 만든다.
-## 친구가 뽑혀 나가면 남은 인형들이 깡충거린다.
-func _dolls_hop() -> void: pass
 ## 아직 뽑지 않은 인형: [[인형, 모습], ...]
 func dolls_inside() -> Array: return []
 ## 다른 사람에게 넘겨도 될 만큼 움직임이 끝났는지 알려 준다.

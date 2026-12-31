@@ -3,7 +3,6 @@ extends Node
 ##   godot --headless --fixed-fps 60 --path . res://dev/balance.tscn -- kind=claw level=0 count=24 seconds=240
 ## 분당 수입은 일반 등급 인형 1개의 가격을 1로 본 값이다. 윷놀이는 번호마다 등급이 달라 뽑은 인형의 등급 가격을 함께 센다.
 ## level은 전용 업그레이드의 진행 비율(0~1), one은 하나만 최대로 올릴 업그레이드, dolls는 인형 수(줄 수) 단계만 따로 정할 때 쓴다.
-## saves는 미끄러지는 인형을 꽉 쥐는 솜씨의 배율이다(0이면 쥐지 않는다).
 ## shop과 luck은 가게와 '높은 등급 확률'의 단계다(기본은 기계가 해금되는 가게와 0단계).
 
 var kind := "claw"
@@ -14,7 +13,6 @@ var think := -1.0
 var one := ""
 var shop := -1
 var luck := 0
-var saves := 1.0
 
 var _machines: Array[Machine] = []
 var _bots: Array[MachineBot] = []
@@ -36,7 +34,6 @@ func _ready() -> void:
 			"one": one = value
 			"shop": shop = int(value)
 			"luck": luck = int(value)
-			"saves": saves = float(value)
 	Game.saving_enabled = false
 	seed(12345)
 	for item in Data.UPGRADES:
@@ -50,7 +47,6 @@ func _ready() -> void:
 	Game.levels["luck"] = luck
 	Game.collected.fill(0)
 	Game.events_enabled = false
-	Game.learn("squeeze")
 	for i in copies:
 		var machine := Machine.create(kind, false)
 		machine.free_play = true
@@ -63,7 +59,6 @@ func _ready() -> void:
 		# 사람이 다음 목표를 고르는 시간
 		bot.think_time = think if think >= 0.0 else {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 4.8, "yut": 1.6, "hoop": 1.8}[kind]
 		bot.aim_time = {"yut": 0.7, "hoop": 0.8}.get(kind, 1.1)
-		bot.saves = saves
 		_bots.append(bot)
 
 
