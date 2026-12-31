@@ -1,4 +1,4 @@
-"""반복되는 배경음악을 가게마다 하나씩, 그리고 피버 타임의 음악을 만든다.
+"""반복되는 배경음악을 가게마다 하나씩, 그리고 제목 화면과 피버 타임의 음악을 만든다.
 
 python tools/make_music.py [이름...]   이름을 주지 않으면 모두 만든다.
 """
@@ -83,6 +83,12 @@ def glass(note, seconds=2.6):
     """우주에 울리는 유리 소리"""
     t, f = times(seconds), freq(note)
     return (np.sin(2 * np.pi * f * t) * np.exp(-t * 1.6) + 0.4 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 3.4) + 0.15 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 7)) * soft(t, 90)
+
+
+def bubble(note):
+    """보글 하고 올라오는 물방울"""
+    t, f = times(0.16), freq(note)
+    return np.sin(2 * np.pi * f * (t + 2.2 * t ** 2)) * np.exp(-t * 22) * soft(t, 300)
 
 
 def bass(note, seconds):
@@ -195,41 +201,6 @@ def alley():
     track.save("alley")
 
 
-# ------------------------------------------------------------------ 문방구: 통통 튀는 피치카토와 휘파람 같은 피리
-def stationery():
-    track = Track(116, 16, seed=12)
-    D, BM, GG, A, EM7, FS = (50, [62, 66, 69]), (47, [59, 62, 66]), (43, [59, 62, 67]), (45, [57, 61, 64]), (40, [59, 64, 67]), (42, [57, 61, 66])
-    melody = [
-        [(0, 78), (0.5, 81), (1.5, 78), (2, 74), (3, 76), (4, 78), (4.5, 76), (5, 74), (6, 71)],
-        [(0, 71), (0.5, 74), (1.5, 79), (2, 78), (3, 76), (4, 73), (5, 76), (6, 69), (7, 73)],
-        [(0, 78), (0.5, 81), (1.5, 86), (2, 85), (3, 81), (4, 83), (5, 81), (5.5, 78), (6, 74)],
-        [(0, 79), (0.5, 78), (1, 76), (2, 74), (3, 76), (4, 73), (6, 74), (6.5, 76), (7, 78)],
-        [(0, 79), (1, 83), (1.5, 81), (2, 79), (3, 74), (4, 78), (5, 81), (5.5, 78), (6, 74)],
-        [(0, 76), (1, 79), (1.5, 78), (2, 76), (3, 71), (4, 73), (5, 76), (6, 81), (7, 79)],
-        [(0, 78), (0.5, 79), (1, 81), (2, 86), (3, 81), (4, 83), (4.5, 81), (5, 79), (6, 78), (7, 74)],
-        [(0, 76), (0.5, 78), (1, 79), (2, 76), (3, 73), (4, 74), (6, 74)],
-    ]
-    for bar, (root, notes) in enumerate([D, BM, GG, A, D, BM, EM7, A, GG, D, EM7, A, D, GG, A, D]):
-        start = bar * 4
-        for beat, note in ((0, root), (1.5, root + 12), (2, root + 7), (3, root + 12)):
-            track.add(start + beat, pluck(note, 0.5), 0.34, -0.1)
-        for beat in (1, 2.5, 3):
-            for i, note in enumerate(notes):
-                track.add(start + beat + i * 0.02, pluck(note + 12, 0.4), 0.12, 0.3 - 0.25 * i)
-        track.add(start, pad(notes, 4 * track.beat), 0.07)
-        # 연필로 책상을 두드리는 듯한 나무 소리
-        for beat, high in ((0, 84), (0.75, 88), (1.5, 84), (2, 91), (2.75, 88), (3.5, 91)):
-            track.add(start + beat, marimba(high, 0.12), 0.05, 0.5)
-        for i in range(8):
-            track.add(start + i * 0.5, shaker(track.rng, 0.05, 90), 0.010 if i % 2 == 0 else 0.018, -0.3)
-
-    def play(start, note, beats):
-        track.add(start, flute(note, min(beats, 1.4) * track.beat * 0.86), 0.13, 0.1)
-        track.add(start, pluck(note, 0.6), 0.16, -0.15)
-    sing(track, melody, play)
-    track.save("stationery")
-
-
 # ------------------------------------------------------------------ 오락실: 네모난 전자음
 def arcade():
     track = Track(132, 16, seed=13)
@@ -297,6 +268,129 @@ def mall():
         track.add(start, epiano(note, 1.2), 0.07, -0.2)
     sing(track, melody, play)
     track.save("mall")
+
+
+# ------------------------------------------------------------------ 수족관: 물결치는 하프와 물방울
+def aqua():
+    track = Track(76, 24, 3, seed=21)
+    F7, D7, BB7, C7, A7, G7 = (41, [60, 64, 69, 72]), (38, [57, 60, 65, 69]), (46, [57, 62, 65, 69]), (36, [58, 64, 67, 72]), (45, [55, 60, 64, 67]), (43, [58, 62, 65, 69])
+    # 두 마디(여섯 박)에 한 마디의 노래. 물속처럼 길게 늘어뜨린다.
+    melody = [
+        [(0, 81), (2, 84), (3, 79), (5, 77)], [(0, 76), (1, 77), (2, 81), (3, 74)],
+        [(0, 77), (2, 82), (3, 81), (4.5, 79), (5, 77)], [(0, 79), (3, 76), (4, 79), (5, 84)],
+        [(0, 88), (2, 86), (3, 84), (5, 81)], [(0, 79), (1, 81), (2, 84), (3, 81), (5, 76)],
+        [(0, 77), (1.5, 81), (2, 86), (3, 84), (5, 82)], [(0, 81), (1, 79), (2, 76), (3, 77)],
+        [(0, 86), (2, 82), (3, 81), (5, 77)], [(0, 84), (2, 81), (3, 79), (4, 76), (5, 72)],
+        [(0, 74), (1, 77), (2, 81), (3, 82), (4, 81), (5, 77)], [(0, 79), (2, 76), (3, 77)],
+    ]
+    chords = [F7, F7, A7, D7, BB7, BB7, C7, C7, F7, F7, A7, D7, G7, BB7, C7, F7, BB7, BB7, F7, D7, G7, BB7, C7, F7]
+    for bar, (root, notes) in enumerate(chords):
+        start = bar * 3
+        track.add(start, bass(root, 1.9), 0.26)
+        track.add(start, pad([root + 12] + notes, 3.5 * track.beat, 0.8), 0.24, -0.15)
+        # 밀려왔다 나가는 하프
+        for i, step in enumerate((0, 1, 2, 3, 2, 1)):
+            track.add(start + i * 0.5, pluck(notes[step] + (12 if i in (3, 4) else 0), 1.1), 0.15 if i else 0.19, -0.5 + 0.2 * i)
+        track.add(start + 1.5, pad([note + 12.03 for note in notes[1:]], 2.2 * track.beat, 1.1), 0.07, 0.4)
+        # 보글보글 올라오는 물방울
+        if bar % 2:
+            for i in range(3):
+                track.add(start + 1.2 + i * 0.22 + track.rng.random() * 0.1, bubble(76 + i * 4 + track.rng.integers(3)), 0.07, track.rng.uniform(-0.7, 0.7))
+
+    def play(start, note, beats):
+        track.add(start, glass(note, 2.4), 0.11, 0.1)
+        track.add(start, flute(note - 12, min(beats, 2.4) * track.beat * 0.95), 0.075, -0.15)
+    sing(track, melody, play)
+    track.echo(0.5, 0.26)
+    track.save("aqua")
+
+
+# ------------------------------------------------------------------ 과자나라: 첼레스타와 통통 튀는 피치카토
+def candy():
+    track = Track(122, 16, seed=22)
+    up = 3
+    D, BM, GG, A, EM7 = (50, [62, 66, 69]), (47, [59, 62, 66]), (43, [59, 62, 67]), (45, [57, 61, 64]), (40, [59, 64, 67])
+    melody = [
+        [(0, 78), (0.5, 81), (1.5, 78), (2, 74), (3, 76), (4, 78), (4.5, 76), (5, 74), (6, 71)],
+        [(0, 71), (0.5, 74), (1.5, 79), (2, 78), (3, 76), (4, 73), (5, 76), (6, 69), (7, 73)],
+        [(0, 78), (0.5, 81), (1.5, 86), (2, 85), (3, 81), (4, 83), (5, 81), (5.5, 78), (6, 74)],
+        [(0, 79), (0.5, 78), (1, 76), (2, 74), (3, 76), (4, 73), (6, 74), (6.5, 76), (7, 78)],
+        [(0, 79), (1, 83), (1.5, 81), (2, 79), (3, 74), (4, 78), (5, 81), (5.5, 78), (6, 74)],
+        [(0, 76), (1, 79), (1.5, 78), (2, 76), (3, 71), (4, 73), (5, 76), (6, 81), (7, 79)],
+        [(0, 78), (0.5, 79), (1, 81), (2, 86), (3, 81), (4, 83), (4.5, 81), (5, 79), (6, 78), (7, 74)],
+        [(0, 76), (0.5, 78), (1, 79), (2, 76), (3, 73), (4, 74), (6, 74)],
+    ]
+    for bar, (root, notes) in enumerate([D, BM, GG, A, D, BM, EM7, A, GG, D, EM7, A, D, GG, A, D]):
+        start = bar * 4
+        for beat, note in ((0, root), (2, root + 7), (3, root + 12)):
+            track.add(start + beat, pluck(note + up, 0.5), 0.34, -0.1)
+        for beat in (1, 2.5, 3):
+            for i, note in enumerate(notes):
+                track.add(start + beat + i * 0.02, pluck(note + 12 + up, 0.4), 0.11, 0.3 - 0.25 * i)
+        track.add(start, pad([note + up for note in notes], 4 * track.beat), 0.08)
+        # 설탕 가루가 반짝이듯 구르는 첼레스타
+        for i, step in enumerate((0, 2, 1, 2, 0, 2, 1, 2)):
+            track.add(start + i * 0.5 + (0.09 if i % 2 else 0), box(notes[step] + 24 + up, 0.5), 0.045, 0.55 if i % 2 else -0.55)
+        for i in range(8):
+            track.add(start + i * 0.5 + (0.09 if i % 2 else 0), shaker(track.rng, 0.06, 70), 0.012 if i % 2 == 0 else 0.022, -0.3)
+
+    def play(start, note, beats):
+        track.add(start, box(note + up, 1.3), 0.19, 0.05)
+        track.add(start, box(note + 12 + up, 0.8), 0.05, 0.4)
+        track.add(start, pluck(note + up, 0.6), 0.10, -0.2)
+        if beats >= 1:
+            track.add(start + 0.5, flute(note + up - 12, 0.3 * track.beat), 0.05, 0.3)
+    sing(track, melody, play)
+    track.save("candy")
+
+
+# ------------------------------------------------------------------ 제목 화면: 골목의 노래를 온 가게가 함께 부르듯 넉넉하게
+def title():
+    track = Track(104, 24, seed=23)
+    up = 3
+    melody = [
+        [(0, 76), (1, 79), (1.5, 76), (2, 74), (3, 72), (4, 69), (5, 72), (5.5, 74), (6, 76)],
+        [(0, 77), (1, 76), (1.5, 74), (2, 72), (3, 74), (4, 74), (5, 71), (6, 67), (7, 71)],
+        [(0, 76), (0.5, 79), (1, 84), (2, 83), (3, 79), (4, 76), (5, 79), (6, 76), (7, 74)],
+        [(0, 72), (1, 74), (1.5, 76), (2, 77), (3, 76), (4, 74), (5.5, 76), (6, 74)],
+        [(0, 81), (1, 79), (1.5, 76), (2, 76), (3, 72), (4, 71), (5, 74), (6, 76)],
+        [(0, 77), (0.5, 79), (1, 81), (2, 79), (3, 77), (4, 76), (5, 72), (6, 79), (7, 76)],
+        [(0, 74), (1, 77), (1.5, 76), (2, 74), (3, 69), (4, 72), (5, 76), (6, 81)],
+        [(0, 81), (1, 79), (2, 77), (3, 76), (4, 74), (5, 71), (6, 74), (7, 79)],
+        [(0, 84), (1.5, 83), (2, 79), (3, 76), (4, 81), (5.5, 79), (6, 76)],
+        [(0, 77), (1.5, 81), (2, 84), (3, 83), (4, 79), (6, 74), (7, 76)],
+        [(0, 84), (1.5, 88), (2, 86), (3, 83), (4, 84), (5, 81), (6, 76), (7, 79)],
+        [(0, 81), (1, 79), (2, 77), (3, 74), (4, 72), (6, 72)],
+    ]
+    chords = [C, AM, F, G, C, EM, F, G, AM, EM, F, C, DM, AM, F, G, C, AM, F, G, C, AM, F, C]
+    for bar, (root, notes) in enumerate(chords):
+        start, full = bar * 4, bar >= 8
+        track.add(start, bass(root + up, 1.4), 0.32)
+        track.add(start + 2.5, bass(root + 7 + up, 0.7), 0.22)
+        track.add(start, pad([note + up for note in notes] + [root + 12 + up], 4.3 * track.beat, 1.0), 0.26, -0.1)
+        for i, step in enumerate((0, 1, 2, 1, 0, 2, 1, 2)):
+            track.add(start + i * 0.5, pluck(notes[step] + 12 + up, 0.6), 0.085, 0.45 if i % 2 else -0.45)
+        for beat in (0, 1.5, 2.5):
+            for i, note in enumerate(notes):
+                track.add(start + beat + i * 0.012, epiano(note + up, 0.8), 0.055, -0.3 + 0.3 * i)
+        for i in range(8):
+            track.add(start + i * 0.5, shaker(track.rng, 0.06, 70), 0.010 if i % 2 == 0 else 0.020, 0.25)
+        if full:
+            for beat in (0, 2):
+                track.add(start + beat, kick(), 0.24)
+            for beat in (1, 3):
+                track.add(start + beat, clap(track.rng), 0.10, 0.1)
+
+    def play(start, note, beats):
+        track.add(start, box(note + up, 1.6), 0.17, -0.1)
+        track.add(start + 0.75, box(note + up, 1.0), 0.035, 0.5)
+        # 둘째 절부터 피리와 손풍금이 함께 부른다.
+        if start >= 32:
+            track.add(start, flute(note + up, min(beats, 1.6) * track.beat * 0.92), 0.075, 0.2)
+        if start >= 64:
+            track.add(start, accordion(note - 12 + up, min(beats, 1.6) * track.beat * 0.9), 0.045, -0.3)
+    sing(track, melody, play)
+    track.save("title")
 
 
 # ------------------------------------------------------------------ 놀이공원: 회전목마의 왈츠
@@ -399,6 +493,6 @@ def fever():
     track.save("fever", 0.15)
 
 
-ALL = {"alley": alley, "stationery": stationery, "arcade": arcade, "mall": mall, "park": park, "space": space, "fever": fever}
+ALL = {"title": title, "alley": alley, "arcade": arcade, "mall": mall, "aqua": aqua, "park": park, "candy": candy, "space": space, "fever": fever}
 for name in sys.argv[1:] or ALL:
     ALL[name]()

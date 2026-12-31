@@ -238,8 +238,49 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
+def roll():
+    """볼링공이 데구루루 굴러가는 소리."""
+    t = times(1.1)
+    rumble = band(1.1, 90, 420, 11)[:len(t)] * (0.7 + 0.3 * np.sin(2 * np.pi * (9 * t - 1.5 * t ** 2)))
+    return rumble * np.minimum(1, t * 14) * np.minimum(1, (t[-1] - t) * 3.5)
+
+
+def pins():
+    """볼링핀이 와르르 쓰러지는 소리."""
+    layers = [(0, noise(0.05, 70, 4), 0.6)]
+    for i in range(11):
+        t = times(0.13)
+        f = rng.uniform(620, 1250)
+        knock = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.3 * t)) * np.exp(-t * 38) * np.minimum(1, t * 900)
+        layers.append((0.0 if i == 0 else rng.uniform(0.01, 0.42) ** 1.1, knock, rng.uniform(0.35, 0.8)))
+    return echo(mix(0.8, *layers), 0.06, 0.16, 2)
+
+
+def punch():
+    """퍽 하고 솜방망이로 치는 소리."""
+    return mix(0.3, (0, sweep(310, 60, 0.16) * np.exp(-times(0.16) * 16), 1.0), (0, noise(0.06, 55, 7), 0.9), (0.012, noise(0.04, 90, 2), 0.25))
+
+
+def crack():
+    """야구 방망이에 공이 딱 맞는 소리."""
+    t = times(0.16)
+    wood = (np.sin(2 * np.pi * 980 * t) + 0.7 * np.sin(2 * np.pi * 1630 * t)) * np.exp(-t * 40) * np.minimum(1, t * 1500)
+    return echo(mix(0.35, (0, wood, 0.9), (0, noise(0.03, 130, 1), 0.4), (0, sweep(420, 180, 0.08) * np.exp(-times(0.08) * 30), 0.5)), 0.09, 0.14, 2)
+
+
+def truck():
+    """이삿짐 트럭: 빵빵 울리고 통통통 달려간다."""
+    horn = sum(np.sin(2 * np.pi * f * times(0.13)) / (1 + k) for k, f in enumerate((523, 659, 1046))) * np.minimum(1, times(0.13) * 90) * np.minimum(1, (0.13 - times(0.13)) * 60)
+    layers = [(0.0, horn, 0.42), (0.19, horn, 0.42)]
+    for i in range(26):
+        t = times(0.09)
+        putt = np.sin(2 * np.pi * (74 + 10 * (i % 2)) * t + 1.4 * np.exp(-t * 70)) * np.exp(-t * 34) + noise(0.09, 60, 9) * 0.5
+        layers.append((0.32 + i * 0.086, putt, 0.85 * min(1.0, 0.4 + i * 0.1) * min(1.0, (26 - i) / 7)))
+    return mix(2.7, *layers)
+
+
 SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle, coin_hit,
-          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
+          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet, roll, pins, punch, crack, truck]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

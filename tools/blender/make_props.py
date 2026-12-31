@@ -233,35 +233,6 @@ def vending():
     box((0, -0.39, 0.35), (0.7, 0.06, 0.24), "#5a5674", 0.03)
 
 
-def notebooks_shelf():
-    box((0, 0.2, 0.95), (2.0, 0.06, 1.9), "#f7ddb9", 0.02)
-    for x in (-1.0, 1.0):
-        box((x, 0, 0.95), (0.07, 0.46, 1.9), "#e8bd8f", 0.025)
-    colors = ("#ff9f9f", "#ffcf9a", "#ffe99a", "#b7e8b0", "#9fd3ff", "#c9b3ff", "#ffb3d9")
-    for r in range(4):
-        box((0, 0, 0.06 + r * 0.6), (2.0, 0.46, 0.06), "#e8bd8f", 0.02)
-        if r == 3:
-            break
-        x, i = -0.88, r * 3
-        while x < 0.85:
-            w = 0.07 + (i * 37 % 5) * 0.018
-            h = 0.3 + (i * 53 % 7) * 0.025
-            box((x + w / 2, -0.02, 0.1 + r * 0.6 + h / 2), (w, 0.3, h), colors[i % 7], 0.012)
-            x += w + 0.012
-            i += 1
-
-
-def pencils():
-    for x, h, c, tilt in ((-0.3, 1.9, "#ffe28a", -6), (0.05, 2.3, "#ff9f9f", 3), (0.38, 1.7, "#9fd3ff", 9)):
-        matrix_rot = (0, tilt, 0)
-        off = math.sin(math.radians(tilt))
-        cyl((x + off * h / 2, 0.02, 0.3 + h / 2), 0.13, h, c, rot=matrix_rot, seg=6, bevel=0.01)
-        cyl((x + off * (h + 0.15), 0.02, 0.3 + h + 0.13), 0.13, 0.27, "#ffe4c4", rot=matrix_rot, top=0.035, seg=6)
-        cyl((x + off * (h + 0.32), 0.02, 0.3 + h + 0.29), 0.037, 0.08, INK, rot=matrix_rot, top=0.004, seg=6)
-    cyl((0.03, 0, 0.4), 0.55, 0.8, "#b7a2f5", top=0.6, bevel=0.06, seg=28)
-    ring((0.03, 0, 0.62), 0.58, 0.05, WHITE)
-
-
 def gumball():
     cyl((0, 0, 0.35), 0.26, 0.7, "#ff8f9f", top=0.2, bevel=0.05)
     ball((0, 0, 1.02), (0.38, 0.38, 0.38), "#e9f6ff", gloss=True, seg=22)
@@ -442,6 +413,209 @@ def bench():
         box((x, 0.32, 0.65), (0.08, 0.07, 0.6), "#a99fc4", 0.03, rot=(-8, 0, 0))
 
 
+# ---------------------------------------------------------------- 수족관
+def _fish(x, y, z, size, color, turn=0.0, fin="#fff2b8"):
+    """옆을 보고 헤엄치는 작은 물고기. turn은 바라보는 쪽(도)이다."""
+    a = math.radians(turn)
+    dx, dy = math.cos(a), math.sin(a)
+    ball((x, y, z), (0.16 * size, 0.07 * size, 0.12 * size), color, rot=(0, 0, turn), seg=14)
+    prism([(0.02, 0), (-0.14, 0.12), (-0.1, 0), (-0.14, -0.12)], 0.035 * size, fin, pos=(x - dx * 0.13 * size, y - dy * 0.13 * size, z),
+          rot=(0, 0, turn), scale=size, bevel=0.01 * size)
+    for side in (-1, 1):
+        ball((x + dx * 0.085 * size - dy * side * 0.058 * size, y + dy * 0.085 * size + dx * side * 0.058 * size, z + 0.025 * size), (0.02 * size,) * 3, INK, gloss=True, seg=8)
+
+
+def fish():
+    """벽의 수조를 헤엄치는 물고기. 몸은 희게 두고 게임에서 물들인다."""
+    _fish(0, 0, 0, 1.0, "#ffffff", 0.0, "#ffffff")
+
+
+def fish_tank():
+    """둥근 기둥 수조. 겉면을 따라 물고기가 헤엄친다."""
+    cyl((0, 0, 0.2), 0.78, 0.4, "#ffd9a8", bevel=0.08, seg=40)
+    cyl((0, 0, 1.35), 0.64, 2.0, "#7fd0f2", bevel=0.02, seg=40, gloss=True)
+    cyl((0, 0, 2.42), 0.76, 0.26, "#ffd9a8", bevel=0.08, seg=40)
+    ring((0, 0, 0.44), 0.66, 0.05, WHITE, seg=40)
+    ring((0, 0, 2.28), 0.66, 0.05, WHITE, seg=40)
+    colors = ("#ff9f7a", "#ffd45c", "#ff8fb5", "#fff6e8", "#a58ff0")
+    for i in range(9):
+        a = i * 2.4
+        _fish(math.cos(a) * 0.64, math.sin(a) * 0.64, 0.85 + (i * 7 % 9) * 0.14, 1.25, colors[i % 5], math.degrees(a) + 90)
+    for i in range(10):
+        a = i * 1.9 + 0.5
+        r = 0.05 + (i % 3) * 0.015
+        ball((math.cos(a) * 0.63, math.sin(a) * 0.63, 0.75 + (i * 5 % 11) * 0.13), (r,) * 3, "#e6f9ff", gloss=True, seg=10)
+    for i in range(7):
+        a = i / 7 * math.tau
+        h = 0.3 + (i % 3) * 0.16
+        tube(smooth([(math.cos(a) * 0.64, math.sin(a) * 0.64, 0.45), (math.cos(a + 0.08) * 0.67, math.sin(a + 0.08) * 0.67, 0.45 + h * 0.5), (math.cos(a) * 0.65, math.sin(a) * 0.65, 0.45 + h)]),
+             0.05, ("#8edcb0", "#ffab9c", "#b7e88f")[i % 3], taper=lambda t: 1.0 - t * 0.5)
+
+
+def coral():
+    """산호 동산: 나뭇가지 산호, 부채 산호, 불가사리."""
+    ball((0, 0, 0.1), (0.85, 0.5, 0.24), "#f6e2c0", seg=20)
+    for x, h, c, lean in ((-0.42, 0.95, "#ff9fae", -14), (0.1, 1.2, "#ffb98a", 4), (0.5, 0.8, "#c9aef7", 16)):
+        s = math.sin(math.radians(lean))
+        tip = (x + s * h, 0, 0.2 + h)
+        tube([(x, 0, 0.1), (x + s * h * 0.5, 0.02, 0.2 + h * 0.5), tip], 0.085, c)
+        ball(tip, (0.1,) * 3, c, seg=12)
+        for k, (side, at) in enumerate(((-1, 0.42), (1, 0.58), (-1, 0.74))):
+            z = 0.2 + h * at
+            bx = x + s * h * at
+            end = (bx + side * 0.24, -0.05 * (-1) ** k, z + 0.24)
+            tube(smooth([(bx, 0, z), (bx + side * 0.18, -0.03 * (-1) ** k, z + 0.06), end]), 0.06, c)
+            ball(end, (0.075,) * 3, c, seg=10)
+    prism(star_outline(0.17, 0.09), 0.09, "#ffd45c", pos=(0.02, -0.44, 0.24), rot=(-50, 0, 10), bevel=0.035)
+    for x, y in ((-0.55, -0.3), (0.42, -0.36), (0.62, -0.18)):
+        ball((x, y, 0.2), (0.09, 0.08, 0.06), WHITE, seg=10)
+
+
+def clam():
+    """진주를 품은 큰 조개."""
+    for top in (False, True):
+        for i in range(9):
+            a = math.radians(-64 + i * 16)
+            wide = 0.62 * (1.0 - 0.12 * abs(i - 4) / 4)
+            x, y = math.sin(a) * wide * 0.62, -math.cos(a) * wide * 0.5 + 0.28
+            z = 0.24 + (0.36 if top else 0.0)
+            ball((x, y, z), (0.13, 0.36, 0.13 if top else 0.15), ("#c9aef7", "#b89af2")[i % 2], rot=(-34 if top else 6, 0, math.degrees(a)), seg=14)
+    ball((0, 0.0, 0.33), (0.44, 0.34, 0.08), "#ffdbe8", seg=20)
+    ball((0, -0.1, 0.46), (0.15,) * 3, "#fffaf2", gloss=True, seg=18)
+    ball((0, 0.42, 0.42), (0.2, 0.12, 0.2), "#b89af2", seg=14)
+
+
+def submarine():
+    """동전을 넣고 타는 노란 잠수함."""
+    box((0, 0, 0.12), (1.0, 0.7, 0.24), "#9fc6f7", 0.08)
+    cyl((0, 0, 0.36), 0.12, 0.3, METAL, gloss=True, seg=16)
+    ball((0, 0, 0.98), (0.92, 0.5, 0.52), "#ffd45c", seg=28)
+    ball((0.12, 0, 1.52), (0.32, 0.26, 0.26), "#ffd45c", seg=18)
+    tube(smooth([(0.14, 0, 1.6), (0.14, 0, 2.0), (0.3, 0, 2.06)]), 0.055, "#ff9f8a")
+    cyl((0.34, 0, 2.06), 0.085, 0.07, "#bfe9ff", rot=(0, 90, 0), bevel=0.02, gloss=True, seg=16)
+    for x in (-0.36, 0.06, 0.48):
+        cyl((x, -0.44 + abs(x) * 0.1, 1.02), 0.16, 0.12, "#ff9f8a", rot=(90, 0, 0), bevel=0.035)
+        cyl((x, -0.5 + abs(x) * 0.1, 1.02), 0.11, 0.05, "#bfe9ff", rot=(90, 0, 0), bevel=0.015, gloss=True)
+    for i in range(3):
+        ball((-0.98, 0, 0.98), (0.05, 0.09, 0.28), "#ff9f8a", rot=(i * 60, 0, 0), seg=12)
+    ball((-1.0, 0, 0.98), (0.09,) * 3, WHITE, gloss=True, seg=12)
+
+
+def jelly_lamp():
+    """천장에서 내려와 떠다니는 해파리 등. 원점은 갓의 가운데다."""
+    Skin((0, 0, 0.02), (0.42, 0.42, 0.34), lambda z: math.sqrt(max(0.0, 1 - z * z)) if z > -0.25 else math.sqrt(max(0.0, 1 - z * z)) * (1 + (z + 0.25) * 0.5)).build("#ffc9e6", seg=28)
+    for i in range(10):
+        a = i / 10 * math.tau
+        ball((math.cos(a) * 0.36, math.sin(a) * 0.36, -0.14), (0.12, 0.12, 0.09), "#ffb0d8", seg=12)
+    for i in range(6):
+        a = i / 6 * math.tau + 0.3
+        x, y = math.cos(a) * 0.2, math.sin(a) * 0.2
+        tube(smooth([(x, y, -0.15), (x * 1.3, y * 1.3, -0.5), (x * 0.8, y * 0.8, -0.8), (x * 1.3, y * 1.3, -1.1 - 0.12 * (i % 2))]), 0.035, ("#ffe0f1", "#d9c4ff")[i % 2], taper=lambda t: 1.0 - t * 0.6)
+    for side in (-1, 1):
+        ball((side * 0.12, -0.385, 0.03), (0.026, 0.02, 0.036), INK, gloss=True, seg=10)
+
+
+# ---------------------------------------------------------------- 과자나라
+def lollipop_tree():
+    """막대사탕 나무."""
+    cyl((0, 0, 1.0), 0.06, 2.0, WHITE, bevel=0.01, seg=14)
+    ball((0, 0, 0.04), (0.42, 0.42, 0.12), "#ffd9ea", seg=18)
+    cyl((0, 0, 2.3), 0.66, 0.26, "#ff9fc4", rot=(90, 0, 0), bevel=0.11, seg=40, gloss=True)
+    spiral = [(math.cos(t * 0.42) * (0.04 + t * 0.0165), 0, math.sin(t * 0.42) * (0.04 + t * 0.0165)) for t in range(34)]
+    for side in (-1, 1):
+        tube([(x, side * 0.125, 2.3 + z) for x, _, z in spiral], 0.05, WHITE, gloss=True)
+    for side in (-1, 1):
+        ball((side * 0.13, -0.05, 1.5), (0.14, 0.05, 0.09), "#ffe28a", rot=(0, side * 18, 0), seg=12)
+    ball((0, -0.07, 1.5), (0.05,) * 3, "#ffcf5c", seg=10)
+
+
+def candy_cane():
+    """지팡이 사탕 기둥."""
+    points = [(0, 0, z * 0.2) for z in range(11)] + [(0, -0.36 + math.cos(math.radians(a)) * 0.36, 2.0 + math.sin(math.radians(a)) * 0.36) for a in range(20, 200, 20)]
+    tube(points, 0.13, WHITE, gloss=True, sides=14)
+    for i in range(0, len(points) - 1):
+        a, b = Vector(points[i]), Vector(points[i + 1])
+        way = (b - a).normalized()
+        tilt = math.degrees(math.atan2(-way.y, way.z))
+        ring(tuple((a + b) / 2), 0.118, 0.034, "#ff8fa8", rot=(tilt + 24, 0, 0), sides=6, seg=20, gloss=True)
+    ball((0, 0, 0.05), (0.4, 0.4, 0.13), "#fff1f7", seg=18)
+
+
+def cupcake():
+    """사람 키만 한 컵케이크."""
+    cyl((0, 0, 0.38), 0.52, 0.76, "#ffc58f", top=0.72, bevel=0.05, seg=32)
+    for i in range(18):
+        a = i / 18 * math.tau
+        tube([(math.cos(a) * 0.53, math.sin(a) * 0.53, 0.05), (math.cos(a) * 0.71, math.sin(a) * 0.71, 0.72)], 0.045, "#ffb07a", sides=6)
+    for z, r, c in ((0.86, 0.74, "#ffd3e6"), (1.1, 0.56, "#ffc2dc"), (1.32, 0.36, "#ffd3e6")):
+        ball((0, 0, z), (r, r, 0.2), c, seg=28)
+    ball((0, 0, 1.6), (0.17, 0.17, 0.16), "#ff6f86", gloss=True, seg=18)
+    tube(smooth([(0, 0, 1.72), (0.03, 0, 1.86), (0.12, 0, 1.94)]), 0.018, "#8fc98a", sides=6)
+    rng = random.Random(4)
+    for i in range(22):
+        a, k = rng.random() * math.tau, i % 3
+        r, z = ((0.6, 0.98), (0.42, 1.22), (0.26, 1.44))[k]
+        tube([(math.cos(a) * r - 0.03, math.sin(a) * r, z), (math.cos(a) * r + 0.03, math.sin(a) * r, z + 0.02)], 0.022, ("#ffe28a", "#9fd8ff", "#b7e8b0", "#c9b3ff")[i % 4], sides=6)
+
+
+def donut():
+    """땅에 비스듬히 박힌 커다란 도넛."""
+    points = [(math.cos(i / 40 * math.tau) * 0.8, 0, 0.72 + math.sin(i / 40 * math.tau) * 0.8) for i in range(40)]
+    tube(points, 0.33, "#f3c08a", closed=True, sides=16)
+    tube([(x, y - 0.075, z) for x, y, z in points], 0.31, "#ff9fc4", closed=True, sides=16, gloss=True)
+    rng = random.Random(9)
+    for i in range(26):
+        a = rng.uniform(-0.6, math.pi + 0.6)
+        r = 0.8 + rng.uniform(-0.17, 0.17)
+        x, z = math.cos(a) * r, 0.72 + math.sin(a) * r
+        t = rng.random() * math.tau
+        y = -0.075 - math.sqrt(max(0.0, 0.31 ** 2 - (r - 0.8) ** 2))
+        tube([(x - math.cos(t) * 0.05, y, z - math.sin(t) * 0.05), (x + math.cos(t) * 0.05, y, z + math.sin(t) * 0.05)], 0.026, ("#fff2a8", "#9fd8ff", "#fffaf6", "#b7e8b0")[i % 4], sides=6)
+
+
+def macarons():
+    """쌓아 올린 마카롱."""
+    for i, (c, cream, x, y) in enumerate((("#b7e8c4", "#fffaf0", 0.0, 0.0), ("#ffb3cb", "#fff3d0", 0.06, -0.02), ("#c9b7f5", "#fffaf0", -0.05, 0.03))):
+        z, r = 0.2 + i * 0.37, 0.56 - i * 0.05
+        for side in (-1, 1):
+            ball((x, y, z + side * 0.085), (r, r, 0.125), c, seg=28)
+            ring((x, y, z + side * 0.05), r * 0.95, 0.035, c, seg=32, sides=6)
+        cyl((x, y, z), r * 0.9, 0.1, cream, bevel=0.03, seg=28)
+
+
+def ice_cream():
+    """거꾸로 떨어져 언덕이 된 아이스크림."""
+    ball((0, 0, 0.34), (1.0, 0.95, 0.5), "#fff0d6", seg=26)
+    for i in range(9):
+        a = i / 9 * math.tau
+        ball((math.cos(a) * 0.92, math.sin(a) * 0.88, 0.1), (0.24, 0.24, 0.13), "#fff0d6", seg=12)
+    ball((0.02, 0, 0.88), (0.72, 0.7, 0.46), "#ffc2dc", seg=24)
+    cyl((0.12, 0, 1.75), 0.52, 1.5, "#f3c08a", rot=(0, 9, 0), top=0.04, bevel=0.02, seg=24)
+    for k in range(3):
+        ring((0.05 + k * 0.05, 0, 1.3 + k * 0.32), 0.44 - k * 0.11, 0.022, "#e0a468", rot=(0, 9, 0), sides=6)
+
+
+def cookie_house():
+    """생강 쿠키로 지은 집. 멀리 세워 둔다."""
+    box((0, 0, 0.8), (2.2, 1.8, 1.6), "#dba06a", 0.1)
+    for side in (-1, 1):
+        box((side * 0.72, 0, 2.02), (1.75, 2.2, 0.2), "#c98a55", 0.09, rot=(0, side * 42, 0))
+        box((side * 0.72, 0, 2.13), (1.6, 2.24, 0.12), WHITE, 0.055, rot=(0, side * 42, 0))
+    prism([(-1.05, 0), (1.05, 0), (0, 0.98)], 1.7, "#dba06a", pos=(0, 0, 1.55), bevel=0.04)
+    box((0, -0.92, 0.5), (0.52, 0.1, 0.95), "#ff9fae", 0.05)
+    ball((0.16, -0.99, 0.5), (0.04,) * 3, "#ffe28a", gloss=True, seg=8)
+    for side in (-1, 1):
+        box((side * 0.7, -0.92, 0.95), (0.42, 0.08, 0.42), "#fff2b8", 0.05, gloss=True)
+        arc((side * 0.7, -0.95, 0.93), 0.24, 0.035, WHITE, 0, 180)
+    ball((0, -0.9, 1.85), (0.17, 0.08, 0.17), "#ff8fa8", gloss=True, seg=16)
+    colors = ("#ff9fc4", "#9fd8ff", "#ffe28a", "#b7e8b0", "#c9b3ff")
+    for i in range(9):
+        t = -1 + i / 4
+        ball((t * 1.12, -1.13, 2.72 - abs(t) * 1.06), (0.1, 0.08, 0.1), colors[i % 5], gloss=True, seg=12)
+    cyl((0.62, 0.35, 2.75), 0.17, 0.8, "#ffb3cb", bevel=0.03)
+    ball((0.62, 0.35, 3.18), (0.22, 0.22, 0.09), WHITE, seg=14)
+
+
 # ---------------------------------------------------------------- 거북이 직원
 def turtle_clerk():
     """앞을 똑바로 보고 걷는 거북이. 인형 거북이는 몸을 비스듬히 튼 자세라 걷기에 어울리지 않는다."""
@@ -475,8 +649,10 @@ PLAYER = [shoe_1, shoe_2, shoe_3, shoe_4, shoe_5, kickboard,
           bag_1, bag_2, bag_3, bag_4, bag_5]
 DECOR = [wear_ribbon, wear_scarf, wear_cape, wear_tutu, wear_crown, wear_party_hat, wear_glasses,
          prop_flower, prop_balloon, prop_books, prop_teacup, prop_lamp, prop_star, prop_gift]
-PROPS = [lamp_post, trash_cans, crates, vending, notebooks_shelf, pencils, gumball, arcade, dance_machine, mannequin,
+PROPS = [lamp_post, trash_cans, crates, vending, gumball, arcade, dance_machine, mannequin,
          planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench,
+         fish, fish_tank, coral, clam, submarine, jelly_lamp,
+         lollipop_tree, candy_cane, cupcake, donut, macarons, ice_cream, cookie_house,
          turtle_clerk, turtle_cart, cart_wheel]
 
 if __name__ == "__main__":

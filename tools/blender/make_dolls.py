@@ -1,4 +1,4 @@
-"""인형 48종과 선물 상자를 만든다.
+"""인형 64종과 선물 상자를 만든다.
 
 blender --background --factory-startup --python tools/blender/make_dolls.py [-- 이름 ... 확인용.png]
 이름을 주면 그것만 만든다.
@@ -1436,6 +1436,492 @@ def saturn():
     neck_at(0.24, 0.25, 0.25)
 
 
+# ---------------------------------------------------------------- 다트: 장난감 가게의 친구들
+def dice():
+    """늘 여섯만 나오는 척하는 주사위. 두 눈까지 더해야 여섯이다."""
+    white, navy, red = "#fbf4ea", "#46435e", "#ff6f6a"
+    tilt = -9
+    body = dough(white)
+    for side in (-1, 1):
+        body.egg((side * 0.17, -0.06, 0.068), (0.115, 0.15, 0.075), red, blend=0.004, power=2.4)
+    body.box((0, 0, 0.5), (0.8, 0.7, 0.76), radius=0.19, rot=(0, tilt, 0), blend=0.012)
+    body.limb([(-0.37, 0, 0.46), (-0.52, -0.03, 0.62)], [0.062, 0.076], blend=0.015)
+    body.limb([(0.38, 0, 0.44), (0.52, -0.05, 0.36)], [0.062, 0.076], blend=0.015)
+    body.build()
+    front = body.face((0, 0, 0.5), roll=tilt)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            plate(front, x * 0.27, z * 0.255 + 0.005, 0.062, 0.062, navy, lift=0.01, seg=30, rings=4)
+    dots(front, 0.145, 0.03, 0.058)
+    mouth(front, -0.075, 0.05)
+    blush(front, 0.245, -0.075, 0.052, PINK)
+    top = body.face((0, 0, 0.5), pitch=-90)
+    plate(top, 0.02, 0.0, 0.13, 0.13, red, lift=0.012, seg=40, rings=5)
+    # 옆면의 점은 팔을 비켜 모서리 쪽에 둔다.
+    for side, spots in ((-1, ((-0.2, 0.22), (0.2, -0.22))), (1, ((-0.2, 0.22), (0.2, 0.22), (-0.2, -0.22), (0.2, -0.22)))):
+        way = body.face((0, 0, 0.5), yaw=side * 90)
+        for x, z in spots:
+            plate(way, x, z, 0.062, 0.062, navy, lift=0.01, seg=26, rings=4)
+    neck_at(0.2, 0.3, 0.27)
+
+
+def yoyo():
+    """줄만 있으면 어디든 다녀오는 요요. 줄 끝의 고리를 하늘로 뻗었다."""
+    teal, cream, yellow = "#2fb8b0", CREAM, "#ffd04a"
+    body = dough(teal)
+    for side in (-1, 1):
+        body.egg((side * 0.16, -0.05, 0.066), (0.1, 0.15, 0.074), yellow, blend=0.004, power=2.4)
+    body.turned((0, 0.14, 0.5), (0.42, 0.42, 0.13), puffy(2.6), rot=(90, 0, 0), blend=0.006)
+    body.turned((0, 0.0, 0.5), (0.2, 0.2, 0.16), puffy(4), yellow, rot=(90, 0, 0), blend=0.004)
+    body.turned((0, -0.14, 0.5), (0.42, 0.42, 0.13), puffy(2.6), rot=(90, 0, 0), blend=0.006)
+    for side in (-1, 1):
+        body.limb([(side * 0.4, 0.0, 0.42), (side * 0.53, -0.06, 0.34)], [0.056, 0.07], cream, blend=0.006)
+    body.build()
+    string = smooth([(0.02, 0.0, 0.68), (0.03, 0.0, 0.95), (0.14, 0.0, 1.08), (0.03, 0.0, 1.2), (0.0, 0.0, 1.3)], 8)
+    tube(string, 0.022, cream, sides=10)
+    ring((0.0, 0.0, 1.405), 0.098, 0.03, "#ff7f8f", rot=(90, 0, 0), sides=12, seg=30, gloss=True)
+    head = body.face((0, 0, 0.5))
+    plate(head, 0, 0, 0.3, 0.3, cream, lift=0.012, seg=60)
+    dots(head, 0.135, 0.02, 0.05, base=0.012)
+    lips(head, -0.07, 0.046, "w", ink=DOT, line=0.2, out=0.013)
+    blush(head, 0.2, -0.07, 0.045, PINK, base=0.013)
+    neck_at(0.16, 0.24, 0.2)
+
+
+def spin_top():
+    """도는 게 제일 쉬운 팽이. 멈추면 어지러워 눈이 뱅글뱅글 돈다."""
+    red, cream, blue, wood = "#ff6a5e", CREAM, "#4f9fe8", "#e2ac6c"
+    line = ((-1.0, 0.0), (-0.97, 0.1), (-0.86, 0.16), (-0.7, 0.36), (-0.4, 0.7), (-0.1, 0.94), (0.14, 1.0), (0.4, 0.95), (0.6, 0.72), (0.72, 0.42), (0.85, 0.3), (1.0, 0.0))
+    levels = np.linspace(-1, 1, 201)
+    table = np.interp(levels, [p[0] for p in line], [p[1] for p in line])
+    for _ in range(26):
+        table[1:-1] = (table[:-2] + table[1:-1] * 2 + table[2:]) / 4
+    round_ = lambda z: float(np.interp(z, levels, table))
+    place, size, turn = (0, 0, 0.55), (0.45, 0.42, 0.53), (0, 13, 0)
+    body = dough(red)
+    body.turned(place, size, round_, rot=turn, blend=0.012)
+    knob = posed(place, 13)
+    body.limb([knob(0, 0, 0.42), knob(0, 0, 0.62)], [0.085, 0.062], wood, blend=0.004)
+    body.egg(knob(0, 0, 0.69), (0.105, 0.105, 0.082), wood, blend=0.02)
+    for side in (-1, 1):
+        body.limb([knob(side * 0.4, 0, 0.06), knob(side * 0.58, -0.02, 0.16 if side < 0 else 0.0)], [0.06, 0.076], blend=0.015)
+    body.build()
+    shape = Skin(place, size, round_, turn)
+    belt(shape, 0.31, 0.05, cream, lift=0.014, seg=48)
+    belt(shape, 0.46, 0.034, "#ffcf4a", lift=0.012, seg=48)
+    belt(shape, -0.5, 0.07, blue, lift=0.014, seg=48)
+    head = body.face(place, roll=13)
+    for side in (-1, 1):
+        lib._eyes.append(Vector(head.on(side * 0.16, 0.02, 0.01)))
+        spiral = [(side * 0.16 + math.cos(t * 0.62) * (0.008 + t * 0.0036), 0.015 + math.sin(t * 0.62) * (0.008 + t * 0.0036)) for t in range(19)]
+        stroke(head, spiral, 0.013, DOT, 0.001, high=0.6)
+    mouth(head, -0.09, 0.05, "wavy", line=0.19)
+    blush(head, 0.27, -0.06, 0.05, "#c92f45")
+    neck_at(0.22, 0.2, 0.18, 0, -0.06, head=(0.13, 0))
+
+
+def windup():
+    """등의 태엽이 다 풀리기 전에 집에 가야 하는 태엽 생쥐"""
+    steel, pale, gold, pink = "#8fa6d8", "#dfe7fa", "#ffc83d", "#ff9fb0"
+    body = dough(steel)
+    body.egg((0, 0.03, 0.24), (0.25, 0.22, 0.23), taper=-0.14, power=2.3)
+    for side in (-1, 1):
+        body.limb([(side * 0.2, -0.02, 0.34), (side * 0.29, -0.09, 0.22)], [0.055, 0.068], blend=0.02)
+        body.egg((side * 0.3, 0.03, 0.93), (0.2, 0.075, 0.2), blend=0.02)
+    paws(body, 0.13, -0.08, 0.1, pale, blend=0.006)
+    # 등에 꽂은 큼직한 태엽
+    body.limb([(0.12, 0.16, 0.3), (0.42, 0.24, 0.42)], 0.042, gold, 0.006)
+    body.limb([(-0.05, 0.22, 0.12), (-0.32, 0.26, 0.09), (-0.47, 0.16, 0.2), (-0.42, 0.1, 0.36)], [0.04, 0.036, 0.034, 0.03], pink, 0.008)
+    body.egg((0, 0, 0.65), (0.41, 0.33, 0.27), taper=-0.08, power=2.4, blend=0.012)
+    body.egg((0, -0.29, 0.585), (0.13, 0.1, 0.085), pale, blend=0.006, power=2.2)
+    body.build()
+    key = dough(gold, 0.03)
+    key.donut((0.56, 0.27, 0.62), 0.085, 0.042)
+    key.donut((0.66, 0.27, 0.44), 0.085, 0.042)
+    key.limb([(0.42, 0.24, 0.42), (0.57, 0.27, 0.52)], 0.045)
+    key.build(gloss=True)
+    front = body.face((0, 0, 0))
+    for side in (-1, 1):
+        plate(front, side * 0.305, 0.945, 0.115, 0.115, pink, lift=0.01, seg=36, rings=5)
+    plate(front, 0, 0.23, 0.125, 0.125, pale, lift=0.01)
+    head = body.face((0, 0, 0.65))
+    dots(head, 0.185, 0.015, 0.05)
+    ball((0, -0.395, 0.61), (0.045, 0.035, 0.036), pink, gloss=True, seg=18)
+    mouth(head, -0.105, 0.042)
+    blush(head, 0.28, -0.07, 0.052, PINK)
+    neck_at(0.38, 0.21, 0.19, 0.02)
+
+
+def jack_box():
+    """놀래 주고 자기가 더 놀라는 깜짝 상자"""
+    blue, yellow, cream, purple, pink = "#4fa8ee", "#ffd04a", "#ffe9d2", "#9a78e6", "#ff7f9f"
+    crate = dough(blue, 0.02)
+    crate.box((0, 0, 0.26), (0.66, 0.6, 0.5), radius=0.06)
+    crate.build()
+    for x in (-1, 1):
+        for y in (-1, 1):
+            box((x * 0.31, y * 0.28, 0.26), (0.1, 0.1, 0.54), yellow, 0.045, seg=4)
+    box((0, 0, 0.05), (0.72, 0.66, 0.1), yellow, 0.045, seg=4)
+    box((0, 0.36, 0.72), (0.68, 0.09, 0.44), yellow, 0.04, rot=(-16, 0, 0), seg=4)
+    prism(star_outline(0.17, 0.1), 0.07, "#fff0b0", pos=(0, -0.31, 0.275), bevel=0.025, gloss=True)
+    # 상자에서 튀어나온 용수철
+    coil = [(math.cos(t * 0.5) * 0.15 + 0.03 * t / 50, math.sin(t * 0.5) * 0.14, 0.48 + t * 0.0072) for t in range(50)]
+    tube(coil, 0.034, "#e9edf8", sides=10, gloss=True)
+    head_at = (0.05, -0.04, 0.98)
+    body = dough(cream)
+    at = posed(head_at, 8)
+    # 방울이 달린 세 갈래 모자
+    body.egg(head_at, (0.33, 0.285, 0.235), rot=(0, 8, 0), power=2.4)
+    body.limb([at(-0.06, 0.05, 0.2), at(-0.3, 0.05, 0.36), at(-0.44, 0.02, 0.22)], [0.15, 0.1, 0.045], purple, 0.006)
+    body.limb([at(0.06, 0.05, 0.2), at(0.3, 0.05, 0.36), at(0.44, 0.02, 0.22)], [0.15, 0.1, 0.045], pink, 0.006)
+    body.limb([at(0, 0.06, 0.2), at(0, 0.06, 0.38), at(0.04, 0.02, 0.5)], [0.16, 0.1, 0.045], yellow, 0.006)
+    body.build()
+    for spot in (at(-0.47, 0.01, 0.17), at(0.47, 0.01, 0.17), at(0.05, 0.01, 0.55)):
+        ball(spot, (0.06,) * 3, "#ffe28a", gloss=True, seg=18)
+    collar = dough(pink, 0.012)
+    for i in range(9):
+        a = i / 9 * math.tau
+        collar.egg((0.04 + math.cos(a) * 0.15, -0.03 + math.sin(a) * 0.14, 0.775), (0.085, 0.085, 0.045), (pink, "#fff5e6")[i % 2])
+    collar.build()
+    head = body.face(head_at, roll=8)
+    dots(head, 0.15, 0.0, 0.05)
+    ball(at(0, -0.29, -0.055), (0.052, 0.045, 0.048), "#ff5f5f", gloss=True, seg=20)
+    lips(head, -0.115, 0.05, "o")
+    blush(head, 0.23, -0.075, 0.05, PINK)
+    neck_at(0.76, 0.14, 0.13, -0.03, 0.04, head=(0.05, -0.04))
+
+
+def nutcracker():
+    """호두보다 젤리를 더 잘 씹는 호두까기 병정. 털모자가 몸만큼 크다."""
+    red, navy, skin, white, gold = "#ee5350", "#3e4f86", "#ffd9bd", "#fdf6ec", "#ffc83d"
+    body = dough(red)
+    for side in (-1, 1):
+        body.limb([(side * 0.1, 0.0, 0.2), (side * 0.105, 0.0, 0.09)], 0.085, white, 0.006)
+        body.egg((side * 0.115, -0.04, 0.062), (0.105, 0.14, 0.068), navy, blend=0.004, power=2.5)
+    body.box((0, 0, 0.32), (0.42, 0.34, 0.3), radius=0.12, blend=0.006)
+    for side in (-1, 1):
+        body.limb([(side * 0.22, 0, 0.4), (side * 0.285, 0, 0.25)], [0.062, 0.062], blend=0.012)
+        body.egg((side * 0.295, -0.01, 0.19), 0.068, white, blend=0.004)
+        body.egg((side * 0.225, 0, 0.435), (0.105, 0.115, 0.05), gold, blend=0.004)
+    body.box((0, 0, 0.645), (0.62, 0.5, 0.42), skin, radius=0.17, blend=0.006)
+    # 하얀 곱슬머리
+    for side in (-1, 1):
+        for z in (0.53, 0.65):
+            body.egg((side * 0.315, 0.04, z), (0.085, 0.13, 0.085), white, blend=0.01)
+    body.egg((0, 0.05, 0.99), (0.33, 0.29, 0.27), navy, blend=0.004, power=2.6)
+    body.build()
+    front = body.face((0, 0, 0))
+    hat = Skin((0, 0.05, 0.99), (0.33, 0.29, 0.27), puffy(2.6))
+    belt(hat, -0.17, 0.045, gold, lift=0.018, seg=44)
+    prism(star_outline(0.095, 0.056), 0.05, "#fff0b0", pos=(0, -0.25, 1.05), rot=(-10, 0, 0), bevel=0.018, gloss=True)
+    Skin((0.2, -0.02, 1.27), (0.07, 0.06, 0.14), drop(0.35), (0, 18, 0)).build(red, 20)
+    head = body.face((0, 0, 0.645))
+    dots(head, 0.15, 0.055, 0.045)
+    ball((0, -0.265, 0.645), (0.045, 0.04, 0.04), "#f7a98c", seg=18)
+    # 벌린 입 속의 큰 이
+    plate(head, 0, -0.125, 0.105, 0.062, "#ffffff", lift=0.012, power=3.4, gloss=True, seg=40)
+    for x in (-0.05, 0.0, 0.05):
+        stroke(head, [(x, -0.16), (x, -0.09)], 0.006, "#b8a9a4", 0.012, high=0.4)
+    whisk = dough("#5b3a34", 0.02)
+    for side in (-1, 1):
+        whisk.limb([(side * 0.02, -0.262, 0.592), (side * 0.12, -0.258, 0.575), (side * 0.2, -0.225, 0.635)], [0.036, 0.034, 0.018], flat=(1, 0.7, 1))
+    whisk.build()
+    blush(head, 0.225, -0.02, 0.045, "#ff8a7a")
+    for z in (0.27, 0.35):
+        ball((0, -0.178, z), (0.028, 0.02, 0.028), gold, gloss=True, seg=14)
+    neck_at(0.45, 0.2, 0.17, head=(0, 0.05))
+
+
+def genie():
+    """소원을 들어주기 전에 낮잠부터 자는 요술 램프의 요정"""
+    gold, deep, blue, pale = "#ffc53a", "#f0a12e", "#58aef2", "#a7dbff"
+    lamp = dough(gold, 0.03)
+    lamp.turned((0.04, 0, 0.055), (0.21, 0.18, 0.055), puffy(2.6), deep, blend=0.01)
+    lamp.egg((0.04, 0, 0.21), (0.33, 0.25, 0.145), power=2.3)
+    lamp.limb([(-0.2, 0, 0.2), (-0.42, 0, 0.22), (-0.55, 0, 0.36)], [0.1, 0.07, 0.052])
+    lamp.limb([(0.3, 0, 0.28), (0.5, 0, 0.32), (0.52, 0, 0.16), (0.33, 0, 0.13)], [0.042, 0.045, 0.045, 0.04])
+    lamp.build(gloss=True)
+    body = dough(blue, 0.05)
+    # 주둥이에서 피어올라 몸이 된 연기
+    body.limb([(-0.55, 0, 0.42), (-0.5, 0.0, 0.53), (-0.27, 0.02, 0.5), (-0.08, 0.02, 0.56)], [0.045, 0.09, 0.125, 0.19])
+    body.egg((0.0, 0.01, 0.6), (0.22, 0.17, 0.14))
+    for side in (-1, 1):
+        body.limb([(side * 0.21, 0, 0.67), (side * 0.27, -0.12, 0.58), (side * -0.06, -0.21, 0.575 + side * 0.012)], [0.062, 0.064, 0.058], blend=0.012)
+    body.egg((0.01, -0.01, 0.92), (0.36, 0.3, 0.245), taper=-0.05, power=2.4, blend=0.012)
+    for side in (-1, 1):
+        body.limb([(0.01 + side * 0.33, 0.01, 0.94), (0.01 + side * 0.47, 0.01, 1.02)], [0.07, 0.03], blend=0.015, flat=(1, 0.6, 1))
+    body.limb([(0.01, 0.03, 1.14), (0.02, 0.04, 1.26), (0.13, 0.03, 1.33), (0.2, 0.0, 1.24)], [0.07, 0.085, 0.07, 0.03], "#3f5fa8", 0.006)
+    body.build()
+    ring((0.012, 0.035, 1.175), 0.075, 0.025, gold, sides=10, gloss=True)
+    for side in (-1, 1):
+        ring((0.01 + side * 0.42, -0.02, 0.9), 0.045, 0.015, gold, rot=(90, 0, 0), sides=8, gloss=True)
+    head = body.face((0.01, 0, 0.92))
+    shut(head, 0.165, 0.0, 0.05, "down", DOT, 0.21)
+    mouth(head, -0.09, 0.045, "smile")
+    blush(head, 0.25, -0.075, 0.052, "#ff8fb8")
+    prism(star_outline(0.055, 0.032), 0.02, "#fff0b0", pos=(0.01, -0.268, 1.045), rot=(-24, 0, 0), bevel=0.008, gloss=True)
+    neck_at(0.7, 0.18, 0.15, 0.0)
+
+
+def ufo():
+    """지구에서 가장 먼저 배운 말이 "한 판만 더"인 꼬마 UFO"""
+    lilac, dark, glass, glow = "#a995ee", "#7a63cf", "#8fe8e0", "#ffe05c"
+    body = dough(lilac, 0.03)
+    for turn in (-140, -40, 90):
+        a = math.radians(turn)
+        x, y = math.cos(a), math.sin(a)
+        body.limb([(x * 0.22, y * 0.2, 0.3), (x * 0.31, y * 0.27, 0.12)], [0.05, 0.045], dark, 0.01)
+        body.egg((x * 0.325, y * 0.285, 0.055), (0.095, 0.095, 0.055), dark, blend=0.01)
+    body.egg((0, 0, 0.5), (0.4, 0.36, 0.26), power=2.3)
+    body.turned((0, 0, 0.55), (0.62, 0.54, 0.105), puffy(2.2), blend=0.05)
+    body.build()
+    dome = dough(glass)
+    dome.egg((0, 0, 0.67), (0.33, 0.3, 0.32), power=2.2, trim=lambda p: 0.6 - p[:, 2], edge=0.03)
+    dome.build(gloss=True)
+    patch(dome.face((0, 0, 0.67)), -0.16, 0.17, 0.055, 0.035, "#ffffff", lift=0.006, turn=38, seg=20, rings=3, gloss=True)
+    for i in range(10):
+        a = (i + 0.5) / 10 * math.tau
+        if math.sin(a) < -0.86:
+            continue
+        ball((math.cos(a) * 0.585, math.sin(a) * 0.51, 0.575), (0.05, 0.05, 0.042), (glow, "#ff8fb0")[i % 2], gloss=True, seg=16)
+    tube(smooth([(0, 0, 0.97), (0.02, 0, 1.08), (0.0, 0, 1.17)]), 0.02, dark, sides=10)
+    ball((0, 0, 1.23), (0.07,) * 3, glow, gloss=True, seg=20)
+    head = body.face((0, 0, 0.47))
+    dots(head, 0.16, -0.045, 0.048)
+    mouth(head, -0.125, 0.044)
+    blush(head, 0.255, -0.105, 0.045, "#ff7fb0")
+    neck_at(0.3, 0.3, 0.28, head=(0, 0))
+
+
+# ---------------------------------------------------------------- 볼링: 과자나라의 친구들
+def gummy():
+    """누르면 누른 만큼 신나는 젤리곰. 온몸으로 만세를 부른다."""
+    red, pale = "#ff5a5f", "#ff9a94"
+    body = dough(red, 0.05)
+    body.egg((0, 0.02, 0.28), (0.27, 0.21, 0.25), taper=-0.1, power=2.4)
+    for side in (-1, 1):
+        body.egg((side * 0.15, -0.07, 0.085), (0.125, 0.15, 0.09), power=2.3, blend=0.04)
+        body.limb([(side * 0.2, 0.0, 0.42), (side * 0.41, -0.03, 0.63)], [0.085, 0.098], blend=0.04)
+        body.egg((side * 0.24, 0.02, 0.985), (0.115, 0.08, 0.11), blend=0.04)
+    body.egg((0, 0, 0.75), (0.345, 0.29, 0.255), power=2.4, blend=0.05)
+    body.egg((0, -0.25, 0.68), (0.13, 0.09, 0.085), blend=0.03)
+    body.build(gloss=True)
+    front = body.face((0, 0, 0))
+    plate(front, 0, 0.29, 0.13, 0.13, pale, lift=0.01, gloss=True)
+    for side in (-1, 1):
+        plate(front, side * 0.24, 1.0, 0.055, 0.05, pale, lift=0.008, seg=26, rings=4, gloss=True)
+    head = body.face((0, 0, 0.75))
+    dots(head, 0.165, 0.02, 0.048)
+    ball((0, -0.335, 0.715), (0.042, 0.028, 0.03), "#a3233a", gloss=True, seg=18)
+    mouth(head, -0.1, 0.042, ink="#a3233a")
+    for x, z in ((-0.2, 0.15), (-0.14, 0.185)):
+        patch(head, x, z, 0.034 if x < -0.15 else 0.018, 0.022, "#ffd9d6", lift=0.006, turn=36, seg=16, rings=2, gloss=True)
+    neck_at(0.5, 0.24, 0.2, 0.02)
+
+
+def lollipop():
+    """보고 있으면 빨려 들 것 같은 막대사탕. 소용돌이가 머리의 전부다."""
+    pink, white, mint = "#ff6fa5", "#fff7f2", "#5fd0b4"
+    body = dough(white)
+    for side in (-1, 1):
+        body.egg((side * 0.12, -0.05, 0.06), (0.1, 0.14, 0.068), mint, blend=0.006, power=2.4)
+    body.limb([(0, 0, 0.09), (0, 0, 0.5)], 0.068, blend=0.012)
+    body.build()
+    candy = dough(pink)
+    candy.turned((0, 0, 0.86), (0.46, 0.46, 0.15), puffy(2.7), rot=(90, 0, 0))
+    candy.build(gloss=True)
+    front = candy.face((0, 0, 0.86))
+    for arm in range(5):
+        swirl = []
+        for t in range(12):
+            far = 0.24 + t * 0.0185
+            a = arm / 5 * math.tau + t * 0.13
+            swirl.append((math.cos(a) * far, math.sin(a) * far))
+        stroke(front, swirl, [0.012, 0.03, 0.045, 0.055], white, 0.0, gloss=True, high=0.22)
+    plate(front, 0, -0.005, 0.255, 0.235, "#ffd3e2", lift=0.012, power=2.2, seg=56)
+    dots(front, 0.125, 0.02, 0.048, base=0.012)
+    lips(front, -0.065, 0.045, "w", ink=DOT, line=0.2, out=0.013)
+    blush(front, 0.185, -0.065, 0.042, "#ff5f8f", base=0.013)
+    bow = dough(mint, 0.02)
+    for side in (-1, 1):
+        bow.limb([(side * 0.03, -0.05, 0.37), (side * 0.2, -0.06, 0.45)], [0.045, 0.092], flat=(1, 0.6, 1))
+        bow.limb([(side * 0.03, -0.05, 0.36), (side * 0.13, -0.07, 0.23)], [0.04, 0.05], flat=(1, 0.5, 1))
+    bow.egg((0, -0.08, 0.375), (0.062, 0.055, 0.058), "#ffd04a", blend=0.006)
+    bow.build()
+    neck_at(0.4, 0.09, 0.09)
+
+
+def marshmallow():
+    """모닥불 곁에서 졸다가 머리 위가 노릇하게 구워진 마시멜로"""
+    white, toast, brown = "#fffaf2", "#e7a45c", "#b9713a"
+    place, size, form = (0, 0, 0.46), (0.41, 0.36, 0.4), puffy(3.6)
+    body = dough(white)
+    for side in (-1, 1):
+        body.egg((side * 0.17, -0.07, 0.065), (0.115, 0.15, 0.072), blend=0.02, power=2.3)
+    body.turned(place, size, form, blend=0.012)
+    for side in (-1, 1):
+        body.limb([(side * 0.38, 0.0, 0.42), (side * 0.41, -0.16, 0.36), (side * 0.27, -0.33, 0.33)], [0.062, 0.066, 0.07], blend=0.015)
+    body.build()
+    cap = dough(toast, 0.02)
+    cap.turned((0, 0, 0.475), (0.426, 0.376, 0.405), form, trim=hem(0.7, 0.13, 7, 12), edge=0.03)
+    cap.build()
+    crust = dough(brown, 0.02)
+    crust.turned((0, 0, 0.485), (0.415, 0.365, 0.412), form, trim=hem(0.83, 0.07, 6, 40), edge=0.02)
+    crust.build()
+    head = body.face(place)
+    shut(head, 0.165, 0.01, 0.05, "down", DOT, 0.2)
+    mouth(head, -0.065, 0.044, "smile")
+    blush(head, 0.265, -0.055, 0.056, PINK)
+    neck_at(0.22, 0.38, 0.33)
+
+
+def ginger():
+    """머리를 한 입 베어 먹혔지만 씩씩하게 달리는 생강 쿠키"""
+    cookie, icing, crumb = "#d08a49", "#fffaf2", "#e9b377"
+    body = dough(cookie, 0.05)
+    flat = (1, 0.62, 1)
+    body.egg((0, 0, 0.37), (0.21, 0.125, 0.21), power=2.3)
+    body.limb([(0.1, 0, 0.24), (0.21, 0, 0.09)], [0.115, 0.118], flat=flat)
+    body.limb([(-0.1, 0, 0.24), (-0.22, 0, 0.12)], [0.115, 0.118], flat=flat)
+    body.limb([(0.15, 0, 0.46), (0.42, 0, 0.62)], [0.1, 0.108], flat=flat)
+    body.limb([(-0.15, 0, 0.45), (-0.41, 0, 0.34)], [0.1, 0.108], flat=flat)
+    body.egg((0, 0, 0.84), (0.385, 0.165, 0.315), power=2.3, blend=0.03)
+    # 베어 먹힌 자리
+    for x, z, size in ((0.3, 1.17, 0.12), (0.41, 1.05, 0.1), (0.17, 1.24, 0.09)):
+        body.egg((x, 0, z), (size, 0.4, size), crumb, blend=0.012, carve=True)
+    body.build()
+    front = body.face((0, 0, 0))
+    for a, b in (((0.34, 0.66), (0.41, 0.53)), ((-0.38, 0.43), (-0.33, 0.29)), ((0.09, 0.115), (0.24, 0.175)), ((-0.26, 0.205), (-0.12, 0.125))):
+        way = Vector((b[0] - a[0], b[1] - a[1]))
+        side = Vector((-way.y, way.x)).normalized() * 0.022
+        stroke(front, [(a[0] + way.x * t + side.x * (-1) ** i, a[1] + way.y * t + side.y * (-1) ** i) for i, t in enumerate((0, 0.25, 0.5, 0.75, 1.0))], 0.017, icing, 0.0, high=0.8)
+    for z, c in ((0.44, "#ff6f7f"), (0.33, "#5fc79a")):
+        patch(front, 0, z, 0.042, 0.042, c, lift=0.03, seg=22, rings=5, gloss=True)
+    head = body.face((0, 0, 0.84))
+    dots(head, 0.17, -0.005, 0.05)
+    mouth(head, -0.09, 0.055, "smile", ink=icing, line=0.32)
+    blush(head, 0.26, -0.085, 0.052, "#ff7a5c")
+    stroke(head, [(-0.27, 0.17), (-0.2, 0.225), (-0.13, 0.19), (-0.06, 0.245), (0.0, 0.205)], 0.02, icing, 0.0, high=0.8)
+    neck_at(0.54, 0.17, 0.12)
+
+
+def cotton():
+    """바람만 불면 조금씩 작아지는 솜사탕. 온통 폭신한 머리뿐이다."""
+    pink, sky, paper = "#ffa3cf", "#8fcdf8", "#fff4e6"
+    cone_ = Skin((0, 0, 0.24), (0.17, 0.17, 0.24), cone(0.28, 1.0, 9))
+    cone_.build(paper, 34)
+    belt(cone_, -0.02, 0.03, "#ff7fa5", lift=0.012, seg=34)
+    belt(cone_, 0.1, 0.03, "#ff7fa5", lift=0.012, seg=34)
+    cloud = dough(pink, 0.035)
+    cloud.egg((0, 0, 0.75), (0.4, 0.35, 0.33), power=2.2)
+    for x, y, z, size, c in ((-0.33, 0.03, 0.6, 0.2, sky), (0.34, 0.03, 0.62, 0.2, None), (-0.38, 0.05, 0.86, 0.19, None), (0.37, 0.05, 0.89, 0.19, sky),
+                             (-0.18, 0.04, 1.08, 0.2, sky), (0.17, 0.05, 1.09, 0.19, None), (0.0, 0.22, 0.76, 0.27, sky), (-0.14, -0.06, 0.5, 0.17, None), (0.15, -0.06, 0.5, 0.17, sky)):
+        cloud.egg((x, y, z), size, c)
+    # 돌돌 말린 꼭대기
+    cloud.limb([(0.0, 0.03, 1.12), (0.03, 0.02, 1.3), (0.16, 0.0, 1.33)], [0.14, 0.09, 0.05], None)
+    cloud.build()
+    head = cloud.face((0, 0, 0.75))
+    dots(head, 0.15, 0.0, 0.05)
+    mouth(head, -0.075, 0.045)
+    blush(head, 0.235, -0.075, 0.056, "#ff5f95")
+    neck_at(0.44, 0.17, 0.16)
+
+
+def choco():
+    """더운 날엔 말수가 줄어드는 초콜릿. 금박 옷을 반쯤 벗었다."""
+    brown, light, gold, wrap = "#7d4a34", "#96603f", "#ffcf4f", "#ff6f7f"
+    body = dough(brown, 0.02)
+    for side in (-1, 1):
+        body.egg((side * 0.16, -0.05, 0.062), (0.105, 0.14, 0.07), blend=0.015, power=2.4)
+    body.box((0, 0, 0.62), (0.7, 0.3, 1.02), radius=0.09, blend=0.012)
+    for side in (-1, 1):
+        body.limb([(side * 0.34, 0, 0.66), (side * 0.48, -0.05, (0.58, 0.79)[side > 0])], [0.056, 0.07], blend=0.015)
+    # 톡 떼어 먹는 네모 칸
+    for x in (-0.215, 0, 0.215):
+        body.box((x, -0.13, 1.015), (0.185, 0.09, 0.17), light, radius=0.035, blend=0.004)
+    body.build()
+    foil = dough(gold, 0.012)
+    foil.box((0, 0, 0.36), (0.765, 0.365, 0.52), radius=0.07, trim=lambda p: (p[:, 2] - 0.5 - 0.055 * np.abs(((p[:, 0] + p[:, 1] * 0.6) * 6.4) % 2 - 1)) * 0.7)
+    foil.build(gloss=True)
+    paper = dough(wrap, 0.012)
+    paper.box((0, 0, 0.27), (0.795, 0.395, 0.36), radius=0.07)
+    paper.build()
+    prism(heart_outline(0.105), 0.03, "#fff3e0", pos=(0, -0.2, 0.275), bevel=0.012)
+    head = body.face((0, 0, 0.74))
+    dots(head, 0.165, 0.045, 0.048, shine=0.24)
+    mouth(head, -0.03, 0.046, ink="#2b1712")
+    blush(head, 0.26, -0.025, 0.05, "#ff7a6a")
+    neck_at(0.13, 0.36, 0.17)
+
+
+def candy_house():
+    """비가 오면 지붕이 조금 줄어드는 과자집. 문을 활짝 열고 손님을 부른다."""
+    cookie, dark, icing = "#dc9a5e", "#b9733f", "#fffaf4"
+    body = dough(cookie, 0.02)
+    body.box((0, 0, 0.36), (0.74, 0.62, 0.66), radius=0.08)
+    body.limb([(0.0, -0.12, 0.72), (0.0, 0.12, 0.72)], 0.24, blend=0.02)
+    for side in (-1, 1):
+        body.limb([(side * 0.36, -0.02, 0.36), (side * 0.51, -0.07, 0.47)], [0.058, 0.074], blend=0.015)
+    body.build()
+    # 설탕 눈이 녹아 흐르는 지붕
+    snow = dough(icing, 0.045)
+    for side in (-1, 1):
+        snow.box((side * 0.245, 0, 0.875), (0.66, 0.84, 0.17), radius=0.08, rot=(0, side * 40, 0))
+        for i, y in enumerate((-0.36, -0.12, 0.14, 0.36)):
+            snow.egg((side * 0.475, y, 0.63 - 0.03 * (i % 2)), (0.07, 0.085, 0.1))
+    for x, z in ((-0.36, 0.71), (-0.2, 0.85), (0.2, 0.85), (0.36, 0.71)):
+        snow.egg((x, -0.41, z), (0.075, 0.05, 0.085))
+    snow.build()
+    colors = ("#ff6f86", "#ffcf4a", "#5fcfa0", "#6fb8f5", "#c08bf0")
+    for i in range(5):
+        t = (i - 2) / 2
+        ball((t * 0.37, -0.43, 1.05 - abs(t) * 0.32), (0.055, 0.05, 0.055), colors[i], gloss=True, seg=18)
+    for side in (-1, 1):
+        for i, (far, y) in enumerate(((0.17, -0.14), (0.33, 0.1), (0.15, 0.27))):
+            ball((side * far, y, 1.115 - far * 0.84), (0.05, 0.05, 0.045), colors[(i + (side > 0) * 2) % 5], gloss=True, seg=16)
+    cyl((0.24, 0.18, 1.12), 0.085, 0.34, dark, bevel=0.03, seg=24)
+    ball((0.24, 0.18, 1.3), (0.115, 0.115, 0.05), icing, seg=20)
+    front = body.face((0, 0, 0.4))
+    # 창문 같은 눈과 문 같은 입
+    for side in (-1, 1):
+        plate(front, side * 0.2, 0.1, 0.092, 0.092, "#fff0b8", lift=0.01, power=4, seg=40, rings=4)
+    dots(front, 0.2, 0.1, 0.046, base=0.01)
+    plate(front, 0, -0.17, 0.098, 0.135, "#8a4632", lift=0.01, seg=44, outline=lambda a: (math.cos(a) * min(1.0, 1.18 - 0.18 * abs(math.sin(a))) if math.sin(a) > 0 else max(-1.0, min(1.0, math.cos(a) * 1.5)), math.sin(a) if math.sin(a) > 0 else max(-1.0, math.sin(a) * 1.5)))
+    patch(front, 0, -0.2, 0.055, 0.05, "#ff8fa3", lift=0.012, seg=22, rings=3, base=0.012, floating=True)
+    blush(front, 0.265, -0.035, 0.045, "#ff7a5c")
+    neck_at(0.17, 0.38, 0.32)
+
+
+def slime():
+    """작은 은하 하나를 통째로 삼킨 젤리. 배 속에서 별이 반짝인다."""
+    shades = ("#3a2c86", "#5a3fb8", "#9a58d8", "#ff86c8")
+    body = dough(shades[1], 0.05)
+    body.egg((0, 0, 0.36), (0.47, 0.41, 0.38), power=2.3, trim=lambda p: 0.02 - p[:, 2], edge=0.06)
+    # 바닥에 퍼진 자락과 흘러내리는 방울
+    for i in range(9):
+        a = i / 9 * math.tau + 0.25
+        far = 1.0 + 0.09 * (-1) ** i
+        body.egg((math.cos(a) * 0.45 * far, math.sin(a) * 0.4 * far, 0.075), (0.16, 0.15, 0.078), blend=0.05)
+    body.limb([(0, 0, 0.7), (0.0, 0, 0.86), (0.07, -0.01, 0.98), (0.17, -0.02, 0.97)], [0.17, 0.09, 0.062, 0.045], blend=0.07)
+
+    def night(points):
+        result = []
+        for z in points[:, 2]:
+            t = min(2.999, max(0.0, (z - 0.03) / 0.86 * 3))
+            result.append(mix(shades[int(t)], shades[int(t) + 1], t - int(t)))
+        return result
+
+    body.build(gloss=True, paint=night)
+    head = body.face((0, 0, 0.4))
+    for x, z, size, turn in ((-0.29, 0.13, 0.05, 12), (0.27, 0.17, 0.062, -14), (-0.14, 0.27, 0.036, 20), (0.36, -0.03, 0.036, 8), (-0.36, -0.06, 0.04, -10), (0.1, -0.235, 0.045, 14), (-0.16, -0.24, 0.032, 0)):
+        plate(head, x, z, size, size, "#ffe680", lift=0.012, turn=turn, gloss=True, seg=40, rings=3,
+              outline=lambda a: tuple(v * (0.6 + 0.4 * (0.5 + 0.5 * math.cos((a - math.pi / 2) * 5)) ** 1.3) for v in (math.cos(a), math.sin(a))))
+    dots(head, 0.155, 0.015, 0.05, shine=0.3)
+    mouth(head, -0.07, 0.046, "smile")
+    blush(head, 0.245, -0.055, 0.052, "#ff6fc0")
+    neck_at(0.12, 0.44, 0.38)
+
+
 def gift():
     """무엇이 들었는지 모르는 선물 상자. 살짝 들린 뚜껑 틈으로 누군가 내다본다."""
     body, lid, ribbon, dark = "#cdb4ff", "#b89bf7", "#ffd84f", "#6a5690"
@@ -1471,6 +1957,8 @@ DOLLS = [
     duck, frog, ghost, cactus, dino, robot, dragon, alien,
     pig, sapsal, sheep, calf, pony, tiger, phoenix, haetae,
     tennis, baseball, soccer, rugby, bowling, trophy, wing_shoe, saturn,
+    dice, yoyo, spin_top, windup, jack_box, nutcracker, genie, ufo,
+    gummy, lollipop, marshmallow, ginger, cotton, choco, candy_house, slime,
     gift,
 ]
 
