@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddyfbpp6qsl8i"
-path="res://.godot/imported/sleeve.glb-dfcaa124529f421bacd7f13f175f226f.scn"
+uid="uid://bwt0msxc6gtl1"
+path="res://.godot/imported/hair_bun_hat.glb-bfad057f24c66bb33ffb893ca92caf10.scn"
 
 [deps]
 
-source_file="res://assets/models/look/sleeve.glb"
-dest_files=["res://.godot/imported/sleeve.glb-dfcaa124529f421bacd7f13f175f226f.scn"]
+source_file="res://assets/models/look/hair_bun_hat.glb"
+dest_files=["res://.godot/imported/hair_bun_hat.glb-bfad057f24c66bb33ffb893ca92caf10.scn"]
 
 [params]
 

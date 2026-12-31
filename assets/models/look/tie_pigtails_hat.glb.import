@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://kksmelhm0bqu"
-path="res://.godot/imported/skin_foot.glb-099c19cb02cf505800f5b5f0422b71d5.scn"
+uid="uid://dfca14dbpogni"
+path="res://.godot/imported/tie_pigtails_hat.glb-268ce2a1defcf1fad567677ae3590075.scn"
 
 [deps]
 
-source_file="res://assets/models/look/skin_foot.glb"
-dest_files=["res://.godot/imported/skin_foot.glb-099c19cb02cf505800f5b5f0422b71d5.scn"]
+source_file="res://assets/models/look/tie_pigtails_hat.glb"
+dest_files=["res://.godot/imported/tie_pigtails_hat.glb-268ce2a1defcf1fad567677ae3590075.scn"]
 
 [params]
 

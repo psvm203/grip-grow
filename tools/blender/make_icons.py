@@ -44,15 +44,15 @@ def _ride(maker, *spot):
 
 
 def up_speed_1():
-    _ride(P.shoe_1, (0.1, 0, 0.75), (20, 0, 65), 3.2)
+    _ride(P.shoe_1, (0.1, 0, 0.8), (24, 0, 48), 3.3)
 
 
 def up_speed_2():
-    _ride(P.shoe_2, (0.1, 0, 0.6), (0, 0, 65), 3.0)
+    _ride(P.shoe_2, (0.1, 0, 0.72), (18, 0, 48), 3.3)
 
 
 def up_speed_3():
-    _ride(P.shoe_3, (0.1, 0, 0.68), (0, 0, 65), 3.0)
+    _ride(P.shoe_3, (0.1, 0, 0.74), (18, 0, 48), 3.1)
 
 
 def up_speed_4():
@@ -60,7 +60,7 @@ def up_speed_4():
 
 
 def up_speed_5():
-    _ride(P.shoe_5, (0.1, 0, 0.72), (0, 0, 65), 2.8)
+    _ride(P.shoe_5, (0.1, 0, 0.74), (12, 0, 48), 3.0)
     for x, y in ((0.02, 0.05), (0.16, -0.03)):
         cyl((x, y, -0.28), 0.1, 0.24, "#ffcf66", rot=(180, 0, 0), top=0.02, bevel=0.01, gloss=True)
 

@@ -4,9 +4,9 @@ extends GameWindow
 
 const VIEW := Vector2i(380, 540)
 const TABS: Array[Array] = [["모자", "hat", "hat_color"], ["머리", "hair", "hair_color"], ["얼굴", "face", "skin"], ["안경", "glasses", ""], ["옷", "clothes", "clothes_color"], ["가방", "bag", ""]]
-const COLUMNS := 4
-const CARD := Vector2(124, 134)
-const SWATCH := 58.0
+const COLUMNS := 5
+const CARD := Vector2(112, 122)
+const SWATCH := 54.0
 const PICKED := Color("ff86ac")
 ## 도화지처럼 흰 칸. 고른 칸은 옅은 분홍으로 칠하고 테두리를 두른다.
 const PLAIN := Color("f8f1f8")
@@ -22,7 +22,7 @@ var _hop := 0.0
 
 
 func _ready() -> void:
-	setup("꾸미기", "ui_looks", Vector2(1010, 700))
+	setup("꾸미기", "ui_looks", Vector2(1096, 700))
 	var dice := Ui.button("아무렇게나", Ui.MINT, 22)
 	dice.pressed.connect(func() -> void: _wear(Looks.random()))
 	add_to_title(dice)
@@ -65,8 +65,8 @@ func _make_room() -> SubViewport:
 	Toys.light_room(room)
 	var camera := Camera3D.new()
 	camera.fov = 26.0
-	camera.position = Vector3(0, 0.95, 4.4)
-	camera.rotation.x = -0.045
+	camera.position = Vector3(0, 0.95, 4.7)
+	camera.rotation.x = -0.035
 	room.add_child(camera)
 	_avatar = Avatar.create(Net.profile.style)
 	_avatar.geared = false
@@ -104,8 +104,8 @@ func _show_tab(which: int) -> void:
 		return
 	_options.add_child(Ui.label("피부" if color_field == "skin" else "색", 24))
 	var colors := GridContainer.new()
-	colors.columns = 8
-	colors.add_theme_constant_override("h_separation", 10)
+	colors.columns = 10
+	colors.add_theme_constant_override("h_separation", 8)
 	colors.add_theme_constant_override("v_separation", 10)
 	_options.add_child(colors)
 	for i in Looks.count(color_field):
@@ -119,7 +119,7 @@ func _card_of(field: String, which: int) -> Button:
 	var button := _choice(field, which, picked, 22)
 	button.custom_minimum_size = CARD
 	button.text = shape[1]
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 16)
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, PICKED.darkened(0.12) if picked else Ui.INK)
 	var picture := "look_" + str(shape[0]) if shape[0] else ""

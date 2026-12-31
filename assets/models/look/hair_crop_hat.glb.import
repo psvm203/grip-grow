@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bppy11dv5i00h"
-path="res://.godot/imported/skin_hand.glb-6a3435343bbf0836422f481d98006ff1.scn"
+uid="uid://dxg1w0u1ldiwc"
+path="res://.godot/imported/hair_crop_hat.glb-9ca9e094c5d9d40a70bb15d0ce1d6c8c.scn"
 
 [deps]
 
-source_file="res://assets/models/look/skin_hand.glb"
-dest_files=["res://.godot/imported/skin_hand.glb-6a3435343bbf0836422f481d98006ff1.scn"]
+source_file="res://assets/models/look/hair_crop_hat.glb"
+dest_files=["res://.godot/imported/hair_crop_hat.glb-9ca9e094c5d9d40a70bb15d0ce1d6c8c.scn"]
 
 [params]
 

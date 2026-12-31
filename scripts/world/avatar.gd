@@ -3,9 +3,15 @@ extends Node3D
 ## 사람 모양의 캐릭터. 꾸미기에서 고른 모습(Looks)을 입고, 신발과 가방은 업그레이드 단계에 맞춰 바뀐다.
 ## 1인칭으로 볼 때의 내 캐릭터는 그림자만, 3인칭의 내 캐릭터와 함께하는 친구는 온몸을 보여 준다.
 
-const HIP := 0.31
-const NECK := HIP + 0.38
+const HIP := 0.28
+const NECK := HIP + 0.3
+## 어깨와 고관절의 자리(가운데에서 옆으로, 엉덩이에서 위로)와 팔을 벌린 각도.
+const SHOULDER := Vector2(0.158, 0.236)
+const THIGH := 0.092
+const ARM_OUT := 0.36
 const TURN := 14.0
+## 등에 멘 가방의 크기. 큰 머리 밑에 들어가게 줄인다.
+const BAG_SIZE := 0.82
 ## 함께하는 사람을 구분하는 이름표의 색.
 const COLORS: Array[Color] = [Color("ff9fbd"), Color("f2c84b"), Color("8fd46a"), Color("5fcfd8")]
 ## 왕관과 모자(머리 꼭대기) 사이의 틈.
@@ -80,13 +86,13 @@ static func create(looks: Dictionary, shadow := false) -> Avatar:
 func _build() -> void:
 	_torso = Node3D.new()
 	add_child(_torso)
-	_outfit = _joint(_torso, Vector3(0, HIP - 0.05, 0))
+	_outfit = _joint(_torso, Vector3(0, HIP, 0))
 	_head = _joint(_torso, Vector3(0, NECK, 0))
 	for side in [-1.0, 1.0]:
-		var arm := _joint(_torso, Vector3(side * 0.25, HIP + 0.36, 0))
-		arm.rotation.z = side * 0.28
+		var arm := _joint(_torso, Vector3(side * SHOULDER.x, HIP + SHOULDER.y, 0))
+		arm.rotation.z = side * ARM_OUT
 		_arms.append(arm)
-		var leg := _joint(self, Vector3(side * 0.11, HIP, 0))
+		var leg := _joint(self, Vector3(side * THIGH, HIP, 0))
 		_legs.append(leg)
 		var shoe := MeshInstance3D.new()
 		shoe.material_override = Toys.soft()
@@ -94,7 +100,7 @@ func _build() -> void:
 		_shoes.append(shoe)
 	_bag = MeshInstance3D.new()
 	_bag.material_override = Toys.soft()
-	_bag.position = Vector3(0, HIP + 0.22, -0.16)
+	_bag.scale = Vector3.ONE * BAG_SIZE
 	_torso.add_child(_bag)
 	_board = Toys.make("player/kickboard")
 	add_child(_board)
@@ -108,13 +114,13 @@ func _build() -> void:
 	add_child(_crown)
 	_bill = Bill.create(Data.ATM_NOTES[0][0])
 	_bill.pose(Bill.SIZE.y / 2.0, 1.5)
-	_bill.position = Vector3(-0.27, 0.62, 0.32)
+	_bill.position = Vector3(-0.25, 0.46, 0.27)
 	_bill.rotation = Vector3(1.2, 0.2, 0)
-	_bill.scale = Vector3.ONE * 0.6
+	_bill.scale = Vector3.ONE * 0.5
 	_bill.visible = false
 	add_child(_bill)
 	_credit = Credit.create(1)
-	_credit.position = Vector3(-0.27, 0.6, 0.36)
+	_credit.position = Vector3(-0.25, 0.45, 0.29)
 	_credit.rotation = Vector3(1.1, 0.2, 0)
 	_credit.visible = false
 	add_child(_credit)
@@ -190,17 +196,10 @@ func wear(looks: Dictionary) -> void:
 	for joint: Node3D in [_outfit, _head] + _arms:
 		for child in joint.get_children():
 			child.free()
-	var clothes := Looks.shape(style, "clothes")
-	_outfit.add_child(Looks.model("plain_" + clothes))
-	_outfit.add_child(Looks.model("clothes_" + clothes, Looks.color(style, "clothes_color")))
-	var skin := Looks.color(style, "skin")
-	_head.add_child(Looks.model("skin_head", skin))
-	_head.add_child(Looks.model(Looks.shape(style, "face")))
-	_head.add_child(Looks.model(Looks.shape(style, "hair"), Looks.color(style, "hair_color")))
-	if Looks.shape(style, "hat"):
-		_head.add_child(Looks.model(Looks.shape(style, "hat"), Looks.color(style, "hat_color")))
-	if Looks.shape(style, "glasses"):
-		_head.add_child(Looks.model(Looks.shape(style, "glasses")))
+	for part in Looks.body(style):
+		_outfit.add_child(part)
+	for part in Looks.head(style):
+		_head.add_child(part)
 	_top = 0.0
 	for part: MeshInstance3D in _head.get_children():
 		_top = maxf(_top, NECK + part.mesh.get_aabb().end.y)
@@ -210,10 +209,8 @@ func wear(looks: Dictionary) -> void:
 		for child in _legs[i].get_children():
 			if child != _shoes[i]:
 				child.free()
-		var bare: bool = Looks.OUTFITS[clothes][1] is String and Looks.OUTFITS[clothes][1] == "bare"
-		if not bare:
-			_legs[i].add_child(Looks.model("trouser", Looks.outfit_color(style, 1)))
-		_legs[i].add_child(Looks.model("skin_leg" if bare else "skin_foot", skin))
+		_legs[i].add_child(Looks.leg(style))
+	_bag.position = Vector3(0, HIP + 0.1, -0.15 - Looks.LONG.get(Looks.shape(style, "hair"), 0.0))
 	refresh()
 
 
@@ -277,12 +274,12 @@ func refresh() -> void:
 		if i < dolls.size():
 			Toys.set_doll(toy, dolls[i])
 		if bag == 0:
-			toy.position = Vector3(0, HIP + 0.12, 0.3)
-			toy.scale = Vector3.ONE * 0.36
+			toy.position = Vector3(0, HIP + 0.06, 0.3)
+			toy.scale = Vector3.ONE * 0.32
 		else:
 			var top: float = [0.0, 0.14, 0.16, 0.22, 0.32, 0.5][bag]
 			var out: float = [0.0, -0.1, -0.1, -0.13, -0.2, -0.24][bag]
-			toy.position = _bag.position + Vector3((i - 1) * 0.15 if i > 0 else 0.0, top - 0.08, out - 0.03 * i)
+			toy.position = _bag.position + Vector3((i - 1) * 0.15 if i > 0 else 0.0, top - 0.08, out - 0.03 * i) * BAG_SIZE + Vector3(0, 0, -0.12 if _bag.position.z > -0.2 else 0.0)
 			toy.scale = Vector3.ONE * 0.24
 	_shade()
 
@@ -320,9 +317,10 @@ func animate(delta: float, yaw: float, moving: float, thrust := 0.0) -> void:
 	if level == JET:
 		base = 0.12 + sin(time * 3.8) * 0.03
 	elif level == 4:
-		base = 0.11
+		base = 0.14
 	elif level > 0:
-		base = 0.02
+		# 스케이트는 바퀴만큼 높다.
+		base = 0.068 if level == 3 else 0.02
 	if riding:
 		_phase = 0.0
 	else:
@@ -351,7 +349,7 @@ func animate(delta: float, yaw: float, moving: float, thrust := 0.0) -> void:
 	position.y = lerpf(position.y, base + absf(cos(_phase)) * 0.045 * amount * (0.0 if riding else 1.0), weight)
 	_torso.rotation.x = lerpf(_torso.rotation.x, 0.28 * amount if level == JET else 0.08 * amount, weight)
 	_torso.scale.y = 1.0 + sin(time * 2.1) * 0.012
-	_board.position.y = -0.1
+	_board.position.y = -0.14
 	_crown.rotation.y += delta * 1.2
 	# 앞으로 숙이면 왕관도 머리 위에 떠 있게 함께 옮긴다.
 	_crown.position = Vector3(0, _top * _torso.scale.y * cos(_torso.rotation.x) + CROWN_GAP + sin(time * 2.5) * 0.015, _top * sin(_torso.rotation.x))

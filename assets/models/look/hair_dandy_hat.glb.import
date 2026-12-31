@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://blnuji1x1cw82"
-path="res://.godot/imported/trouser.glb-732e17753a5257bfc91070c67a2f96de.scn"
+uid="uid://b1pq8a62liv7x"
+path="res://.godot/imported/hair_dandy_hat.glb-1c11ba7a58f9d93a082ddbec5123f915.scn"
 
 [deps]
 
-source_file="res://assets/models/look/trouser.glb"
-dest_files=["res://.godot/imported/trouser.glb-732e17753a5257bfc91070c67a2f96de.scn"]
+source_file="res://assets/models/look/hair_dandy_hat.glb"
+dest_files=["res://.godot/imported/hair_dandy_hat.glb-1c11ba7a58f9d93a082ddbec5123f915.scn"]
 
 [params]
 

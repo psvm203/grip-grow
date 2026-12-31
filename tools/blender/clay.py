@@ -95,7 +95,7 @@ class Clay:
         reach = np.abs(turn) @ (size * np.array([1 + abs(taper), 1 + abs(taper), 1.0]))
         return self._put(distance, center - reach, center + reach, color, blend, carve, trim, edge)
 
-    def limb(self, points, radii, color=None, blend=None, steps=12, flat=None, trim=None):
+    def limb(self, points, radii, color=None, blend=None, steps=12, flat=None, trim=None, edge=0.03):
         """점들을 잇는 팔, 다리, 꼬리. radii는 점마다의 굵기(하나면 모두 같게)다. flat(x, y, z)은 납작하게 누르는 배율이다."""
         radii = [radii] * len(points) if isinstance(radii, (int, float)) else list(radii)
         line = [np.array(p) for p in (smooth(points, steps) if len(points) > 2 else points)]
@@ -117,7 +117,7 @@ class Clay:
             return best * press.min()
 
         reach = max(radii) * max(1.0, press.max())
-        return self._put(distance, np.min(line, axis=0) - reach, np.max(line, axis=0) + reach, color, blend, trim=trim)
+        return self._put(distance, np.min(line, axis=0) - reach, np.max(line, axis=0) + reach, color, blend, trim=trim, edge=edge)
 
     def box(self, pos, size, color=None, radius=0.08, rot=(0, 0, 0), blend=None, taper=0.0, carve=False, trim=None):
         """모서리가 둥근 상자. size는 전체 길이다."""
@@ -366,8 +366,9 @@ def settle(parts, tilt=0.0, sag=0.6):
     lib._neck[:] = [spot[2], wide, deep, spot[1], spot[0], (over[0], over[1])]
 
 
-def shade(parts, reach=0.24, rays=36, power=1.55):
-    """점마다 주위가 막힌 정도를 재어 맞닿은 곳에 그늘을 넣는다(앰비언트 오클루전). 그늘은 회색이 아니라 그 색이 짙어진 색이다."""
+def shade(parts, reach=0.24, rays=36, power=1.55, floor=True):
+    """점마다 주위가 막힌 정도를 재어 맞닿은 곳에 그늘을 넣는다(앰비언트 오클루전). 그늘은 회색이 아니라 그 색이 짙어진 색이다.
+    floor가 거짓이면 바닥에 놓이지 않은 것(머리카락, 옷)으로 보고 바닥이 드리우는 그늘을 빼 준다."""
     points, faces, spans = [], [], []
     for part in parts:
         start = len(points)
@@ -378,7 +379,7 @@ def shade(parts, reach=0.24, rays=36, power=1.55):
     golden = math.pi * (3 - math.sqrt(5))
     rays_at = [(math.sqrt((i + 0.5) / rays), i * golden) for i in range(rays)]
     rays_at = np.array([(math.cos(a) * r, math.sin(a) * r, math.sqrt(1 - r * r)) for r, a in rays_at])
-    floor = min(p.z for p in points)
+    ground = min(p.z for p in points) if floor else -9.0
     for part, start in zip(parts, spans):
         mesh = part.data
         count = len(mesh.vertices)
@@ -397,7 +398,7 @@ def shade(parts, reach=0.24, rays=36, power=1.55):
                 hit = tree.ray_cast(origin, way, reach)[3]
                 if hit is not None:
                     shut_by += 1 - (hit / reach) ** 1.5
-                elif way[2] < 0 and origin.z - floor < -way[2] * 0.2:
+                elif way[2] < 0 and origin.z - ground < -way[2] * 0.2:
                     # 바닥도 조금 가린다.
                     shut_by += 0.45
             open_to[i] = 1 - shut_by / rays

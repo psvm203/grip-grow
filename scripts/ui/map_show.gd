@@ -201,6 +201,8 @@ func _light() -> void:
 
 ## 아직 가 보지 않은 섬을 구름으로 가린다.
 func _cover(cloud: Node3D, seed_number: int) -> void:
+	# 가운데의 큰 덩어리가 높은 지붕을 덮는다.
+	_puff(cloud, Vector3(0, 0.62, 0), 1.12)
 	for i in 13:
 		var turn := i * 2.4 + seed_number
 		var out := 1.35 * sqrt((i + 0.5) / 13.0)

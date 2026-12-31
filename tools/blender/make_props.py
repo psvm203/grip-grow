@@ -6,55 +6,95 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lib
 from lib import *  # noqa: F403
 from faces import *  # noqa: F403
 import make_dolls as D
+from clay import Clay, shade
 
 WHITE = "#fffaf6"
 METAL = "#dfe4f2"
 
 
 # ---------------------------------------------------------------- 신발과 가방 (몸은 make_looks.py에서 만든다)
-# 신발은 다리(skin_foot)와 같은 원점을 쓴다
+# 신발은 다리(skin_leg)와 같은 원점을 쓴다. 발바닥은 z = -0.28이고 밑창은 -0.3까지 내려온다.
+def _shoe(color, sole=WHITE, toe=None, collar=-0.155, sole_high=0.034):
+    """앞코가 둥글고 도톰한 신발. collar는 발목을 감싼 높이다."""
+    shoe = Clay(color, 0.012, 0.0115)
+    shoe.egg((0, -0.026, -0.222), (0.103, 0.138, 0.07), power=2.4, trim=lambda p: -0.285 - p[:, 2], edge=0.012)
+    shoe.limb([(0, 0.022, -0.21), (0, 0.016, collar + 0.03)], [0.098, 0.093], trim=lambda p: p[:, 2] - collar, edge=0.022, blend=0.02)
+    shoe.egg((0, -0.034, -0.302 + sole_high), (0.117, 0.158, sole_high), sole, blend=0.003, power=3.4)
+    # 발을 넣는 곳
+    shoe.egg((0, 0.018, collar + 0.002), (0.074, 0.078, 0.012), "#8a7f98", blend=0.002)
+    if toe:
+        shoe.egg((0, -0.118, -0.24), (0.092, 0.077, 0.052), toe, blend=0.003, power=2.3)
+    return shoe
+
+
+def _laces(shoe, color, count=2):
+    # 신발의 혀와 그 위를 가로지르는 끈
+    for i in range(count):
+        y, z = -0.112 + i * 0.034, -0.158 + i * 0.012
+        shoe.limb([(-0.066, y + 0.02, z - 0.016), (0, y - 0.004, z), (0.066, y + 0.02, z - 0.016)], 0.0145, color, blend=0.002)
+
+
+def _sneaker(color, tongue, lace, collar=-0.15):
+    shoe = _shoe(color, toe="#fffdf8", collar=collar)
+    shoe.limb([(0, -0.088, -0.19), (0, -0.064, collar - 0.006)], [0.056, 0.052], tongue, flat=(1, 0.5, 1), blend=0.003)
+    _laces(shoe, lace)
+    for side in (-1, 1):
+        shoe.egg((side * 0.099, 0.018, -0.205), (0.012, 0.03, 0.03), tongue, blend=0.002)
+    shoe.build()
+    shade(lib._parts, reach=0.07, power=0.7, floor=False)
+
+
 def shoe_1():
-    ball((0, -0.045, -0.265), (0.105, 0.155, 0.025), "#ffb35c", seg=14)
-    tube([(-0.09, -0.08, -0.25), (0, -0.09, -0.15), (0.09, -0.08, -0.25)], 0.022, "#ff8f5c")
+    """발등만 덮는 슬리퍼"""
+    shoe = Clay("#ffc27a", 0.006, 0.0115)
+    shoe.egg((0, -0.034, -0.286), (0.112, 0.152, 0.018), power=3.0)
+    shoe.egg((0, -0.082, -0.236), (0.104, 0.078, 0.062), "#ff9f6b", power=2.4, trim=lambda p: -0.292 - p[:, 2], edge=0.01)
+    shoe.egg((0, -0.112, -0.182), (0.03, 0.022, 0.02), "#fff3dc", blend=0.002)
+    shoe.build()
+    shade(lib._parts, reach=0.07, power=0.7, floor=False)
 
 
 def shoe_2():
-    ball((0, -0.045, -0.215), (0.1, 0.15, 0.08), "#ff8f9f", seg=16)
-    box((0, -0.04, -0.27), (0.2, 0.3, 0.05), WHITE, 0.024)
-    for i in range(2):
-        tube([(-0.05, -0.08 - i * 0.04, -0.145 - i * 0.012), (0.05, -0.08 - i * 0.04, -0.145 - i * 0.012)], 0.01, WHITE, sides=5)
+    """청록색 하이톱 운동화"""
+    _sneaker("#55cdbd", "#7fe0d2", "#ff8fa6")
 
 
 def shoe_3():
-    ball((0, -0.03, -0.18), (0.1, 0.14, 0.09), "#a8d8ff", seg=16)
-    box((0, -0.03, -0.24), (0.15, 0.27, 0.03), "#5a7fb8", 0.012)
-    for y in (-0.12, 0.06):
-        for x in (-0.055, 0.055):
-            cyl((x, y, -0.27), 0.04, 0.035, "#ffd35c", rot=(0, 90, 0), bevel=0.01, gloss=True, seg=14)
+    """바퀴가 네 개 달린 스케이트"""
+    shoe = _shoe("#9fd0ff", "#5a7fb8", "#fffdf8", sole_high=0.022)
+    _laces(shoe, "#ffd35c")
+    shoe.build()
+    for y in (-0.125, 0.06):
+        for x in (-0.07, 0.07):
+            cyl((x, y, -0.312), 0.036, 0.046, "#ffd35c", rot=(0, 90, 0), bevel=0.012, gloss=True, seg=18)
+    shade(lib._parts, reach=0.07, power=0.7, floor=False)
 
 
 def shoe_4():
-    ball((0, -0.045, -0.215), (0.1, 0.15, 0.08), "#8fe0b8", seg=16)
-    box((0, -0.04, -0.27), (0.2, 0.3, 0.05), "#5a5674", 0.024)
+    _sneaker("#7fb4f0", "#a9d0ff", "#ffd35c")
 
 
 def shoe_5():
-    ball((0, -0.03, -0.17), (0.115, 0.15, 0.11), "#f4f0ff", seg=16)
-    box((0, -0.03, -0.25), (0.2, 0.28, 0.06), "#b7a2f5", 0.028)
-    cyl((0, 0.0, -0.3), 0.06, 0.06, "#6b6478", top=0.045, bevel=0.01, seg=14)
+    """밑창에 분사구가 달린 제트부츠"""
+    shoe = _shoe("#fbf8ff", "#b7a2f5", "#b7a2f5", collar=-0.142)
+    shoe.limb([(-0.09, -0.02, -0.158), (0, -0.085, -0.158), (0.09, -0.02, -0.158), (0.07, 0.08, -0.158), (-0.07, 0.08, -0.158), (-0.09, -0.02, -0.158)], 0.017, "#ff9fbd", blend=0.002)
+    shoe.build()
+    cyl((0, 0.0, -0.305), 0.06, 0.05, "#6b6478", top=0.045, bevel=0.01, seg=18)
     for side in (-1, 1):
-        prism([(0, 0), (0.12, 0.08), (0.1, 0.01), (0.04, -0.05)], 0.02, "#ff9fbd", pos=(side * 0.1, 0.05, -0.15), rot=(0, 0, 40 * side), scale=(side, 1, 1), bevel=0.006)
+        prism([(0, 0), (0.13, 0.09), (0.105, 0.015), (0.045, -0.05)], 0.024, "#ff9fbd", pos=(side * 0.098, 0.05, -0.2), rot=(0, 0, 40 * side), scale=(side, 1, 1), bevel=0.008)
+    shade(lib._parts, reach=0.07, power=0.7, floor=False)
 
 
 def kickboard():
     box((0, 0.02, 0.1), (0.22, 0.78, 0.05), "#8fe0b8", 0.022)
     for y in (-0.36, 0.38):
         cyl((0, y, 0.07), 0.07, 0.05, "#5a5674", rot=(0, 90, 0), bevel=0.015, seg=16)
-    tube([(0, -0.34, 0.12), (0, -0.28, 0.78)], 0.022, METAL, gloss=True)
-    tube([(-0.2, -0.28, 0.79), (0.2, -0.28, 0.79)], 0.024, "#ff9f8a")
+    tube([(0, -0.34, 0.12), (0, -0.27, 0.56)], 0.022, METAL, gloss=True)
+    tube([(-0.25, -0.265, 0.57), (0.25, -0.265, 0.57)], 0.026, "#ff9f8a")
 
 
 # 가방은 등 가운데(몸통 뒤쪽 +Y)를 원점으로 한다
