@@ -9,8 +9,10 @@ const TAB_ICONS := {
 }
 ## 스타를 보여 주는 칸 바로 아래에, 왼쪽 끝을 맞추어 놓는다.
 const PLACE := Vector2(24, 118)
-## 다 산 업그레이드가 맨 뒤로 가기 전에 머무는 시간(초). 이어서 누르던 손이 다른 것을 사지 않게 한다.
-const DONE_REST := 0.9
+## 카드 안에서 제목과 설명, 단계 변화를 적는 자리의 폭. 글이 길면 줄을 바꾸거나 작게 적어 카드 밖으로 나가지 않게 한다.
+const TEXT_WIDTH := 292.0
+const CHANGE_WIDTH := 200.0
+const LOCK_WIDTH := 42.0
 
 var category := "move"
 var _tabs := {}
@@ -23,8 +25,6 @@ var _grid: GridContainer
 var _cards := {}
 ## 지금 보여 주는 카드의 수.
 var _shown := 0
-## 방금 끝난 업그레이드를 뒤로 보낼 때까지 남은 시간(초).
-var _late := 0.0
 var _dirty := false
 ## 처음 사 볼 업그레이드를 알려 주는 중인지.
 var _teaching := false
@@ -74,16 +74,10 @@ func _ready() -> void:
 	Game.upgraded.connect(func(_id: String) -> void: _dirty = true)
 
 
-func _process(delta: float) -> void:
-	if not visible:
-		return
-	if _dirty:
+func _process(_delta: float) -> void:
+	if visible and _dirty:
 		_dirty = false
 		update_cards()
-	if _late > 0.0:
-		_late -= delta
-		if _late <= 0.0:
-			_line_up()
 
 
 ## 창이 닫혀 있는 동안 아직 없는 카드를 조금씩 만들어 둔다. 다 만들면 true이다.
@@ -143,7 +137,6 @@ func close() -> void:
 
 
 func show_category(id: String) -> void:
-	_late = 0.0
 	category = id if not open_items(id).is_empty() else String(Data.CATEGORIES[0].id)
 	if not _pages.has(category):
 		_make_page(category)
@@ -185,6 +178,7 @@ func _make_card(item: Dictionary) -> Dictionary:
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(texts)
 	var title := Ui.label("", 27)
+	title.custom_minimum_size.y = 34
 	texts.add_child(title)
 	var pips := Ui.row(4)
 	texts.add_child(pips)
@@ -193,8 +187,8 @@ func _make_card(item: Dictionary) -> Dictionary:
 		pip.custom_minimum_size = Vector2(22 if item.max <= 5 else 16, 9)
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pips.add_child(pip)
-	var desc := Ui.label(Ui.keep_words(item.desc), 19, Ui.SOFT)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var desc := Ui.label("", 19, Ui.SOFT)
+	Ui.fit_text(desc, item.desc, TEXT_WIDTH, 3, 19)
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_child(desc)
 	var foot := Ui.row(10)
@@ -207,7 +201,6 @@ func _make_card(item: Dictionary) -> Dictionary:
 	foot.add_child(lock)
 	var change := Ui.label("", 19, Color("7a68a8"))
 	change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	change.clip_text = true
 	foot.add_child(change)
 	var buy := Ui.button("", Ui.MINT, 24)
 	buy.custom_minimum_size = Vector2(176, 56)
@@ -218,7 +211,12 @@ func _make_card(item: Dictionary) -> Dictionary:
 			Sfx.play("buy")
 			Ui.pop(picture, 1.2))
 	foot.add_child(buy)
-	return {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card, "done": false}
+	# 지역을 옮기려면 뽑아야 하는 인형. 아직 뽑지 못한 인형은 그림자로 보여 준다.
+	var wants := Ui.row(6)
+	if item.id == "shop":
+		rows.add_child(wants)
+		rows.move_child(wants, 1)
+	return {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card, "wants": wants, "done": false}
 
 
 ## 처음 사 볼 카드에 테두리를 두르고 사기 버튼을 통통 튀게 한다.
@@ -240,8 +238,8 @@ func _point_at(parts: Dictionary, on: bool) -> void:
 
 func update_cards() -> void:
 	var open_ids: Array = open_items(category).map(func(item: Dictionary) -> String: return item.id)
-	if open_ids.size() != _shown:
-		# 방금 산 업그레이드로 새 항목이 열렸다.
+	if open_ids.size() != _shown or open_ids.any(func(id: String) -> bool: return _cards[id].done != Game.is_max(id)):
+		# 새 항목이 열리거나, 방금 다 산 업그레이드가 뒤로 간다.
 		_line_up()
 	for item in Data.CATEGORIES:
 		_tabs[item.id].visible = not open_items(item.id).is_empty()
@@ -258,18 +256,37 @@ func update_cards() -> void:
 				pip.add_theme_stylebox_override("panel", look)
 		var buy: Button = parts.buy
 		var done := Game.is_max(id)
-		if done and not parts.done:
-			_late = DONE_REST
 		parts.done = done
-		(parts.title as Label).text = Data.title(id, level)
+		Ui.fit_text(parts.title, Data.title(id, level), TEXT_WIDTH, 1, 27)
 		(parts.drawing as TextureRect).texture = Ui.texture(Data.picture(id, level))
 		var missing := Game.missing(id)
 		(parts.lock as Control).visible = not missing.is_empty()
 		(parts.drawing as CanvasItem).modulate.a = 1.0 if missing.is_empty() else 0.45
-		(parts.change as Label).text = change_text(item, level, level if done else level + 1) if missing.is_empty() else missing
+		if missing.is_empty():
+			Ui.fit_text(parts.change, change_text(item, level, level if done else level + 1), CHANGE_WIDTH - (44.0 if id == "coin" else 0.0), 2, 19)
+		else:
+			Ui.fit_text(parts.change, missing, CHANGE_WIDTH - LOCK_WIDTH, 2, 19)
+		if id == "shop":
+			_show_wants(parts.wants)
 		buy.text = "완료" if done else Data.short(Game.cost(id))
 		buy.icon = null if done else Ui.texture("ui_star")
 		buy.disabled = not Game.can_buy(id)
+
+
+## 지금 지역에서 뽑아야 하는 인형을 나란히 보여 준다.
+func _show_wants(row: Control) -> void:
+	var dolls: Array[int] = []
+	if not Game.is_max("shop"):
+		dolls = Game.local_dolls()
+	row.visible = not dolls.is_empty()
+	while row.get_child_count() < dolls.size():
+		row.add_child(Ui.icon("doll_rabbit", 42))
+	for i in row.get_child_count():
+		var picture: TextureRect = row.get_child(i)
+		picture.visible = i < dolls.size()
+		if picture.visible:
+			picture.texture = Ui.texture("doll_" + String(Data.DOLLS[dolls[i]].id))
+			picture.modulate = Color.WHITE if Game.collected[dolls[i]] > 0 else Color(0.45, 0.38, 0.52, 0.45)
 
 
 ## 단계마다 이름이 있으면 윗줄에 이름, 아랫줄에 효과를 보여 준다. 이름이 이미 카드 제목이거나 한 번에 끝나는 업그레이드는 이름을 뺀다.
@@ -285,8 +302,16 @@ static func change_text(item: Dictionary, from: int, to: int) -> String:
 	return "\n".join(lines)
 
 
+## 앞뒤가 같은 낱말로 시작하면 뒤에서는 뺀다(보상 4배 → 6배).
 static func _arrow(from: String, to: String) -> String:
-	return from if from == to else "%s → %s" % [from, to]
+	if from == to:
+		return from
+	var before := from.split(" ")
+	var after := to.split(" ")
+	while after.size() > 1 and before.size() > 1 and before[0] == after[0]:
+		before.remove_at(0)
+		after.remove_at(0)
+	return "%s → %s" % [from, " ".join(after)]
 
 
 static func has_affordable(cat: String) -> bool:

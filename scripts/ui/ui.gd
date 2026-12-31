@@ -167,10 +167,37 @@ static func label(text: String, size := 24, color := INK, align := HORIZONTAL_AL
 
 ## 한글 낱말이 줄 끝에서 갈라지지 않도록 글자 사이에 보이지 않는 연결 문자를 넣는다.
 static func keep_words(text: String) -> String:
+	if text.contains("\n"):
+		return "\n".join(Array(text.split("\n")).map(keep_words))
 	var words := text.split(" ")
 	for i in words.size():
 		words[i] = "\u2060".join(words[i].split(""))
 	return " ".join(words)
+
+
+## 글이 폭 width, lines줄 안에 들어갈 때까지 글자를 조금씩 줄인다. 두 줄까지 쓸 수 있으면 먼저 줄을 바꾼다.
+static func fit_text(node: Label, text: String, width: float, lines: int, biggest: int, smallest := 13) -> void:
+	var shown := keep_words(text) if lines > 1 else text
+	if node.text == shown and node.get_meta("fitted", 0.0) == width:
+		return
+	node.set_meta("fitted", width)
+	node.text = shown
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if lines > 1 else TextServer.AUTOWRAP_OFF
+	var font := theme().default_font
+	var size := biggest
+	while size > smallest and not _fits(font, node.text, width, lines, size):
+		size -= 1
+	if node.get_theme_font_size("font_size") != size:
+		node.add_theme_font_size_override("font_size", size)
+
+
+static func _fits(font: Font, text: String, width: float, lines: int, size: int) -> bool:
+	if lines == 1:
+		return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width
+	for word in text.replace("\n", " ").split(" "):
+		if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			return false
+	return font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, size).y < font.get_height(size) * (lines + 0.7)
 
 
 static func outlined(node: Label, color := Color("5c4a68"), width := 10) -> Label:
