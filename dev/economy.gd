@@ -120,9 +120,10 @@ func totals() -> Dictionary:
 			if income > best_income:
 				best_income = income
 				best = kind
-	# 사람이 하는 기계에서는 점원이 쉰다.
-	by_kind[best] = manual_dolls(best) * (1.0 + lucky_share())
-	var fever := fever_share(by_kind[best])
+	# 사람이 하는 동안 점원은 한 대 더 놓은 기계로 옮겨 간다. 없으면 쉰다.
+	var by_hand := manual_dolls(best) * (1.0 + lucky_share())
+	by_kind[best] = by_hand + (by_kind[best] if l(best + "_add") > 0 else 0.0)
+	var fever := fever_share(by_hand)
 	var dolls := 0.0
 	var income := 0.0
 	for kind in Data.KINDS:
@@ -186,7 +187,7 @@ func _run() -> void:
 		var best := 0.0
 		for item in Data.UPGRADES:
 			var id: String = item.id
-			if Game.is_max(id) or Game.is_locked(id):
+			if Game.is_max(id) or Game.is_locked(id) or not Game.missing(id).is_empty():
 				continue
 			var cost := Game.cost(id)
 			if policy == "cheap":

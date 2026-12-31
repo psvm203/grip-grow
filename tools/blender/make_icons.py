@@ -581,6 +581,14 @@ def ui_bell():
     part(M.contest_bell)
 
 
+def ui_lock():
+    ring((0, 0, 0.6), 0.2, 0.055, "#cfc6e6", rot=(90, 0, 0), gloss=True)
+    for s in (-1, 1):
+        cyl((s * 0.2, 0, 0.5), 0.055, 0.22, "#cfc6e6", gloss=True)
+    box((0, 0, 0.27), (0.66, 0.36, 0.5), "#ffb3cb", 0.12)
+    prism(heart_outline(0.13), 0.05, "#ffe28a", pos=(0, -0.185, 0.28), bevel=0.018, gloss=True)
+
+
 def ui_wheel():
     part(M.prize_wheel)
 

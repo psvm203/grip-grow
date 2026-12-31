@@ -5,7 +5,7 @@ enum Mode { TITLE, WALK, MACHINE, DRAWER }
 
 ## 기계에서 세게 맞았을 때 화면이 당겨지는 각도(시야각).
 const PUNCH := 1.3
-## 기계가 놓이는 자리의 x 좌표. 여럿이 플레이할 때 추가로 설치하는 기계는 맞은편 줄에 마주 보게 놓는다.
+## 기계가 놓이는 자리의 x 좌표. 추가로 설치하는 기계는 맞은편 줄에 마주 보게 놓는다.
 const BACK_Z := -6.0
 const BACK_SLOTS := {
 	"clip": -7.7, "claw": -1.5, "push": 4.7, "gun": 10.9, "yut": 17.1, "hoop": 23.3,
@@ -170,7 +170,6 @@ func _ready() -> void:
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
-	Net.room_changed.connect(_place_extras)
 	if Game.settings.fullscreen and DisplayServer.get_name() != "headless":
 		SettingsWindow.apply_fullscreen()
 	hud.show_title(FileAccess.file_exists(Game.save_path))
@@ -278,14 +277,6 @@ func _on_left(reason: String) -> void:
 	_view_blend = 1.0
 	_update_frozen()
 	hud.transition("내 가게로 돌아왔어요", Callable(), true)
-
-
-## 여럿이 되면 전에 추가로 설치해 둔 기계를 다시 놓는다. 혼자가 되어도 가게를 새로 만들 때까지는 치우지 않는다.
-func _place_extras() -> void:
-	for key: String in FRONT_SLOTS:
-		if _is_installed(key) and Game.has_machine(machine_kind(key)) and not machines.has(key):
-			_place_machine(key)
-	_place_conveyor()
 
 
 ## 다른 사람에게 보여 줄 내 위치: [위치, 바라보는 방향, 기계를 조작하는 중인지]
@@ -488,8 +479,7 @@ static func machine_kind(key: String) -> String:
 
 
 static func _is_installed(key: String) -> bool:
-	# 추가한 기계는 여럿이 플레이할 때만 놓는다.
-	return not FRONT_SLOTS.has(key) or (Game.players > 1 and Game.level(machine_kind(key) + "_add") > 0)
+	return not FRONT_SLOTS.has(key) or Game.level(machine_kind(key) + "_add") > 0
 
 
 ## 설치한 기계를 놓는다. 아직 사지 않은 기계의 자리는 비워 둔다.
@@ -506,6 +496,9 @@ func _place_machine(key: String) -> void:
 	machine.key = key
 	machine.hue = HUES.get(key, 0.0)
 	machine.mirror = not Net.runs(key)
+	machine.twin = machines.get(kind + "_2" if key == kind else kind)
+	if machine.twin:
+		machine.twin.twin = machine
 	station.add_child(machine)
 	machine.message.connect(_on_machine_message.bind(machine))
 	machine.sound.connect(_on_machine_sound.bind(machine))

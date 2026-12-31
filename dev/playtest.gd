@@ -75,7 +75,7 @@ func _cheapest() -> String:
 	var pick := ""
 	var best := 0.0
 	for item in Data.UPGRADES:
-		if Game.is_max(item.id) or Game.is_locked(item.id):
+		if Game.is_max(item.id) or Game.is_locked(item.id) or not Game.missing(item.id).is_empty():
 			continue
 		var appeal := (8.0 if item.id == "shop" else 1.0) / Game.cost(item.id)
 		if appeal > best:

@@ -112,8 +112,9 @@ func has_machine(key: String) -> bool:
 	return game.machines.has(key)
 
 
+## 점원이 지금 이 기계에서 일하는지.
 func has_clerk(key: String) -> bool:
-	return has_machine(key) and game.machines[key].clerk != null
+	return has_machine(key) and game.machines[key].on_shift
 
 
 ## 이 기계를 지금 내 게임에서 움직이는 중인지.
@@ -166,7 +167,7 @@ func _send_machines() -> void:
 		var wait: float = _full_wait.get(key, 0.0) - 1.0 / Machine.NET_RATE
 		var full := wait <= 0.0
 		_full_wait[key] = FULL_SECONDS if full else wait
-		var data := machine.write_net(full)
+		var data := machine.net_view(full)
 		if full or data != _last.get(key):
 			_last[key] = data
 			Net.send_machine(key, data)
@@ -178,7 +179,7 @@ func send_everything() -> void:
 
 func show_machine(key: String, data: PackedByteArray) -> void:
 	if has_machine(key) and game.machines[key].mirror:
-		(game.machines[key] as Machine).read_net(data)
+		(game.machines[key] as Machine).show_net_view(data)
 
 
 # ------------------------------------------------------------------ 받은 소식 보여 주기

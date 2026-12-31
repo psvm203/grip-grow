@@ -1,6 +1,6 @@
 class_name UpgradeWindow
 extends GameWindow
-## 카테고리별 업그레이드 목록. 아직 살 수 없게 잠긴 업그레이드는 보여 주지 않는다.
+## 카테고리별 업그레이드 목록. 아직 살 수 없게 잠긴 업그레이드는 보여 주지 않는다. 먼저 살 것이 정해진 업그레이드는 그 조건과 함께 보여 준다.
 
 const TAB_ICONS := {
 	"move": "up_speed_3", "money": "up_coin", "doll": "up_price", "claw": "up_claw_legs",
@@ -137,6 +137,8 @@ func _make_card(item: Dictionary) -> Control:
 	if item.id == "coin":
 		# 크레딧 가치는 숫자만 보여 주므로 앞에 크레딧 그림을 붙인다.
 		foot.add_child(Ui.icon("ui_credit", 34))
+	var lock := Ui.icon("ui_lock", 32)
+	foot.add_child(lock)
 	var change := Ui.label("", 19, Color("7a68a8"))
 	change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change.clip_text = true
@@ -152,7 +154,7 @@ func _make_card(item: Dictionary) -> Control:
 	foot.add_child(buy)
 	if _teaching and item.id == "claw_aim":
 		_point_at(card, buy)
-	_cards[item.id] = {"title": title, "drawing": drawing, "pips": pips, "change": change, "buy": buy, "card": card}
+	_cards[item.id] = {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card}
 	return card
 
 
@@ -185,7 +187,10 @@ func update_cards() -> void:
 		var done := Game.is_max(id)
 		(parts.title as Label).text = Data.title(id, level)
 		(parts.drawing as TextureRect).texture = Ui.texture(Data.picture(id, level))
-		(parts.change as Label).text = change_text(item, level, level if done else level + 1)
+		var first := Game.missing(id)
+		(parts.lock as Control).visible = not first.is_empty()
+		(parts.drawing as CanvasItem).modulate.a = 1.0 if first.is_empty() else 0.45
+		(parts.change as Label).text = change_text(item, level, level if done else level + 1) if first.is_empty() else "%s 필요" % Data.upgrade(first).name
 		buy.text = "완료" if done else Data.short(Game.cost(id))
 		buy.icon = null if done else Ui.texture("ui_star")
 		buy.disabled = not Game.can_buy(id)

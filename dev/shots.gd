@@ -217,6 +217,8 @@ func _ready() -> void:
 		await _measure()
 	if _wants("clerk"):
 		await _clerks()
+	if _wants("twin"):
+		await _twins()
 	if _wants("gift"):
 		for kind in Data.KINDS:
 			if not main.machines.has(kind) or kind == "yut":
@@ -449,6 +451,9 @@ func _ready() -> void:
 			main.hud.upgrades.open()
 			await _wait(0.4)
 			await _shot(tab + "_up")
+			(main.hud.upgrades._grid.get_parent() as ScrollContainer).scroll_vertical = 9999
+			await _wait(0.1)
+			await _shot(tab + "_up_end", tab + "_up")
 			main.hud.upgrades.close()
 	if _wants("together"):
 		main.hud.open_together()
@@ -696,6 +701,30 @@ func _show_friends() -> void:
 
 
 ## 기계마다 점원이 쉬고, 뽑고, 응원을 받고, 비켜 주는 모습.
+## 사람이 원래 기계를 쓰는 동안 한 대 더 놓은 기계로 옮겨 가 일하는 점원.
+func _twins() -> void:
+	for kind in Data.KINDS:
+		if not main.machines.has(kind) or not (kinds.is_empty() or kinds.has(kind)):
+			continue
+		for id: String in ["_clerk", "_add"]:
+			Game.levels[kind + id] = 1
+			Game.upgraded.emit(kind + id)
+		main.machines[kind].set_played(true)
+	main.player.global_position = Vector3(1.0, 0, -1.6)
+	main.player.reset_physics_interpolation()
+	main.turn_view(PI, -0.1)
+	await _wait(4.0)
+	await _shot("twin_row", "twin")
+	main.player.global_position = Vector3(-3.6, 0, 2.6)
+	main.player.reset_physics_interpolation()
+	main.turn_view(PI + 0.45, -0.18)
+	await _wait(1.5)
+	await _shot("twin_near", "twin")
+	for kind in Data.KINDS:
+		if main.machines.has(kind):
+			main.machines[kind].set_played(false)
+
+
 func _clerks() -> void:
 	for kind in Data.KINDS:
 		if not main.machines.has(kind) or not (kinds.is_empty() or kinds.has(kind)):

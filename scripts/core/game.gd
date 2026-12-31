@@ -259,18 +259,23 @@ func has_machine(kind: String) -> bool:
 	return level("shop") >= int(Data.MACHINES[kind].shop)
 
 
-## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았거나, 혼자라서 필요 없으면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
+## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
 func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not has_machine(item.kind):
 		return true
-	if item.has("players") and players < 2:
-		return true
 	return item.has("need") and not item.need.all(is_max)
 
 
+## 화면에는 보이지만 먼저 사야 하는 업그레이드. 바로 살 수 있으면 비어 있다.
+## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있다.
+func missing(id: String) -> String:
+	var first: String = Data.upgrade(id).get("alone", "")
+	return first if not first.is_empty() and players < 2 and not is_max(id) and level(first) == 0 else ""
+
+
 func can_buy(id: String) -> bool:
-	return not is_max(id) and not is_locked(id) and money >= cost(id)
+	return not is_max(id) and not is_locked(id) and missing(id).is_empty() and money >= cost(id)
 
 
 func buy(id: String) -> bool:

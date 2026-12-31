@@ -327,21 +327,40 @@ func _test_rules() -> void:
 	same(shown.call("push"), [], "밀어내기 업그레이드를 숨긴다")
 	check(shown.call("claw").has("claw_clerk") and not shown.call("claw").has("claw_wait"), "점원을 고용하기 전에는 쉬는 시간을 숨긴다")
 	Game.levels.shop = 5
+	# 추가 설치는 늘 보인다. 혼자서는 점원이 있어야 살 수 있고, 여럿이면 바로 살 수 있다.
+	Game.money = 1e12
 	for kind in Data.KINDS:
-		check(not shown.call(kind).has(kind + "_add"), "혼자 플레이하면 %s 추가 설치를 숨긴다" % kind)
-	Game.players = 2
-	for kind in Data.KINDS:
-		check(shown.call(kind).has(kind + "_add"), "여럿이 플레이하면 %s 추가 설치가 나타난다" % kind)
-	Game.players = 1
+		var add := kind + "_add"
+		check(shown.call(kind).has(add), "혼자여도 %s 추가 설치를 보여 준다" % kind)
+		same([Game.missing(add), Game.can_buy(add), Game.buy(add)], [kind + "_clerk", false, false], "점원이 없으면 %s 추가 설치를 살 수 없다" % kind)
+		Game.players = 2
+		same([Game.missing(add), Game.can_buy(add)], ["", true], "여럿이면 점원이 없어도 %s 추가 설치를 살 수 있다" % kind)
+		Game.players = 1
+		Game.levels[kind + "_clerk"] = 1
+		same([Game.missing(add), Game.can_buy(add)], ["", true], "점원이 있으면 혼자서도 %s 추가 설치를 살 수 있다" % kind)
+		Game.levels[kind + "_clerk"] = 0
+	var window: UpgradeWindow = UpgradeWindow.new()
+	window.category = "gun"
+	add_child(window)
+	window.open()
+	var card: Dictionary = window._cards.gun_add
+	same([card.change.text, card.lock.visible, card.buy.disabled], ["사격 점원 필요", true, true], "살 수 없는 까닭을 카드에 적는다")
+	Game.levels.gun_clerk = 1
+	window.show_category("gun")
+	card = window._cards.gun_add
+	same([card.change.text, card.lock.visible, card.buy.disabled], ["", false, false], "점원을 두면 조건을 지운다")
+	window.free()
+	Game.levels.gun_clerk = 0
+	Game.money = 0.0
 	Game.levels.shop = 0
 	Game.levels.claw_clerk = 1
 	check(shown.call("claw").has("claw_wait"), "점원을 고용하면 쉬는 시간이 나타난다")
 	Game.levels.bag = 5
 	Game.levels.shop = 1
 	same(shown.call("move"), ["speed", "bag", "conveyor"], "조건을 채우면 컨베이어가 나타난다")
-	same(shown.call("push"), ["push_speed", "push_force", "push_head", "push_slick", "push_lines", "push_clerk"], "문방구에서 밀어내기 업그레이드가 나타난다")
+	same(shown.call("push"), ["push_speed", "push_force", "push_head", "push_slick", "push_lines", "push_clerk", "push_add"], "문방구에서 밀어내기 업그레이드가 나타난다")
 	Game.levels.shop = 4
-	same(shown.call("yut"), ["yut_speed", "yut_clear", "yut_shield", "yut_clerk"], "놀이공원에서 윷놀이 업그레이드가 나타난다")
+	same(shown.call("yut"), ["yut_speed", "yut_clear", "yut_shield", "yut_clerk", "yut_add"], "놀이공원에서 윷놀이 업그레이드가 나타난다")
 	same(shown.call("hoop"), [], "우주 전에는 농구 업그레이드를 숨긴다")
 
 	Game.reset()
@@ -795,9 +814,9 @@ func _test_machines() -> void:
 		same(main.world.get_node_or_null("slot_" + key) != null, installed, "%s 자리" % key)
 	same(main.machines.size(), 6, "기계 6대만 보인다")
 
-	# 기계마다 1대씩 더 놓을 수 있다. 여럿이 플레이할 때만 된다.
+	# 기계마다 1대씩 더 놓을 수 있다. 혼자서는 점원이 있어야 한다.
 	Game.money = 60.0
-	check(not Game.buy("claw_add"), "혼자서는 추가 설치할 수 없다")
+	check(not Game.buy("claw_add"), "점원이 없으면 혼자서는 추가 설치할 수 없다")
 	Game.players = 2
 	for kind in Data.KINDS:
 		check(not main.machines.has(kind + "_2") and Game.buy(kind + "_add"), "%s 추가 설치" % kind)
@@ -813,8 +832,10 @@ func _test_machines() -> void:
 			await _play(main.current, MachineBot.new(main.current))
 		await press("back")
 	same(Game.coins, 1, "추가한 기계도 1크레딧")
-
 	Game.players = 1
+	main.build_world()
+	await wait(0.3)
+	same(main.machines.size(), 12, "다시 혼자가 되어도 설치한 기계는 그대로 있다")
 
 	# 새로하기
 	Game.set_cell(0, "doll", 1)
@@ -1284,7 +1305,6 @@ func _test_auto() -> void:
 	Game.levels.conveyor = 0
 	for kind in Data.KINDS:
 		Game.levels[kind + "_wait"] = 5
-	Game.players = 2
 	# 추가한 기계의 인형은 맞은편 벨트로 나간다.
 	Game.trays = {"claw_2": [0, 1, 2]}
 	await open_game()
@@ -1300,7 +1320,8 @@ func _test_auto() -> void:
 		check(machine.on_shift and machine.clerk.is_here(), "%s에 점원이 서 있다" % kind)
 		check(made[kind] > 0, "%s 점원이 인형을 뽑는다 (%d개)" % [kind, made[kind]])
 		same(Game.tray(kind).size(), made[kind], "컨베이어가 없으면 %s 배출구에 쌓인다" % kind)
-		check(main.machines[kind + "_2"].clerk == null and main.machines[kind + "_2"].attempts == 0, "더 놓은 %s에는 점원이 없다" % kind)
+		var extra: Machine = main.machines[kind + "_2"]
+		check(not extra.on_shift and not extra.clerk.is_here() and extra.attempts == 0, "점원은 한 명이라 더 놓은 %s은(는) 비어 있다" % kind)
 	same(main.machines.size(), Data.KINDS.size() * 2, "점원을 고용해도 기계는 늘어나지 않는다")
 	same([Game.heat, Game.fevers], [0, 0], "점원이 뽑은 인형은 불빛을 채우지 않는다")
 	same(Game.total_sold, 0, "옮기기 전에는 팔리지 않는다")
@@ -1345,7 +1366,10 @@ func _test_auto() -> void:
 	await _play(claw, bot)
 	check(claw.attempts == tries + 1, "신용카드로 인형 뽑기")
 	main.leave()
-	check(await until(func() -> bool: return claw.on_shift and claw.clerk.is_here(), 12.0), "자리를 뜨면 점원이 돌아온다")
+	check(main.machines.claw_2.on_shift and main.machines.claw_2.clerk.is_here(), "그동안 점원은 옆 기계에서 뽑는다")
+	Net.claim("claw_2")
+	main.leave()
+	check(await until(func() -> bool: return claw.on_shift and claw.clerk.is_here(), 12.0), "옆 기계를 쓰겠다고 하면 원래 기계로 돌아온다")
 	await _check_shifts()
 
 
@@ -1368,8 +1392,27 @@ func _check_shifts() -> void:
 		same([Game.total_dolls, Game.heat, Game.coins], [before[0] + falling * Game.doll_copies(), before[1], before[2]], "%s에서 떨어지던 인형은 점원이 뽑은 것으로 센다" % kind)
 		# 앞에 서 있지 않아도 기계는 잡힌다.
 		same([main.current, machine.shots()], [machine, [] if not kind in ["gun", "hoop"] else [machine.shots()[1], machine.shots()[1]]], "%s에서 새 판을 기다린다" % kind)
+		# 사람이 한 대를 쓰면 점원은 나머지 한 대로 옮겨 가 나란히 일한다.
+		var extra: Machine = main.machines[kind + "_2"]
+		check(await until(func() -> bool: return extra.on_shift and extra.clerk.is_here() and not machine.clerk.is_here(), 5.0), "%s 점원이 옆 기계로 옮겨 간다" % kind)
+		extra._rest = 0.0
+		check(await until(extra.busy, 15.0), "%s 점원이 옆 기계에서 뽑는다" % kind)
+		same([main.current, machine.played, extra.played], [machine, true, false], "사람은 %s을(를) 그대로 쓴다" % kind)
 		main.leave()
-		await until(func() -> bool: return machine.on_shift, 5.0)
+		await wait(1.5)
+		same([machine.on_shift, extra.on_shift], [false, true], "%s에서 물러나도 점원은 하던 자리에서 계속 일한다" % kind)
+		Net.claim(kind + "_2")
+		same([main.current, extra.on_shift], [extra, false], "더 놓은 %s도 바로 비켜 준다" % kind)
+		check(await until(func() -> bool: return machine.on_shift, 5.0), "%s 점원이 원래 기계로 돌아온다" % kind)
+		main.leave()
+	for kind in Data.KINDS:
+		same([main.machines[kind], main.machines[kind + "_2"]].filter(func(machine: Machine) -> bool: return machine.on_shift).size(), 1, "%s 점원은 한 명이다" % kind)
+	# 옆 기계가 없으면 점원은 사람이 떠나기를 기다린다.
+	for kind in Data.KINDS:
+		Game.levels[kind + "_add"] = 0
+	Game.save_game()
+	main.build_world()
+	await wait(0.3)
 	# 사람이 하다 만 판은 점원이 다녀간 뒤에도 그대로 남는다.
 	Game.levels.gun_count = 0
 	Game.levels.hoop_count = 0

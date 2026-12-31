@@ -48,6 +48,8 @@ var mirror := false
 ## 이 기계를 맡은 인형 점원(고용하기 전에는 없다)과, 지금 점원이 조작하는 중인지.
 var clerk: Clerk
 var on_shift := false
+## 같은 종류로 한 대 더 놓은 기계. 점원 한 명이 둘 사이를 오가며 맡는다.
+var twin: Machine
 ## 몸통의 색을 색상환에서 돌리는 정도.
 var hue := 0.0
 
@@ -71,6 +73,8 @@ var _crown: MeshInstance3D
 var _bot: MachineBot
 var _rest := 0.0
 var _cheered := false
+## 따라 보여 주는 기계에 점원이 와 있는지. 방 주인이 알려 준다.
+var _clerk_here := false
 ## 점원이 맡기 전에 사람이 하다 만 판. 사람이 다시 잡으면 돌려준다.
 var _kept := {}
 var _ready_to_run := false
@@ -199,10 +203,10 @@ func set_played(value: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	if mirror:
-		on_shift = clerk != null and not Net.occupants.has(key)
+		on_shift = clerk != null and _clerk_here and not Net.occupants.has(key)
 		_follow(delta)
 		return
-	if clerk and not on_shift and not played and not Net.occupants.has(key) and settled():
+	if clerk and not on_shift and not in_use() and settled() and _is_clerk_free():
 		_start_shift()
 	if on_shift:
 		_work(delta)
@@ -214,14 +218,25 @@ func _physics_process(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ 인형 점원
-## 점원을 고용했으면 조작판 앞에 세운다. 여럿일 때 더 놓은 기계는 맡지 않는다.
+## 점원을 고용했으면 조작판 앞에 발판을 놓는다. 한 대 더 놓은 기계에도 놓아 두고, 점원은 둘 중 한 곳에만 선다.
 func _hire() -> void:
-	if clerk or key != kind or Game.level(kind + "_clerk") == 0:
+	if clerk or Game.level(kind + "_clerk") == 0:
 		return
 	clerk = Clerk.create(self)
 	add_child(clerk)
 	_bot = MachineBot.new(self)
 	_bot.spares_gifts = true
+
+
+## 사람이 쓰고 있는지.
+func in_use() -> bool:
+	return played or Net.occupants.has(key)
+
+
+## 점원이 이 기계를 맡으러 올 수 있는지. 한 대 더 놓은 기계에는 원래 기계를 사람이 쓸 때 온다.
+## 한번 온 점원은 누가 쓰겠다고 할 때까지 그 자리에서 계속 일한다.
+func _is_clerk_free() -> bool:
+	return twin == null or (not twin.on_shift and (key == kind or twin.in_use()))
 
 
 ## 아무도 쓰지 않는 기계를 점원이 맡는다. 사람이 하다 만 판은 따로 챙겨 둔다.
@@ -363,6 +378,7 @@ func _store_state() -> void:
 func take_over(state: Dictionary) -> void:
 	mirror = false
 	on_shift = false
+	_clerk_here = false
 	clear_input()
 	_glides.clear()
 	_tool_time = 1.0
@@ -387,6 +403,20 @@ func hand_in() -> void:
 	_clear_dropping()
 	for doll in dolls:
 		Net.win(key, Game.open_gift(kind) if doll == Data.GIFT else doll, on_shift)
+
+
+## 다른 사람에게 보낼 모습. 어느 기계든 맨 앞에 점원이 와 있는지를 적고, 그 뒤에 기계의 모습을 적는다.
+func net_view(full: bool) -> PackedByteArray:
+	var data := PackedByteArray([int(on_shift)])
+	data.append_array(write_net(full))
+	return data
+
+
+func show_net_view(data: PackedByteArray) -> void:
+	if data.is_empty():
+		return
+	_clerk_here = data[0] > 0
+	read_net(data.slice(1))
 
 
 func write_net(full: bool) -> PackedByteArray:
