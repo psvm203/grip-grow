@@ -90,7 +90,7 @@ func _looks(viewport: SubViewport, camera: Camera3D, only: PackedStringArray) ->
 			if shape[0].is_empty() or not (only.is_empty() or only.has("look_" + shape[0]) or only.has("looks")):
 				continue
 			var which: int = Looks.SHAPES[field].find(shape)
-			var paint: Color = Looks.BRIGHT[[0, 6, 3, 4, 7, 2, 1, 5][which]]
+			var paint: Color = Looks.BRIGHT[[0, 6, 3, 4, 7, 2, 1, 5][which % 8]]
 			var node := Node3D.new()
 			if field == "clothes":
 				node.add_child(Looks.model("plain_" + shape[0]))

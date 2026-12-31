@@ -8,11 +8,12 @@ const UPGRADE_SECONDS := 5.0
 const FOCUS := 0.85
 ## 인형 수(줄 수) 단계에 따른 [배율, 포화]. 인형이 적으면 업그레이드를 해도 한 번에 뽑을 수 있는 수가 막힌다.
 const DENSITY := {"claw": [[1.0, 0.16], [1.08, 0.08], [1.2, 0.0], [1.3, 0.0]], "push": [[1.0, 0.48], [1.2, 0.1], [1.4, 0.15], [1.7, 0.2]], "gun": [[1.0, 0.0], [1.33, 0.0], [1.45, 0.0], [1.6, 0.0]]}
-## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
-const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [10.2, 6.8, 22.5], "gun": [26.7, 25.3, 8.4], "yut": [33.7, 31.7, 21.2], "hoop": [39.8, 37.8, 16.0]}
-## 윷놀이는 인형을 적게 주는 대신 귀한 인형을 준다. 수입은 값어치로, 인형 수는 1회에 받는 개수로 따로 센다.
-const YUT_DOLLS := 0.4
-const ATM_TO_EXCHANGE := 8.5
+const Main := preload("res://scripts/main.gd")
+## 윷놀이의 수입은 상품의 값어치로, 인형 수는 1회에 받는 개수로 따로 센다.
+const YUT_DOLLS := 0.9
+const ATM_TO_EXCHANGE := 7.1
+## 거북이 직원이 한 번 다녀오는 거리(m).
+const TURTLE_TRIP := 34.0
 ## 손님이 주문한 인형을 골라 뽑아 건네는 데 걸리는 시간(분). 인형을 빨리 뽑을수록 짧아진다.
 const ORDER_FIND := 6.0
 
@@ -20,6 +21,8 @@ var skill := 1.0
 var policy := "best"
 var verbose := false
 var collected: Array[float] = []
+## 업그레이드를 산 뒤의 수입을 어림하는 중인지. 새 지역의 첫 인형을 뽑는 잠깐 동안의 수입은 빼고 견준다.
+var _guessing := false
 
 
 func _ready() -> void:
@@ -46,24 +49,32 @@ func machine_rate(kind: String, clerk: bool) -> Array[float]:
 	var wins := 0.0
 	match kind:
 		"claw":
-			wins = 0.44 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
+			wins = 0.47 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
 			time = 1.4 + 3.3 / Game.boost("claw_h") + 2.9 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
 			time += 0.15 if clerk else 3.4
 		"push":
-			wins = 0.29 * pow(1.193, l("push_force")) * pow(1.177, l("push_slick")) * pow(1.059, l("push_head"))
+			wins = 0.31 * pow(1.17, l("push_force")) * pow(1.17, l("push_slick")) * pow(1.059, l("push_head"))
 			time = 0.2 + 2.3 / Game.boost("push_speed") + (0.15 if clerk else 5.4)
+		"dart":
+			var darts := Data.DART_COUNT[l("dart_count")]
+			wins = 0.3 * darts / 3.0 * pow(1.17, l("dart_slow") + l("dart_size")) * (1.0 + 0.7 * Data.DART_POP[l("dart_pop")])
+			time = 1.1 + darts * (0.7 + (0.0 if clerk else 0.6) + 0.6 * Game.boost("dart_reload")) + wins * 0.6
 		"clip":
-			wins = 0.23 * pow(1.2, l("clip_arrow")) * pow(1.12, l("clip_loose")) * pow(1.34, l("clip_multi"))
+			wins = 0.24 * pow(1.2, l("clip_arrow")) * pow(1.12, l("clip_loose")) * pow(1.45, l("clip_multi"))
 			# 빈 빨래집게는 천천히 다시 차므로 한꺼번에 많이 벌려도 다 떨어지지는 않는다.
 			wins /= 1.0 + 0.1 * wins
 			time = 1.1 + (0.15 if clerk else 4.6)
 		"gun":
 			var corks := Data.CORK_COUNT[l("gun_count")]
-			wins = 0.37 * corks / 3.0 * pow(1.1, l("gun_power")) * pow(1.09, l("gun_size")) * pow(1.07, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
+			wins = 0.27 * corks / 3.0 * pow(1.1, l("gun_power")) * pow(1.09, l("gun_size")) * pow(1.07, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
 			time = 0.45 + corks * (0.63 if clerk else 1.13) + 3.0 * Game.boost("gun_reload")
 		"yut":
-			wins = 0.174 * pow(1.27, l("yut_clear")) * pow(2.6, l("yut_shield"))
+			wins = 0.34 * pow(1.28, l("yut_clear")) * pow(3.0, l("yut_shield"))
 			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if clerk else 1.6)
+		"bowl":
+			var rolls := 1 + l("bowl_count")
+			wins = 0.222 * rolls * pow(1.15, l("bowl_power") + l("bowl_size")) * pow(1.04, l("bowl_slow")) * pow(1.25, l("bowl_domino"))
+			time = (1.2 if clerk else 3.2) + rolls * (1.3 + 1.55 * Game.boost("bowl_reload"))
 		"hoop":
 			var balls := Data.BALL_COUNT[l("hoop_count")]
 			wins = 0.47 * balls / 3.0 * pow(1.115, l("hoop_size")) * pow(1.03, l("hoop_slow")) * pow(1.14, l("hoop_magnet")) * pow(1.21, l("hoop_fire"))
@@ -83,17 +94,21 @@ func manual_dolls(kind: String) -> float:
 	var rate := machine_rate(kind, false)
 	var speed := Data.WALK_SPEED[l("speed")] * 0.92
 	var seconds := rate[0]
-	var far: Array = FAR[kind]
+	var far := _far(kind)
 	if l("card") == 0:
 		var credits := Data.ATM_BILL[l("atm")] / Data.WON_PER_CREDIT
 		var plays := float(credits) / Game.play_cost()
 		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + credits / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
 		seconds += trip / plays
 	if l("turtle") == 0:
-		# 가게가 넓어지면 판매대도 멀어진다.
-		var counter: float = far[2] + (11.0 if l("shop") >= Shop.WIDE_LEVEL and Data.MACHINES[kind].shop < Shop.WIDE_LEVEL else 0.0)
-		seconds += (counter * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
+		seconds += (far[2] * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
 	return 60.0 * rate[1] / seconds * FOCUS
+
+
+## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
+func _far(kind: String) -> Array[float]:
+	var spot := Main.slot(kind, l("shop")) * Vector3(0, 0, 2.05)
+	return [spot.distance_to(Main.ATM_AT + Vector3(1.95, 0, 0)), spot.distance_to(Main.EXCHANGE_AT + Vector3(0, 0, 2.0)), spot.distance_to(Main.COUNTER_AT - Vector3(0, 0, 1.6))]
 
 
 func clerk_dolls(kind: String) -> float:
@@ -120,6 +135,11 @@ func totals() -> Dictionary:
 			if income > best_income:
 				best_income = income
 				best = kind
+	# 새 지역에 가면 그곳의 인형을 뽑을 때까지 새 기계를 한다.
+	if not _guessing and not Game.missing("shop").is_empty():
+		for kind in Data.KINDS:
+			if Data.MACHINES[kind].shop == l("shop"):
+				best = kind
 	# 사람이 하는 동안 점원은 한 대 더 놓은 기계로 옮겨 간다. 없으면 쉰다.
 	var by_hand := manual_dolls(best) * (1.0 + lucky_share())
 	by_kind[best] = by_hand + (by_kind[best] if l(best + "_add") > 0 else 0.0)
@@ -133,6 +153,10 @@ func totals() -> Dictionary:
 	by_kind.yut *= minf(1.0, YUT_DOLLS / machine_rate("yut", false)[1])
 	for kind in Data.KINDS:
 		dolls += by_kind[kind]
+	if l("turtle") > 0:
+		# 거북이 직원이 다 나르지 못한 인형은 사람이 가방으로 나른다.
+		var load := Data.TURTLE_LOAD[l("turtle_load")] * Data.TURTLE_SPEED[l("turtle")] / TURTLE_TRIP * 60.0 + Data.BAG_SIZE[l("bag")]
+		income *= minf(1.0, load / maxf(dolls, 0.1))
 	income *= 1.0 + (Data.SHINY_VALUE - 1.0) * shiny_share()
 	income *= 1.0 + 3.0 * Game.MISSION_REWARD * 0.6
 	# 손님은 여러 개를 함께 주문하기도 한다. 두 번째부터는 골라 뽑는 시간이 조금 덜 든다.
@@ -146,7 +170,7 @@ func totals() -> Dictionary:
 func lucky_share() -> float:
 	if l("shop") == 0:
 		return 0.0
-	return Data.LUCKY_TIME / (Data.LUCKY_TIME + (Data.LUCKY_REST.x + Data.LUCKY_REST.y) / 2.0) * (Data.LUCKY_COPIES - 1.0) * 0.5
+	return Data.LUCKY_TIME / (Data.LUCKY_TIME + Data.LUCKY_REST) * (Data.LUCKY_COPIES - 1.0) * 0.5
 
 
 ## 피버 타임인 시간의 비율. 직접 뽑은 인형만 불빛을 채운다.
@@ -198,7 +222,9 @@ func _run() -> void:
 				continue
 			Game.levels[id] += 1
 			Game._income_factor = -1.0
+			_guessing = true
 			var gain: float = totals().income / now.income - 1.0
+			_guessing = false
 			Game.levels[id] -= 1
 			Game._income_factor = -1.0
 			# 당장 효과가 작아도 조건을 여는 업그레이드는 언젠가 산다.
@@ -236,7 +262,7 @@ func _run() -> void:
 				minutes, pick, l(pick), spent, dolls, now.dolls, Data.short(now.income), now.best])
 	var long := waits.filter(func(wait: float) -> bool: return wait > 10.0).size()
 	waits.sort()
-	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%p" % [
+	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%" % [
 		policy, skill, Data.GOAL, goal_time, goal_time / 60.0, order.size(), minutes, waits[waits.size() / 2], waits[-1], long, Game.album_percent()])
 	print("RESULT 가게: ", ", ".join(shop_times))
 	if verbose:

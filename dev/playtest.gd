@@ -5,7 +5,7 @@ extends Node
 ## skip: 앞에서부터 이만큼의 구매를 이미 끝낸 상태로 시작한다(economy.gd의 싼 것부터 사는 순서).
 
 ## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
-const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "hoop": 1.8}
+const THINK := {"claw": 3.4, "push": 5.4, "dart": 0.6, "clip": 3.9, "gun": 3.0, "yut": 1.6, "bowl": 2.0, "hoop": 1.8}
 
 ## 이만큼 모으면 팔러 간다.
 const ENOUGH := 20
@@ -52,7 +52,11 @@ func _ready() -> void:
 	Game.saving_enabled = false
 	seed(5)
 	for i in skip:
-		Game.levels[_cheapest()] += 1
+		var pick := _cheapest()
+		Game.levels[pick] += 1
+		if pick == "shop":
+			# 지역마다 인형을 하나는 뽑아야 다음 지역으로 갈 수 있다.
+			Game.collected[Data.dolls_of(Game.local_kinds()[0])[0]] += 1
 	Game._income_factor = -1.0
 	# 여기까지 왔다면 피버 타임도 여러 번 지났을 것이다.
 	Game.fevers = floori(skip / 6.0)
@@ -96,6 +100,8 @@ func _steer(way: Vector2) -> void:
 ## 해 보니 가장 많이 벌리는 기계. 이따금 다른 기계도 다시 해 본다.
 func _best_machine() -> String:
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return Game.has_machine(kind) and main.stations.has(kind))
+	if not Game.missing("shop").is_empty():
+		return Game.local_kinds()[0]
 	for kind: String in kinds:
 		if time >= float(_retry.get(kind, 0.0)):
 			return kind

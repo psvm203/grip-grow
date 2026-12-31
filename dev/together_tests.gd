@@ -712,12 +712,24 @@ func _check_fun() -> void:
 	check(main.together.friends.values().all(func(friend: Friend) -> bool: return friend.avatar.scale.is_equal_approx(Vector3.ONE)), "곧 원래 모습으로 돌아온다")
 
 
+## 모두의 화면에서 다음 지역으로 가는 장면을 건너뛴다.
+func skip_map() -> void:
+	await wait(1.2)
+	main.hud.map.skip()
+	for number in range(1, friends + 1):
+		await see(number, "main.hud.map.skip()")
+	await wait(1.4)
+
+
 func _check_moving() -> void:
 	Game.money = 1e6
-	await wait(0.2)
+	Net.win("claw", 0)
+	await wait(0.4)
 	same(await ask(2, "use_machine", ["claw"]), true, "이전하기 전에 기계를 쓴다")
 	await see(1, "Game.buy('shop')")
-	await wait(2.4)
+	await wait(1.0)
+	same([main.hud.map.playing(), await see(1, "main.hud.map.playing()"), await see(2, "main.hud.map.playing()")], [true, true, true], "모두 함께 지도를 본다")
+	await skip_map()
 	same(Game.level("shop"), 1, "손님이 가게를 옮긴다")
 	check(main.machines.has("push"), "방 주인의 가게에 새 기계")
 	same(await see(2, "main.machines.has('push')"), true, "손님의 가게에도 새 기계")
@@ -741,7 +753,8 @@ func _check_moving() -> void:
 	Game.levels["clip_clerk"] = 1
 	Game.levels["gun_clerk"] = 1
 	Game.upgraded.emit("shop")
-	await wait(3.0)
+	await skip_map()
+	await wait(1.0)
 	await ask(1, "set_game", ["coins", 9])
 	same(await ask(1, "use_machine", ["gun"]), true, "사격을 쓴다")
 	await ask(1, "press", ["action"])
@@ -788,17 +801,18 @@ func _check_moving() -> void:
 	await _check_new_games()
 
 
-## 윷놀이와 농구를 손님이 하는 동안 나머지 화면에도 같은 모습이 보인다.
+## 윷놀이, 농구, 다트, 볼링을 손님이 하는 동안 나머지 화면에도 같은 모습이 보인다.
 func _check_new_games() -> void:
-	Game.levels["shop"] = 5
+	Game.levels["shop"] = 6
 	Game.levels["hoop_fire"] = 2
 	Game.levels["yut_clear"] = 2
 	Game.levels["yut_shield"] = 1
 	Game.upgraded.emit("shop")
-	await wait(3.2)
+	await skip_map()
+	await wait(1.0)
 	var yut: YutMachine = main.machines.yut
-	var board := "[main.machines['yut'].at, main.machines['yut'].prizes, main.machines['yut'].cleared, main.machines['yut'].shield, main.machines['yut'].playing]"
-	same(await see(1, board), [yut.at, yut.prizes, yut.cleared, yut.shield, yut.playing], "윷판이 같다")
+	var board := "[main.machines['yut'].at, main.machines['yut'].prizes, main.machines['yut'].counts, main.machines['yut'].cleared, main.machines['yut'].shield, main.machines['yut'].playing]"
+	same(await see(1, board), [yut.at, yut.prizes, yut.counts, yut.cleared, yut.shield, yut.playing], "윷판이 같다")
 	await ask(1, "set_game", ["coins", 9])
 	same(await ask(1, "use_machine", ["yut"]), true, "윷놀이를 쓴다")
 	await ask(1, "press", ["action"])
@@ -836,6 +850,74 @@ func _check_new_games() -> void:
 	await ask(1, "quit_machine")
 	check(await until(func() -> bool: return not Net.occupants.has("hoop"), 5.0), "공이 남아도 자리를 뜨면 내놓는다")
 	same([hoop.goals, hoop.ammo], [1, 2], "골과 남은 공이 기계에 남는다")
+
+	var dart: DartMachine = main.machines.dart
+	same(await ask(1, "hung"), hung(), "매달린 인형과 풍선이 같다")
+	await ask(1, "set_game", ["coins", 9])
+	same(await ask(1, "use_machine", ["dart"]), true, "다트를 쓴다")
+	await ask(1, "press", ["action"])
+	check(await until(func() -> bool: return dart.state == DartMachine.State.HEIGHT, 2.0), "멈춘 세로줄이 보인다")
+	await ask(1, "press", ["action"])
+	await wait(1.0)
+	same([hung(), await ask(2, "hung")], [await ask(1, "hung"), await ask(1, "hung")], "던진 뒤에도 풍선이 같다")
+	same(dart.ammo, await see(1, "main.machines['dart'].ammo"), "남은 다트가 같다")
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("dart"), 5.0), "다트를 내놓는다")
+
+	var bowl: BowlMachine = main.machines.bowl
+	await same_toys(1, "bowl", "볼링 인형")
+	same(await ask(1, "use_machine", ["bowl"]), true, "볼링을 쓴다")
+	await wait(0.4)
+	await ask(1, "press", ["action"])
+	check(await until(func() -> bool: return bowl.state == BowlMachine.State.ROLL and bowl._ball_node.visible, 2.0), "구르는 공이 보인다")
+	await wait(4.0)
+	await same_toys(1, "bowl", "공을 굴린 뒤")
+	await ask(1, "quit_machine")
+	check(await until(func() -> bool: return not Net.occupants.has("bowl"), 6.0), "볼링을 내놓는다")
+	await _check_crash()
+
+
+## 매달린 인형과 남은 풍선.
+func hung() -> Array:
+	return (main.machines.dart as DartMachine).prizes.map(func(prize: DartMachine.Prize) -> Array: return [prize.doll, prize.left])
+
+
+## 제트부츠를 신은 두 사람이 마주 달려와 부딪치면 둘 다 날아간다.
+func _check_crash() -> void:
+	Game.levels["speed"] = Player.JET
+	Game.upgraded.emit("speed")
+	await wait(0.6)
+	await see(1, "Game.level('speed')")
+	main.player.global_position = Vector3(0, 0, 5.0)
+	await ask(1, "place_at", [Vector3(0, 0, -5.0), PI])
+	await wait(1.0)
+	main.turn_view(0.0, 0.0)
+	var running := tell(1, "run_ahead", [2.0])
+	steer(Vector2(0, -1))
+	var flew := [false]
+	await until(func() -> bool:
+		flew[0] = flew[0] or main.player._flung
+		return flew[0], 2.5)
+	steer(Vector2.ZERO)
+	check(flew[0], "마주 달려와 부딪치면 날아간다")
+	same(await answer(running), true, "상대도 함께 날아간다")
+
+
+func place_at(place: Vector3, yaw: float) -> void:
+	main.player.global_position = place
+	main.player.reset_physics_interpolation()
+	main.turn_view(yaw, 0.0)
+
+
+## 앞으로 달린다. 그동안 부딪쳐 날아갔는지 돌려준다.
+func run_ahead(seconds: float) -> bool:
+	steer(Vector2(0, -1))
+	var flew := [false]
+	await until(func() -> bool:
+		flew[0] = flew[0] or main.player._flung
+		return false, seconds)
+	steer(Vector2.ZERO)
+	return flew[0]
 
 
 func _check_leaving() -> void:
