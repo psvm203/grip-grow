@@ -2474,6 +2474,8 @@ func _test_soak() -> void:
 			await _soak_play(kinds[-1 - turn % kinds.size()])
 			await _soak_chores()
 			_check_books("%s %d번째" % [Data.SHOPS[shop], turn + 1])
+		# 떨어지던 인형은 가게를 다시 만들 때 뽑은 것으로 치므로, 다 나온 뒤에 견준다.
+		await until(func() -> bool: return main.machines.values().all(func(machine: Machine) -> bool: return machine._dropping().is_empty()), 5.0)
 		Game.save_game()
 		var before := [Game.total_dolls, Game.money, Game.bag.duplicate(), Game.levels.duplicate()]
 		check(Game.load_game(), "저장을 불러온다")
