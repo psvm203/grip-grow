@@ -18,11 +18,19 @@ if [ $code -ne 0 ] || grep -E "^(SCRIPT )?ERROR" "$work/run.log" | grep -v "stil
   exit 1
 fi
 mkdir -p build
-to=build/GripAndGrow.exe
-if ! mv "$new" "$to" 2>/dev/null; then
-  # 게임이 켜져 있으면 덮어쓸 수 없으므로 버전을 붙인 이름으로 둔다.
-  to="build/GripAndGrow-$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot).exe"
-  mv "$new" "$to" || exit 1
-fi
-rm -r "$work"
-echo "PASS $to"
+# 켜져 있는 게임의 파일은 바꿀 수 있어도 바꾸지 않는다. 게임이 제 파일에서 에셋을 읽다가 꺼진다.
+is_running() {
+  powershell -NoProfile -Command "if (Get-Process | Where-Object Path -eq '$(cygpath -aw "$1")') { exit 0 } else { exit 1 }"
+}
+version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+for to in build/GripAndGrow.exe "build/GripAndGrow-$version.exe"; do
+  if ! is_running "$to"; then
+    mv "$new" "$to" || exit 1
+    rm -r "$work"
+    echo "PASS $to"
+    exit 0
+  fi
+  echo "$to가 켜져 있어 그대로 둔다."
+done
+echo "FAIL 바꿀 수 있는 파일이 없다. 게임을 끄고 옮긴다: $new"
+exit 1
