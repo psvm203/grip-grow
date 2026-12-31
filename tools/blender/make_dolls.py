@@ -140,7 +140,7 @@ def cat():
     body.egg((-0.19, -0.1, 0.56), (0.275, 0.24, 0.215))
     body.egg((-0.19, -0.2, 0.32), (0.15, 0.12, 0.17), white, blend=0.04)
     for side in (-1, 1):
-        body.egg((-0.19 + side * 0.1, -0.24, 0.05), (0.075, 0.1, 0.05), white, blend=0.02)
+        body.egg((-0.19 + side * 0.1, -0.2, 0.05), (0.075, 0.12, 0.05), white, blend=0.04)
         body.egg((-0.19 + side * 0.09, -0.25, 0.495), (0.075, 0.06, 0.055), white, blend=0.03)
         body.limb([(-0.19 + side * 0.155, -0.08, 0.69), (-0.19 + side * 0.2, -0.08, 0.85)], [0.095, 0.034], blend=0.03, flat=(1, 0.65, 1))
         body.limb([(-0.19 + side * 0.16, -0.125, 0.72), (-0.19 + side * 0.19, -0.105, 0.805)], [0.045, 0.018], "#ffb9cb", 0.01)
@@ -158,6 +158,15 @@ def cat():
     for x in (0.12, 0.23, 0.34):
         stroke(side_of, [(x, 0.225 - x * 0.34), (x + 0.012, 0.13 - x * 0.2), (x + 0.005, 0.02 - x * 0.05)], 0.018, stripe, -0.002)
     neck_at(0.37, 0.2, 0.16, -0.08, -0.19, head=(-0.19, -0.08))
+
+
+def flap(angle):
+    """목에 맨 손수건 자락의 테두리: 아래가 뾰족한 둥근 세모꼴."""
+    x, z = math.cos(angle), math.sin(angle)
+    # 위쪽 변과 두 빗변 가운데 가까운 쪽까지의 거리를 부드럽게 잇는다.
+    far = [max(0.0, x * a + z * b) / c for a, b, c in ((0, 1, 0.42), (0.74, -0.67, 0.6), (-0.74, -0.67, 0.6))]
+    reach = sum(f ** 12 for f in far) ** (-1 / 12)
+    return x * reach, z * reach
 
 
 def shiba():
@@ -194,7 +203,8 @@ def shiba():
     # 목에 맨 손수건
     neck_at(0.545, 0.2, 0.19, hy + 0.05, hx, head=(hx, hy))
     ring((hx + 0.05, hy + 0.06, 0.565), 0.165, 0.034, "#7fc6b2", rot=(8, 14, 0), seg=30, sides=10)
-    prism([(-0.13, 0), (0.13, 0), (0.0, -0.17)], 0.03, "#7fc6b2", pos=(hx + 0.02, hy - 0.135, 0.525), rot=(-12, 0, 0), bevel=0.014, all_edges=True)
+    # 손수건 자락은 가슴의 곡면을 따라 늘어진다.
+    patch(body.face((hx, 0, 0.46)), 0.012, 0.03, 0.15, 0.13, "#7fc6b2", lift=0.012, turn=4, seg=42, rings=4, base=0.006, floating=True, outline=flap)
 
 
 def panda():
@@ -330,8 +340,8 @@ def moon_rabbit():
     blush(head, 0.16, -0.06, 0.042, "#ffb9d2")
     prism(star_outline(0.055, 0.03), 0.03, "#ffd95a", pos=tuple(head.on(0.0, 0.12, 0.006)), rot=(-26, 0, 0), bevel=0.01, gloss=True)
     # 떡메
-    tube([(-0.27, -0.24, 0.36), (0.3, -0.27, 0.56)], 0.022, "#c69a72", sides=10)
-    cyl((0.33, -0.272, 0.57), 0.082, 0.24, "#e0b88f", rot=(0, 19, 0), bevel=0.025, seg=22)
+    tube([(-0.27, -0.23, 0.36), (0.3, -0.26, 0.56)], 0.022, "#c69a72", sides=10)
+    cyl((0.33, -0.262, 0.57), 0.082, 0.24, "#e0b88f", rot=(0, 19, 0), bevel=0.025, seg=22)
     neck_at(0.565, 0.19, 0.17, -0.01)
 
 
@@ -885,7 +895,7 @@ def star_whale():
         patch(side_of, x, z, r * 0.5, r * 0.5, ("#fff2a0", "#ffffff")[i % 2], lift=0.006, seg=10, rings=2, gloss=True)
     # 한숨이 만든 별똥별
     x, y, z = head.on(0.0, -0.06)
-    prism(star_outline(0.06, 0.034), 0.04, "#ffe27a", pos=(x + 0.13, y - 0.09, z - 0.07), rot=(0, 18, 0), bevel=0.012, gloss=True)
+    prism(star_outline(0.06, 0.034), 0.04, "#ffe27a", pos=(x + 0.13, y - 0.065, z - 0.07), rot=(0, 18, 0), bevel=0.012, gloss=True)
     for i in range(3):
         ball((x + 0.05 + i * 0.022, y - 0.05, z - 0.02 - i * 0.012), (0.008 + 0.003 * i,) * 3, "#fff3b8", gloss=True, seg=8)
     neck_at(0.2, 0.32, 0.3, -0.12, -0.2, head=(-0.2, -0.1))
@@ -917,7 +927,7 @@ def duck():
     for turn in (35, -55):
         patch(head, 0.1, 0.165, 0.062, 0.022, "#ffe6d0", lift=0.006, turn=turn, seg=20, rings=3, outline=SQUARE, base=0.002 if turn < 0 else 0.0)
     for side in (-1, 1):
-        ball((side * 0.13 - 0.1, -0.24, 0.035), (0.09, 0.13, 0.035), orange, rot=(0, 0, side * 14), seg=16)
+        ball((side * 0.13 - 0.1, -0.2, 0.035), (0.09, 0.14, 0.035), orange, rot=(0, 0, side * 14), seg=16)
     neck_at(0.425, 0.19, 0.18, -0.07, -0.14, head=(-0.14, -0.05))
 
 
@@ -1234,7 +1244,7 @@ def pig():
     lips(head, -0.135, 0.06, "smile", ink=dark, line=0.13)
     blush(head, 0.235, 0.0, 0.044, "#ff8fa8")
     # 돌돌 말린 꼬리
-    tube([at(-0.4 - i * 0.01, 0.045 * math.sin(i * 0.72), 0.52 + 0.045 * math.cos(i * 0.72)) for i in range(15)], 0.021, deep, sides=8)
+    tube([at(-0.385 - i * 0.01, 0.045 * math.sin(i * 0.72), 0.52 + 0.045 * math.cos(i * 0.72)) for i in range(15)], 0.021, deep, sides=8)
     neck_at(0.23, 0.31, 0.31, 0.03, head=at(0.02, 0, 0)[:2])
 
 
@@ -1493,7 +1503,7 @@ def tiger():
     # 볼을 따라 내려와 턱 밑에 늘어진 갓끈의 구슬
     colors = ("#ff9f7a", "#7fd0c4", "#ffe08a")
     cord = smooth([(-0.272, -0.09, 0.832), (-0.305, -0.14, 0.72), (-0.25, -0.22, 0.58), (-0.12, -0.3, 0.49), (0.01, -0.325, 0.465), (0.13, -0.3, 0.49), (0.25, -0.22, 0.58), (0.31, -0.13, 0.73), (0.29, -0.06, 0.92)], 20)
-    gone, i = 1.0, 0
+    gone, i, strung = 1.0, 0, []
     for before, p in zip(cord[:1] + cord, cord):
         gone += (p - before).length
         if gone < 0.037:
@@ -1505,7 +1515,9 @@ def tiger():
         for _ in range(3):
             at = at + body._slope(at) * np.maximum(0, size * 0.8 - body.distance(at))[:, None]
         ball(tuple(at[0]), (size,) * 3, colors[i % 3], gloss=True, seg=10)
+        strung.append(tuple(at[0]))
         i += 1
+    tube(strung, 0.006, dark, sides=6)
     # 입에 문 막대 사탕
     x, y, z = head.on(0.085, -0.135)
     tube([(x + 0.13 * t, y + 0.01 - 0.085 * t, z - 0.055 * t) for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)], 0.0095, "#ffffff", sides=8)

@@ -326,7 +326,8 @@ def belt(skin, z, height, color, lift=0.02, gloss=False, seg=36, rows=6):
 
 def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rings=3, outline=None, at=(0, 0), base=0.0, floating=False):
     """겉면을 따라 휘는 둥근 조각. w와 h는 반지름이고 lift만큼 가운데가 도톰하다.
-    outline(각도)은 다른 모양의 테두리, at은 조각 안에서 옮긴 거리, base는 다른 조각 위에 얹을 때의 높이다."""
+    outline(각도)은 다른 모양의 테두리, at은 조각 안에서 옮긴 거리, base는 다른 조각 위에 얹을 때의 높이다.
+    테두리는 겉면 아래로 묻는다. floating은 base 높이까지 도톰한 조각으로, 옆면이 겉면까지 곧게 내려와 옆에서 보아도 뜨지 않는다."""
     middle = skin.front(x, z)
     origin = skin.at(*middle)
     right, up, _ = skin.frame(*middle)
@@ -334,23 +335,24 @@ def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rin
     right, up = right * math.cos(tilt) + up * math.sin(tilt), up * math.cos(tilt) - right * math.sin(tilt)
     bm = bmesh.new()
 
-    def vert(u, v, t):
+    def vert(u, v, t, sunk=0.0):
         a, b = at[0] + u * w * t, at[1] + v * h * t
         way = skin.wrap(origin + right * a + up * b)
         height = (base(a, b) if callable(base) else base) + lift * math.sqrt(max(0.0, 1 - t * t))
-        if t >= 1.0 and not floating:
-            height = -0.006
+        if sunk:
+            height = -sunk
         return bm.verts.new(skin.at(*way) + skin.frame(*way)[2] * height)
 
     center = vert(0, 0, 0)
     loops = []
-    for ring_index in range(1, rings + 1):
-        t = math.sin(ring_index / rings * math.pi / 2)
+    # 몸이 울퉁불퉁한 곳에서도 틈이 보이지 않게 테두리를 한 번 더 깊이 묻는다.
+    steps = [(math.sin(i / rings * math.pi / 2), 0.0) for i in range(1, rings)] + ([(1.0, 0.0)] if floating else []) + [(1.0, 0.006), (1.0, 0.014)]
+    for t, sunk in steps:
         loop = []
         for k in range(seg):
             angle = k / seg * math.tau
             u, v = outline(angle) if outline else (math.cos(angle), math.sin(angle))
-            loop.append(vert(u, v, 1.0 if ring_index == rings else t))
+            loop.append(vert(u, v, t, sunk))
         loops.append(loop)
     for k in range(seg):
         bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
