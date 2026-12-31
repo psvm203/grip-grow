@@ -308,6 +308,61 @@ def fountain():
         tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((0.62, 1.34), (0.8, 1.28), (0.92, 1.0), (0.97, 0.5))], 0.04, "#d5f1ff", gloss=True)
 
 
+def lake():
+    """놀이공원의 호수. 크레딧을 자꾸 던지면 괴물이 나온다(lake_monster)."""
+    rx, ry = 2.0, 1.62
+    cyl((0, 0, 0.05), 1.0, 0.1, "#8fd08a", bevel=0.04, seg=44)
+    for i in range(22):
+        a = i / 22 * math.tau
+        wide = 0.25 + 0.05 * math.sin(i * 2.7)
+        ball((math.cos(a) * rx, math.sin(a) * ry, 0.09), (wide, wide * 0.82, 0.15 + 0.03 * math.sin(i * 4.1)), ("#e8e2f5", "#d9d0ec", "#f3eefa")[i % 3], rot=(0, 0, math.degrees(a)), seg=16)
+    disc = [(math.cos(i / 48 * math.tau) * (rx - 0.05), math.sin(i / 48 * math.tau) * (ry - 0.05)) for i in range(48)]
+    prism(disc, 0.12, "#8fd8f7", pos=(0, 0, 0.07), rot=(-90, 0, 0), bevel=0.0, gloss=True)
+    inner = [(x * 0.72 + 0.08, y * 0.66 - 0.05) for x, y in disc]
+    prism(inner, 0.12, "#79c9f2", pos=(0, 0, 0.074), rot=(-90, 0, 0), bevel=0.0, gloss=True)
+    # 연잎과 연꽃
+    for x, y, size, turn in ((-1.25, 0.55, 0.27, 20), (-1.42, 0.02, 0.18, 150), (1.2, -0.6, 0.25, 230), (1.42, 0.35, 0.2, 60)):
+        leaf = [(0, 0)] + [(math.cos(math.radians(turn + 18 + i * 13.5)) * size, math.sin(math.radians(turn + 18 + i * 13.5)) * size) for i in range(25)]
+        prism(leaf, 0.03, "#74c77e", pos=(x, y, 0.145), rot=(-90, 0, 0), bevel=0.008)
+    for i in range(6):
+        a = i / 6 * math.tau
+        ball((-1.25 + math.cos(a) * 0.075, 0.55 + math.sin(a) * 0.075, 0.2), (0.07, 0.045, 0.045), "#ffb3cf", rot=(0, -35, math.degrees(a)), seg=12)
+    ball((-1.25, 0.55, 0.215), (0.045, 0.045, 0.04), "#ffe08a", seg=12)
+    # 부들
+    for x, y, tall in ((1.75, 0.95, 0.72), (1.6, 1.08, 0.56), (1.9, 0.78, 0.5), (-1.72, 0.98, 0.62), (-1.88, 0.8, 0.46)):
+        tube([(x, y, 0.05), (x + 0.02, y, tall)], 0.018, "#7cc184", sides=6)
+        ball((x + 0.02, y, tall), (0.045, 0.045, 0.11), "#c88f63", seg=12)
+
+
+def lake_monster():
+    """호수에 사는 괴물. 무서운 척하지만 볼이 발그레하다. 물의 겉면이 z = 0이다."""
+    lilac, belly, fin = "#a68ae8", "#fff0cf", "#ffb45e"
+    body = D.dough(lilac)
+    body.limb([(0, 0.2, -0.22), (0, 0.17, 0.1), (0, 0.05, 0.42), (0, 0.02, 0.72)], [0.33, 0.26, 0.19, 0.19])
+    body.egg((0, 0.62, -0.06), (0.24, 0.26, 0.26))
+    body.limb([(0, 0.98, -0.2), (0, 1.1, 0.12), (0, 1.02, 0.3)], [0.13, 0.1, 0.06], blend=0.03)
+    for side in (-1, 1):
+        body.limb([(side * 0.24, 0.02, -0.02), (side * 0.44, -0.12, 0.02)], [0.09, 0.11], blend=0.015, flat=(1, 1, 0.55))
+        body.limb([(side * 0.17, 0.02, 1.16), (side * 0.2, 0.03, 1.3)], [0.05, 0.062], fin, blend=0.006)
+        body.egg((side * 0.44, 0.06, 0.92), (0.13, 0.04, 0.1), fin, rot=(0, side * 24, side * 20), blend=0.006)
+    body.egg((0, 0, 0.92), (0.4, 0.34, 0.3), taper=-0.06, power=2.4, blend=0.012)
+    body.egg((0, -0.25, 0.83), (0.25, 0.17, 0.15), blend=0.03, power=2.3)
+    for y, z, size in ((0.33, 0.98, 0.09), (0.27, 0.68, 0.085), (0.28, 0.46, 0.09), (0.42, 0.26, 0.095), (0.62, 0.21, 0.1)):
+        body.egg((0, y, z), (0.04, size, size), fin, blend=0.006)
+    body.build()
+    front = body.face((0, 0, 0))
+    for i, (z, wide) in enumerate(((0.52, 0.125), (0.38, 0.145), (0.23, 0.17), (0.07, 0.19))):
+        plate(front, 0, z, wide, 0.058, belly, power=3, seg=34, rings=4)
+    head = body.face((0, 0, 0.92))
+    D.dots(head, 0.235, 0.075, 0.056)
+    for side in (-1, 1):
+        patch(head, side * 0.055, -0.03, 0.014, 0.018, "#6d53b5", lift=0.004, seg=16, rings=2)
+    lips(head, -0.13, 0.085, "smile")
+    fang(head, -0.045, -0.15, 0.03)
+    fang(head, 0.045, -0.15, 0.03)
+    blush(head, 0.31, -0.03, 0.06, "#ff8fb4")
+
+
 def ferris_wheel():
     for y in (-0.5, 0.5):
         for side in (-1, 1):
@@ -649,7 +704,7 @@ PLAYER = [shoe_1, shoe_2, shoe_3, shoe_4, shoe_5, kickboard,
           bag_1, bag_2, bag_3, bag_4, bag_5]
 DECOR = [wear_ribbon, wear_scarf, wear_cape, wear_tutu, wear_crown, wear_party_hat, wear_glasses,
          prop_flower, prop_balloon, prop_books, prop_teacup, prop_lamp, prop_star, prop_gift]
-PROPS = [lamp_post, trash_cans, crates, vending, gumball, arcade, dance_machine, mannequin,
+PROPS = [lake, lake_monster, lamp_post, trash_cans, crates, vending, gumball, arcade, dance_machine, mannequin,
          planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench,
          fish, fish_tank, coral, clam, submarine, jelly_lamp,
          lollipop_tree, candy_cane, cupcake, donut, macarons, ice_cream, cookie_house,

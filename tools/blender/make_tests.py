@@ -1,4 +1,4 @@
-"""시험용 기계 10종에 쓰는 몸통과 도구를 만든다. 결과는 assets/models/tests에 둔다.
+"""시험용 기계 13종에 쓰는 몸통과 도구를 만든다. 결과는 assets/models/tests에 둔다.
 
 blender --background --factory-startup --python tools/blender/make_tests.py [-- 이름들 확인용.png]
 """
@@ -30,6 +30,14 @@ def glove():
     ball((0, -0.04, 0), (0.1, 0.125, 0.095), "#ff6f7f", seg=20)
     ball((0.075, -0.02, 0.05), (0.042, 0.07, 0.045), "#ff6f7f", rot=(0, 0, -14), seg=14)
     cyl((0, 0.1, 0), 0.066, 0.09, WHITE, rot=(90, 0, 0), top=0.074, bevel=0.02)
+
+
+def boot():
+    """발차기를 할 때 뻗는 운동화. 앞(-Y)으로 뻗는다."""
+    ball((0, -0.05, 0.03), (0.075, 0.13, 0.06), "#8fc4f7", seg=20)
+    ball((0, 0.055, 0.07), (0.068, 0.075, 0.075), "#8fc4f7", seg=18)
+    box((0, -0.02, -0.024), (0.15, 0.26, 0.05), WHITE, 0.024)
+    cyl((0, 0.07, 0.13), 0.058, 0.06, WHITE, bevel=0.02)
 
 
 def bat():
@@ -187,7 +195,72 @@ def pump_handle():
         ball((side * 0.15, 0, 0.16), (0.036,) * 3, "#ff8f9f", seg=12)
 
 
-MAKERS = [cabinet, glove, bat, baseball, hand_rock, hand_scissors, hand_paper, hand_point, cup, hammer, burrow, mole, helmet, kart, cone, roulette, pad, balloon, pump, pump_handle]
+def tetris_cell():
+    """테트리스의 네모 한 칸. 한 변이 1이고 앞(-Y)이 도톰하다. 희게 두고 게임에서 물들인다."""
+    box((0, 0, 0), (0.95, 0.8, 0.95), "#dcd6e6", 0.16)
+    box((0, -0.36, 0), (0.66, 0.16, 0.66), WHITE, 0.07)
+
+
+def goal():
+    """축구 골대. 바닥 가운데가 원점이고 앞(-Y)이 열려 있다."""
+    w, h, d = 0.74, 0.56, 0.26
+    for side in (-1, 1):
+        tube([(side * w, 0, 0), (side * w, 0, h)], 0.032, WHITE, sides=12)
+        tube([(side * w, 0, h), (side * w, d, 0.02)], 0.014, WHITE, sides=8)
+        ball((side * w, 0, h), (0.032,) * 3, WHITE, seg=14)
+    tube([(-w, 0, h), (w, 0, h)], 0.032, WHITE, sides=12)
+    tube([(-w, d, 0.02), (w, d, 0.02)], 0.014, WHITE, sides=8)
+    # 그물
+    for i in range(13):
+        x = -w + 2 * w * i / 12
+        tube([(x, 0.0, h - 0.01), (x, d, 0.02)], 0.005, "#e6eefa", sides=4)
+    for i in range(1, 6):
+        t = i / 6
+        tube([(-w, d * t, h + (0.02 - h) * t), (w, d * t, h + (0.02 - h) * t)], 0.005, "#e6eefa", sides=4)
+
+
+def football():
+    """축구공."""
+    ball((0, 0, 0), (0.085,) * 3, WHITE, gloss=True, seg=26)
+    for i in range(12):
+        # 정이십면체의 꼭짓점마다 검은 오각형을 얹는다.
+        if i in (0, 11):
+            way = Vector((0, 0, 1 if i == 0 else -1))
+        else:
+            turn = (i - 1) % 5 * math.tau / 5 + (math.tau / 10 if i > 5 else 0)
+            z = 0.4472 if i <= 5 else -0.4472
+            way = Vector((math.cos(turn) * 0.8944, math.sin(turn) * 0.8944, z))
+        rot = way.to_track_quat("Z", "Y").to_euler()
+        cyl(way * 0.0815, 0.032, 0.012, DARK, rot=tuple(math.degrees(a) for a in rot), bevel=0.004, gloss=True, seg=5)
+
+
+def volleyball():
+    """배구공. 세 갈래 띠를 도톰하게 두른다."""
+    ball((0, 0, 0), (0.105,) * 3, "#fff3c4", gloss=True, seg=28)
+    for axis, color in (((90, 0, 0), "#8fc4f7"), ((0, 90, 0), "#ffd35c"), ((0, 0, 0), "#8fc4f7")):
+        for off in (-0.028, 0.028):
+            r = math.sqrt(0.107 ** 2 - off ** 2)
+            m = Euler(tuple(math.radians(a) for a in axis)).to_matrix()
+            at = m @ Vector((0, 0, off))
+            ring(tuple(at), r - 0.002, 0.0045, "#ffffff" if off < 0 else color, rot=axis, gloss=True, seg=36, sides=6)
+
+
+def volley_net():
+    """배구 그물. 폭은 게임의 앞뒤(-Y와 +Y) 방향이고 바닥 가운데가 원점이다."""
+    for side in (-1, 1):
+        cyl((0, side * 0.42, 0.33), 0.024, 0.66, "#ff9fb5", bevel=0.01, gloss=True, seg=16)
+        ball((0, side * 0.42, 0.67), (0.034,) * 3, "#ffd35c", gloss=True, seg=16)
+    for z in (0.6, 0.34):
+        box((0, 0, z), (0.02, 0.84, 0.035), WHITE, 0.008)
+    for i in range(13):
+        y = -0.4 + 0.8 * i / 12
+        tube([(0, y, 0.35), (0, y, 0.59)], 0.004, "#eef2fb", sides=4)
+    for i in range(1, 5):
+        z = 0.34 + 0.26 * i / 5
+        tube([(0, -0.41, z), (0, 0.41, z)], 0.004, "#eef2fb", sides=4)
+
+
+MAKERS = [cabinet, glove, boot, bat, baseball, hand_rock, hand_scissors, hand_paper, hand_point, cup, hammer, burrow, mole, helmet, kart, cone, roulette, pad, balloon, pump, pump_handle, tetris_cell, goal, football, volleyball, volley_net]
 
 if __name__ == "__main__":
     reset()

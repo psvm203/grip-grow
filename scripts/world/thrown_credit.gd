@@ -15,6 +15,9 @@ const SIZE := 1.5
 var velocity := Vector3.ZERO
 ## 지나간 선분(from, 방향, 길이)에서 맞은 것이 있는지 알려 주는 함수. 맞았으면 참을 돌려준다.
 var aim: Callable
+## 물이 있는 가게면 그 자리(Shop.water)와, 물에 빠졌을 때 부를 함수.
+var water := {}
+var sunk: Callable
 
 var _coin: MeshInstance3D
 var _age := 0.0
@@ -52,9 +55,20 @@ func _physics_process(delta: float) -> void:
 	_coin.rotate_object_local(Vector3.RIGHT, delta * (6.0 + velocity.length() * 2.4))
 	if step.length() < 0.0005:
 		return
+	var shore := _shore(from + step)
 	if _bounces == 0 and aim.is_valid() and aim.call(from, step.normalized(), step.length() + RADIUS):
 		_ricochet(-step.normalized())
 		aim = Callable()
+		return
+	if shore < INF and from.y + step.y < water.surface + 1.4:
+		# 물 위에서는 분수대의 기둥에 걸리지 않고 물이나 물가까지 떨어진다.
+		global_position += step
+		if global_position.y <= water.surface:
+			if shore <= 1.0:
+				_sink()
+			else:
+				global_position.y = water.surface + 0.05
+				_ricochet(Vector3.UP)
 		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + step + step.normalized() * RADIUS, 1)
 	var wall := get_world_3d().direct_space_state.intersect_ray(query)
@@ -70,6 +84,23 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3(velocity.x * 0.6, absf(velocity.y) * 0.45, velocity.z * 0.6)
 		if _bounces > 4:
 			_vanish()
+
+
+## 물의 가운데에서 얼마나 떨어져 있는지. 1이면 물의 가장자리이고, 물가를 벗어났으면 INF이다.
+func _shore(at: Vector3) -> float:
+	if water.is_empty():
+		return INF
+	var gap := Vector2(at.x - water.at.x, at.z - water.at.z)
+	var far := (gap / (water.wide as Vector2)).length()
+	return far if (gap / ((water.wide as Vector2) + Vector2.ONE * water.rim)).length() < 1.0 else INF
+
+
+## 물에 빠졌다.
+func _sink() -> void:
+	set_physics_process(false)
+	if sunk.is_valid():
+		sunk.call(global_position)
+	queue_free()
 
 
 ## 부딪힌 곳에서 힘없이 튕겨 나온다.

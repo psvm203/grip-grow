@@ -3,9 +3,9 @@ extends Machine
 ## 시험 삼아 만들어 본 기계의 공통 부분. 기계 시험장에만 놓고, 본 게임의 가게와 저장에는 나오지 않는다.
 ## 클릭하거나 스페이스바를 누르면 판이 시작되어 _begin과 _play가 불리고, finish로 끝난다.
 
-const KINDS: Array[String] = ["fight", "bat", "rhythm", "mash", "rps", "cham", "cups", "mole", "race", "wheel"]
+const KINDS: Array[String] = ["fight", "bat", "rhythm", "mash", "rps", "cham", "cups", "mole", "race", "wheel", "tetris", "soccer", "volley"]
 const INFO := {
-	"fight": {"name": "철권", "hint": "A/D로 움직이고 클릭으로 주먹, W로 발차기, S로 막기", "color": Color("ff7f8f"), "hue": 0.42},
+	"fight": {"name": "철권", "hint": "가만히 막고 S로 앉기, 클릭 주먹, W 발차기, S+클릭 띄우기, S+W 다리 걸기", "color": Color("ff7f8f"), "hue": 0.42},
 	"bat": {"name": "야구", "hint": "공이 올 때 클릭으로 방망이 휘두르기", "color": Color("5fae7a"), "hue": -0.22},
 	"rhythm": {"name": "리듬게임", "hint": "내려오는 화살표에 맞추어 WASD나 방향키 누르기", "color": Color("9c82ea"), "hue": 0.12},
 	"mash": {"name": "연타", "hint": "클릭이나 스페이스바를 마구 눌러 풍선 터뜨리기", "color": Color("ff86ac"), "hue": 0.34},
@@ -14,6 +14,9 @@ const INFO := {
 	"cups": {"name": "야바위", "hint": "인형이 든 컵을 눈으로 좇아 클릭하거나 A/S/D로 고르기", "color": Color("5cc6a0"), "hue": -0.12},
 	"mole": {"name": "두더지 잡기", "hint": "두더지를 클릭해서 잡기, 안전모를 쓴 두더지는 그냥 두기", "color": Color("b08a5c"), "hue": -0.46},
 	"race": {"name": "레이싱", "hint": "A/D로 피하며 앞차를 앞지르기", "color": Color("ff8f5c"), "hue": 0.48},
+	"tetris": {"name": "테트리스", "hint": "A/D로 옮기고 W로 돌리기, S로 빨리 내리고 클릭·스페이스바로 떨어뜨리기", "color": Color("7d8cf0"), "hue": 0.06},
+	"soccer": {"name": "축구", "hint": "마우스나 WASD로 겨누고, 클릭·스페이스바를 눌렀다 놓아 차기", "color": Color("4fb07a"), "hue": -0.28},
+	"volley": {"name": "배구", "hint": "A/D로 움직이고 W로 뛰기, 뛰어올라 클릭하면 내리꽂기", "color": Color("f0a94a"), "hue": -0.42},
 	"wheel": {"name": "룰렛", "hint": "클릭해서 돌리고 한 번 더 클릭해서 멈추기", "color": Color("d99a1e"), "hue": -0.36},
 }
 ## 방향키의 순서. 리듬게임의 줄도 이 순서로 늘어선다.
@@ -45,6 +48,9 @@ static func make(kind_name: String) -> Machine:
 		"cups": return CupsTrial.new()
 		"mole": return MoleTrial.new()
 		"race": return RaceTrial.new()
+		"tetris": return TetrisTrial.new()
+		"soccer": return SoccerTrial.new()
+		"volley": return VolleyTrial.new()
 	return WheelTrial.new()
 
 
@@ -77,6 +83,12 @@ func _step(delta: float) -> void:
 		clock = 0.0
 		_begin()
 	_show(delta)
+
+
+## 시험 기계에는 크레딧을 받지 않는다.
+func pay() -> bool:
+	free_play = true
+	return super()
 
 
 func held(key_index: int) -> bool:

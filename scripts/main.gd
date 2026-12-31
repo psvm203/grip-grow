@@ -33,6 +33,8 @@ const FOV := 62.0
 const REACH_HEIGHT := 0.9
 ## 친구를 다시 건드릴 수 있을 때까지의 시간(밀리초).
 const WAVE_REST := 450
+## 호수 괴물을 처음 만나면 받는 스타. 톡 건드려 나오는 스타의 이만큼 배다.
+const LAKE_GIFT := 30
 ## 크레딧을 다시 던질 수 있을 때까지의 시간(초).
 const THROW_REST := 0.16
 ## 3인칭에서 카메라가 도는 중심의 높이와, 거기에서 물러나는 거리.
@@ -59,6 +61,7 @@ var exchange_show: ExchangeShow
 var shop: Shop
 var counter_show: CounterShow
 var together: Together
+var lake: LakeMonster
 var customer: Customer
 var hidden: HiddenDoll
 var showcase: Showcase
@@ -157,6 +160,9 @@ func _ready() -> void:
 	hud.settings.restart_requested.connect(_restart)
 	hud.settings.title_requested.connect(_to_title)
 	hud.trial_pressed.connect(_open_trials)
+	hud.trials.upgrades_asked.connect(func(on: bool) -> void: _practice("모든 업그레이드!" if on else "모든 업그레이드 해제!", Game.practice_upgrades.bind(on), true))
+	hud.trials.dolls_asked.connect(_collect_all)
+	hud.trials.place_asked.connect(func(place: int) -> void: _practice("기계 시험장" if place == Game.TRIAL_ROOM else Data.SHOPS[place], Game.practice_at.bind(place), place == Game.practice_place))
 	hud.drawer.closed.connect(leave)
 	hud.drawer.cell_changed.connect(func(index: int) -> void: cabinet.select(index))
 	Game.upgraded.connect(_on_upgraded)
@@ -258,6 +264,33 @@ func _open_trials() -> void:
 		hud.show_practice(true)
 		hud.refresh_all()
 		start_game())
+
+
+## 시험장에서 무엇을 바꾸고 가게를 다시 짓는다. stay이면 서 있던 자리로 돌아온다.
+func _practice(text: String, change: Callable, stay: bool) -> void:
+	hud.close_windows()
+	hud.transition(text, func() -> void:
+		leave()
+		var spot := player.global_position
+		var look := Vector2(look_yaw, look_pitch)
+		_clear_world()
+		change.call()
+		build_world()
+		if stay:
+			player.global_position = Vector3(spot.x, 0, spot.z)
+			player.reset_physics_interpolation()
+			turn_view(look.x, look.y)
+		hud.show_practice(true)
+		hud.refresh_all()
+		_play_music())
+
+
+func _collect_all() -> void:
+	Game.practice_dolls()
+	hud.close_windows()
+	hud.refresh_all()
+	hud.toast("모든 인형을 모았어요!", Color("8a6fd0"), "ui_album")
+	Sfx.play("cheer")
 
 
 func _show_title(notice := "") -> void:
@@ -366,7 +399,7 @@ func build_world() -> void:
 	var drawer := _add_station("drawer", "", "서랍장", Vector3(3.1, 2.4, 0.8), Vector3(0, 0, 1.5), 2.95, DRAWER_AT)
 	cabinet = DrawerCabinet.new()
 	drawer.add_child(cabinet)
-	if Game.practicing:
+	if Game.in_trial_room():
 		for kind in TrialMachine.KINDS:
 			_place_machine(kind)
 		_last_machine = TrialMachine.KINDS[0]
@@ -375,6 +408,13 @@ func build_world() -> void:
 			_place_machines(kind)
 	_place_turtle()
 	_place_luck()
+	lake = null
+	if shop.water:
+		lake = LakeMonster.create(shop.water)
+		lake.emerged.connect(func() -> void:
+			if lake.global_position.distance_to(player.global_position) < 8.0:
+				_punch = 1.6)
+		world.add_child(lake)
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, 0)
@@ -394,6 +434,9 @@ func build_world() -> void:
 func _gather_leftovers() -> void:
 	for key: String in Game.trays.keys():
 		var kind := machine_kind(key)
+		# 시험 기계의 출구에 놓인 인형은 시험장으로 돌아올 때까지 그대로 둔다.
+		if TrialMachine.KINDS.has(kind):
+			continue
 		var known: bool = Game.level("turtle") > 0 if key == Turtle.TRAY else Game.machine_keys(kind).has(key)
 		if not known and not Game.tray(key).is_empty():
 			Game.tray(kind if Data.KINDS.has(kind) and Game.has_machine(kind) else "claw").append_array(Game.tray(key))
@@ -497,8 +540,9 @@ static func machine_kind(key: String) -> String:
 static func slot(key: String, shop_level: int) -> Transform3D:
 	var trial := TrialMachine.KINDS.find(key)
 	if trial >= 0:
-		var side := 1.0 if trial < 5 else -1.0
-		return Transform3D(Basis.IDENTITY if side > 0.0 else Basis(Vector3.UP, PI), Vector3((trial % 5 - 2) * side * MACHINE_GAP, 0, BACK_Z if side > 0.0 else FRONT_Z))
+		var row := ceili(TrialMachine.KINDS.size() / 2.0)
+		var side := 1.0 if trial < row else -1.0
+		return Transform3D(Basis.IDENTITY if side > 0.0 else Basis(Vector3.UP, PI), Vector3((trial % row - (row - 1) / 2.0) * side * MACHINE_GAP, 0, BACK_Z if side > 0.0 else FRONT_Z))
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return int(Data.MACHINES[kind].shop) <= shop_level)
 	var x := (kinds.find(machine_kind(key)) - (kinds.size() - 1) / 2.0) * MACHINE_GAP
 	if key == machine_kind(key):
@@ -563,6 +607,9 @@ func _on_upgraded(id: String) -> void:
 		Sfx.play("move_shop")
 		hud.transition("", func() -> void:
 			leave()
+			if Game.practicing:
+				Game.practice_at(Game.level("shop"))
+				hud.show_practice(true)
 			build_world()
 			Game.save_game()
 			hud.refresh_all()
@@ -880,7 +927,12 @@ func _throw() -> void:
 		from = player.avatar.credit_place().origin + Vector3(0, 0.25, 0)
 	# 손은 눈보다 비켜 있으므로 바라보는 곳을 향해 던진다.
 	var speed := ThrownCredit.launch((_sight() - camera.global_basis.z * 7.0 - from).normalized())
-	world.add_child(ThrownCredit.create(from, speed, _strike))
+	var thrown := ThrownCredit.create(from, speed, _strike)
+	thrown.water = shop.water
+	thrown.sunk = func(at: Vector3) -> void:
+		lake.drop(1, at)
+		Net.hit("water", 0)
+	world.add_child(thrown)
 	Net.throw_credit(from, speed)
 	Sfx.play("throw", 0.0, 1.5)
 
@@ -897,9 +949,11 @@ func _strike(from: Vector3, way: Vector3, reach: float) -> bool:
 			Net.hit(what, randi() % 1000)
 			return true
 	var index := shop.aimed_toy(from, way, reach)
-	if index >= 0:
-		_poke_toy(index)
-	return index >= 0
+	# 분수대와 호수에는 맞지 않고 물에 빠진다.
+	if index < 0 or Shop.WATERS.has(shop.toys[index].kind):
+		return false
+	_poke_toy(index)
+	return true
 
 
 ## 크레딧에 맞으면 말을 하는 인형들: 이름 → 인형. 기계의 점원은 기계의 이름으로 부른다.
@@ -907,10 +961,47 @@ func hit_targets() -> Dictionary:
 	var result := {"customer": customer, "keeper": counter_show}
 	if turtle:
 		result.turtle = turtle
+	if lake and lake.up:
+		result.monster = lake
 	for key: String in machines:
 		if machines[key].clerk:
 			result[key] = machines[key].clerk
 	return result
+
+
+## 물에 빠진 크레딧이 number개가 되었다. 다 모이면 괴물이 던진 사람 쪽으로 나와 크레딧을 돌려준다. 처음 만났으면 스타도 준다.
+func feed_lake(number: int, by: int) -> void:
+	if lake == null or number == 0:
+		return
+	if number < LakeMonster.GOAL:
+		if number > 1:
+			lake.drop(number, lake.global_position)
+		return
+	var mine := by == Net.my_id()
+	var gift := number > LakeMonster.GOAL
+	var hand := Callable()
+	if mine and Game.level("card") == 0:
+		Game.add_credit(LakeMonster.GOAL)
+		hand = func() -> Transform3D: return Transform3D(Basis(), player.global_position + Vector3(0, 1.1, 0))
+	lake.rise(player.global_position if mine else together.place_of(by), gift, hand)
+	if gift:
+		await get_tree().create_timer(LakeMonster.BOIL + 3.0).timeout
+		if lake and mode != Mode.TITLE:
+			Sfx.play("cheer")
+			_rain_stars(14, lake.global_position + lake.global_basis.z * 1.4 + Vector3(0, 1.8, 0))
+			if not Net.is_guest():
+				Game.add_money(Data.nice(Game.tip_stars() * LAKE_GIFT))
+
+
+## 방 주인의 게임에서 물에 빠진 크레딧을 센다. 이 가게에서 괴물을 처음 만나면 GOAL보다 하나 많게 알려 스타를 준다.
+func count_drop() -> int:
+	if lake == null:
+		return 0
+	var number := lake.count()
+	if number == LakeMonster.GOAL and not Game.learned.has("monster"):
+		Game.learn("monster")
+		return number + 1
+	return number
 
 
 ## 누가 던진 크레딧에 맞아 화면이 움찔한다.

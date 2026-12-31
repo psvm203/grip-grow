@@ -12,6 +12,7 @@ var upgrades: UpgradeWindow
 var album: AlbumWindow
 var settings: SettingsWindow
 var together: TogetherWindow
+var trials: TrialWindow
 var looks: LooksWindow
 var drawer: DrawerPanel
 var ending: Ending
@@ -104,7 +105,8 @@ func _ready() -> void:
 	settings = SettingsWindow.new()
 	together = TogetherWindow.new()
 	looks = LooksWindow.new()
-	for window: GameWindow in [settings, together, looks]:
+	trials = TrialWindow.new()
+	for window: GameWindow in [settings, together, looks, trials]:
 		_root.add_child(window)
 		window.closed.connect(func() -> void: window_changed.emit())
 	together.room_opened.connect(func() -> void:
@@ -317,7 +319,7 @@ func _build_menu() -> void:
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(_menu)
-	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together], ["꾸미기", "ui_looks", "5", Ui.GOLD, open_looks]]:
+	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together], ["시험 도구", "ui_mission", "4", Ui.MINT, open_together], ["꾸미기", "ui_looks", "5", Ui.GOLD, open_looks]]:
 		var button := Ui.button("%s" % item[0], item[3], 19)
 		for state in ["normal", "hover", "pressed", "disabled"]:
 			var style := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
@@ -338,6 +340,7 @@ func _build_menu() -> void:
 			_dot = _add_dot(button)
 		elif item[2] == "2":
 			_album_dot = _add_dot(button)
+	show_practice(false)
 
 
 ## 단추 모서리에 볼 것이 있다고 알리는 점을 붙인다.
@@ -634,10 +637,12 @@ func show_title(has_save: bool, notice := "") -> void:
 
 
 ## 기계 시험장에서는 목표와 미션, 업그레이드, 도감, 함께하기를 감춘다.
+## 시험장에서는 함께하기 대신 시험 도구를 둔다. 미션은 방이 아닌 가게를 둘러볼 때만 보인다.
 func show_practice(on: bool) -> void:
-	(_missions.get_parent() as Control).visible = not on
-	for i: int in [0, 1, 3]:
-		(_menu.get_child(i) as Control).visible = not on
+	if _missions:
+		(_missions.get_parent() as Control).visible = not Game.in_trial_room()
+	(_menu.get_child(3) as Control).visible = not on
+	(_menu.get_child(4) as Control).visible = on
 
 
 func hide_title() -> void:
@@ -816,14 +821,14 @@ func _on_album(doll: int, step: int) -> void:
 
 # ------------------------------------------------------------------ 창
 func open_window() -> GameWindow:
-	for window: GameWindow in [upgrades, album, settings, together, looks, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, trials, ending]:
 		if window.visible:
 			return window
 	return null
 
 
 func close_windows() -> void:
-	for window: GameWindow in [upgrades, album, settings, together, looks, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, trials, ending]:
 		window.close()
 
 
@@ -836,13 +841,10 @@ func _toggle(window: GameWindow) -> void:
 
 
 func open_upgrades() -> void:
-	if not Game.practicing:
-		_toggle(upgrades)
+	_toggle(upgrades)
 
 
 func open_album() -> void:
-	if Game.practicing:
-		return
 	_album_dot.visible = false
 	_toggle(album)
 
@@ -852,8 +854,7 @@ func open_settings() -> void:
 
 
 func open_together() -> void:
-	if not Game.practicing:
-		_toggle(together)
+	_toggle(trials if Game.practicing else together)
 
 
 func open_looks() -> void:

@@ -432,6 +432,16 @@ func _ready() -> void:
 			counter._speak("이 인형은 정말 멋져요!\n많이 가져왔네요!")
 			await _wait(0.6)
 			await _shot("bubbles_%d" % i, "bubbles")
+	if _wants("lake") and main.lake:
+		main.player.global_position = main.shop.water.at + Vector3(1.6, 0, 4.4)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.3, -0.06)
+		await _wait(0.4)
+		await _shot("lake_0", "lake")
+		main.feed_lake(LakeMonster.GOAL + 1, Net.my_id())
+		for i in 4:
+			await _wait([1.25, 0.9, 1.3, 1.2][i])
+			await _shot("lake_%d" % (i + 1), "lake")
 	if _wants("throw"):
 		main.player.global_position = Vector3(0, 0, 0.8)
 		main.player.reset_physics_interpolation()

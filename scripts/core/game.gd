@@ -47,6 +47,9 @@ var started := false
 var visiting := false
 ## 기계 시험장에 와 있는지. 여기에서 한 일은 저장하지 않는다.
 var practicing := false
+## 시험장에서 있는 곳. TRIAL_ROOM이면 시험할 기계를 모아 둔 방이고, 0부터는 그 지역의 가게다.
+const TRIAL_ROOM := -1
+var practice_place := TRIAL_ROOM
 var _events_before := true
 var quitting := false
 
@@ -226,7 +229,7 @@ func is_max(id: String) -> bool:
 
 
 func has_machine(kind: String) -> bool:
-	return level("shop") >= int(Data.MACHINES[kind].shop)
+	return Data.MACHINES.has(kind) and level("shop") >= int(Data.MACHINES[kind].shop)
 
 
 ## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
@@ -1208,13 +1211,49 @@ func start_practice() -> void:
 	settings = kept
 	practicing = true
 	_events_before = events_enabled
-	events_enabled = false
-	for id: String in ["card", "shop"]:
-		levels[id] = 1
+	total_sold = 1
+	levels.card = 1
 	levels.speed = 3
 	levels.bag = 3
+	practice_at(TRIAL_ROOM)
 	for step: String in ["atm", "exchange", "pickup", "counter", "upgrade", "leave", "hider", "cheer", "fever"] + TrialMachine.KINDS:
 		learn(step)
+
+
+## 시험할 기계를 모아 둔 방에 있는지.
+func in_trial_room() -> bool:
+	return practicing and practice_place == TRIAL_ROOM
+
+
+## 시험장에서 다른 곳으로 옮긴다. 가게에서는 손님과 피버 타임 같은 일도 벌어진다.
+func practice_at(place: int) -> void:
+	practice_place = place
+	levels.shop = 1 if place == TRIAL_ROOM else place
+	events_enabled = _events_before and place != TRIAL_ROOM
+	_income_factor = -1.0
+
+
+## 시험장에서 모든 업그레이드를 한꺼번에 끝까지 올리거나 처음으로 되돌린다. 지금 있는 지역은 바꾸지 않는다.
+func practice_upgrades(on: bool) -> void:
+	if not practicing:
+		return
+	for item in Data.UPGRADES:
+		if item.id != "shop":
+			levels[item.id] = int(item.max) if on else 0
+	while bag.size() > bag_size():
+		bag.pop_back()
+	_income_factor = -1.0
+	money_changed.emit()
+
+
+## 시험장에서 도감을 가득 채운다.
+func practice_dolls() -> void:
+	if not practicing:
+		return
+	for doll in collected.size():
+		collected[doll] = maxi(collected[doll], Data.ALBUM_STEPS[-1])
+	_income_factor = -1.0
+	money_changed.emit()
 
 
 ## 내 가게로 돌아온다.

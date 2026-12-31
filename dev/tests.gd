@@ -2431,6 +2431,46 @@ func _check_throwing() -> void:
 	main.build_world()
 
 
+## 호수나 분수대에 크레딧을 여러 번 던져 넣으면 괴물이 튀어나와 돌려준다.
+func _test_lake() -> void:
+	await open_game()
+	main.start_game()
+	# 제목 화면에서 눈높이까지 내려오기를 기다린다.
+	await wait(1.5)
+	for shop: int in [2, 4]:
+		Game.reset()
+		Game.levels.shop = shop
+		main.build_world()
+		await wait(0.2)
+		var lake: LakeMonster = main.lake
+		check(lake != null and not lake.up, "%s에는 물이 있다" % Data.SHOPS[shop])
+		if lake == null:
+			continue
+		for round_ in 2:
+			var money := Game.money
+			Game.coins = LakeMonster.GOAL
+			var spot: Vector3 = main.shop.water.at + Vector3(0, 0, 4.6)
+			main.player.global_position = spot
+			main.player.reset_physics_interpolation()
+			main.turn_view(0.0, -0.2)
+			await wait(0.2)
+			for i in LakeMonster.GOAL:
+				check(not lake.up, "%d개로는 나오지 않는다" % i)
+				main.turn_view(0.0, -0.2)
+				await click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+				await wait(0.75)
+			check(await until(func() -> bool: return lake.up, 2.0), "%s에서 크레딧 %d개를 던져 넣으면 괴물이 나온다" % [Data.SHOPS[shop], LakeMonster.GOAL])
+			same(Game.coins, LakeMonster.GOAL, "크레딧은 돌려준다")
+			await until(func() -> bool: return lake.is_aimed(main._sight(), (lake._body.to_global(Vector3(0, 0.8, 0)) - main._sight()).normalized(), 9.0), 3.0)
+			check(main.hit_targets().has("monster"), "나와 있는 동안에는 크레딧에 맞는다")
+			Net.hit("monster", 1)
+			check(await until(func() -> bool: return not lake.up, 9.0), "다시 물속으로 들어간다")
+			same(Game.money > money, round_ == 0, "스타는 처음 만났을 때만 준다")
+	Game.reset()
+	main.build_world()
+	check(main.lake == null, "골목에는 물이 없다")
+
+
 ## V를 누르면 3인칭으로 바뀌고, 카메라는 벽을 뚫지 않는다.
 func _check_view() -> void:
 	await wait(0.2)
@@ -2857,7 +2897,7 @@ func _test_trials() -> void:
 	main.hud.trial_pressed.emit()
 	check(await until(func() -> bool: return Game.practicing and main.mode == main.Mode.WALK, 4.0), "기계 시험장에 들어간다")
 	await wait(1.0)
-	same(main.machines.keys(), TrialMachine.KINDS as Array, "시험할 기계 10대가 모두 있다")
+	same(main.machines.keys(), TrialMachine.KINDS as Array, "시험할 기계가 모두 있다")
 	for kind: String in TrialMachine.KINDS:
 		await stand_at(kind)
 		await click()
@@ -2876,11 +2916,42 @@ func _test_trials() -> void:
 		await press("back")
 		check(main.current == null, "%s에서 나온다" % kind)
 	same(Game.coins, 0, "시험장에서는 크레딧을 쓰지 않는다")
+	await _test_trial_tools()
 	Game.save_game()
 	main.hud.settings.title_requested.emit()
 	check(await until(func() -> bool: return not Game.practicing and main.hud.title_open(), 4.0), "제목 화면으로 돌아온다")
 	await wait(0.5)
 	same([Game.money, Game.total_dolls, main.machines.keys()], [321.0, 5, ["claw"]], "하던 가게는 그대로다")
+
+
+## 시험 도구: 업그레이드와 도감을 한꺼번에 채우고 비우며 여러 지역을 둘러본다.
+func _test_trial_tools() -> void:
+	var tools: TrialWindow = main.hud.trials
+	var levels_of := func() -> Array: return Data.UPGRADES.filter(func(item: Dictionary) -> bool: return item.id != "shop").map(func(item: Dictionary) -> int: return Game.level(item.id))
+	var most := Data.UPGRADES.filter(func(item: Dictionary) -> bool: return item.id != "shop").map(func(item: Dictionary) -> int: return int(item.max))
+	await press("menu_together")
+	check(tools.visible and not main.hud.together.visible, "시험장에서는 4번이 시험 도구다")
+	tools.dolls_asked.emit()
+	same(Game.album_progress(), 1.0, "모든 인형 수집")
+	check(not tools.visible, "고르면 창이 닫힌다")
+	tools.upgrades_asked.emit(true)
+	check(await until(func() -> bool: return levels_of.call() == most and main.turtle != null, 4.0), "모든 업그레이드")
+	same(main.machines.keys(), TrialMachine.KINDS as Array, "업그레이드해도 시험장에 그대로 있다")
+	await wait(1.6)
+	tools.place_asked.emit(6)
+	check(await until(func() -> bool: return Game.level("shop") == 6 and main.machines.size() == Data.KINDS.size() * 2, 4.0), "우주로 가면 기계가 두 대씩 있다")
+	same(levels_of.call(), most, "옮겨도 업그레이드는 그대로다")
+	await wait(1.6)
+	await press("menu_upgrade")
+	check(main.hud.upgrades.visible, "시험장에서도 업그레이드 창을 연다")
+	main.hud.close_windows()
+	tools.upgrades_asked.emit(false)
+	check(await until(func() -> bool: return levels_of.call().max() == 0 and main.machines.size() == Data.KINDS.size() and main.turtle == null, 4.0), "모든 업그레이드 해제")
+	same(Game.level("shop"), 6, "해제해도 있던 지역에 그대로 있다")
+	await wait(1.6)
+	tools.place_asked.emit(Game.TRIAL_ROOM)
+	check(await until(func() -> bool: return Game.in_trial_room() and main.machines.keys() == Array(TrialMachine.KINDS), 4.0), "시험장으로 돌아온다")
+	await wait(1.6)
 
 
 # ------------------------------------------------------------------ 오래 놀기

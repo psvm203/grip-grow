@@ -279,8 +279,79 @@ def truck():
     return mix(2.7, *layers)
 
 
+def heavy():
+    """크게 한 방 들어가는 소리: 묵직하게 울리고 바람이 스친다."""
+    return echo(mix(0.45, (0, sweep(240, 38, 0.26) * np.exp(-times(0.26) * 11), 1.0), (0, noise(0.09, 38, 9), 0.9), (0.0, noise(0.03, 120, 1), 0.3)), 0.07, 0.16, 2)
+
+
+def launch():
+    """위로 띄우는 소리: 휙 치솟는다."""
+    t = times(0.34)
+    whoosh = noise(0.34, 5, 5) * np.sin(np.pi * np.minimum(1, t / 0.34)) ** 1.5
+    return mix(0.5, (0, sweep(170, 760, 0.3, 0.7) * np.exp(-times(0.3) * 7), 0.7), (0.0, whoosh, 0.8), (0, sweep(260, 60, 0.12) * np.exp(-times(0.12) * 22), 0.9))
+
+
+def guard():
+    """장갑으로 막는 소리: 툭 하고 짧게 울린다."""
+    return mix(0.22, (0, sweep(420, 210, 0.1) * np.exp(-times(0.1) * 34), 0.8), (0, noise(0.05, 80, 5), 0.8), (0.005, bell(74, 0.2, 0.4), 0.12))
+
+
+def whistle():
+    """심판의 호루라기."""
+    t = times(0.42)
+    trill = 1 + 0.35 * np.sin(2 * np.pi * 34 * t)
+    tone = np.sin(2 * np.pi * (2350 + 60 * np.sin(2 * np.pi * 34 * t)) * t) * trill + 0.25 * noise(0.42, 0.1, 2)
+    return mix(0.46, (0, tone * np.minimum(1, t * 60) * np.minimum(1, (0.42 - t) * 30), 0.6))
+
+
+def kick_ball():
+    """공을 뻥 차는 소리."""
+    return mix(0.35, (0, sweep(330, 72, 0.2) * np.exp(-times(0.2) * 15), 1.0), (0, noise(0.03, 110, 3), 0.55))
+
+
+def spike():
+    """배구공을 세게 내리꽂는 소리."""
+    return echo(mix(0.35, (0, noise(0.05, 60, 2), 0.7), (0, sweep(520, 120, 0.14) * np.exp(-times(0.14) * 20), 1.0)), 0.06, 0.18, 2)
+
+
+def lines():
+    """블록 한 줄이 사라지는 소리: 또로롱 올라간다."""
+    return echo(mix(0.7, *[(i * 0.055, bell(note, 0.6), 0.6) for i, note in enumerate((72, 76, 79, 84, 88))]), 0.13, 0.25, 2)
+
+
+def bubbles():
+    """물속에서 방울이 보글보글 올라온다."""
+    layers = []
+    for i in range(16):
+        low = rng.uniform(260, 520)
+        long = rng.uniform(0.05, 0.1)
+        layers.append((i * 0.055 + rng.uniform(0, 0.03), sweep(low, low * rng.uniform(1.6, 2.4), long) * np.sin(np.pi * times(long) / long), rng.uniform(0.3, 0.8)))
+    return mix(1.1, *layers)
+
+
+def splash():
+    """커다란 것이 물 밖으로 솟구치는 소리."""
+    t = times(1.1)
+    spray = noise(1.1, 2.6, 3) * np.minimum(1, t * 30)
+    layers = [(0, sweep(180, 46, 0.35) * np.exp(-times(0.35) * 8), 1.0), (0.0, spray, 1.1)]
+    for i in range(18):
+        low = rng.uniform(600, 1500)
+        layers.append((0.35 + rng.uniform(0, 0.7), sweep(low, low * 1.7, 0.05) * np.sin(np.pi * times(0.05) / 0.05), rng.uniform(0.08, 0.25)))
+    return mix(1.3, *layers)
+
+
+def roar():
+    """호수의 괴물이 귀엽게 우는 소리: 뿌우우."""
+    t = times(0.95)
+    pitch = 150 + 95 * np.sin(np.pi * np.minimum(1, t / 0.95)) + 7 * np.sin(2 * np.pi * 7 * t)
+    phase = 2 * np.pi * np.cumsum(pitch) / RATE
+    body = sum(np.sin(phase * k + 0.5 * np.sin(phase)) / k ** 1.3 for k in range(1, 8))
+    return echo(mix(1.0, (0, body * np.minimum(1, t * 14) * np.minimum(1, (0.95 - t) * 8), 0.6)), 0.14, 0.2, 2)
+
+
 SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle, coin_hit,
-          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet, roll, pins, punch, crack, truck]
+          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet, roll, pins, punch, crack, truck,
+          heavy, launch, guard, whistle, kick_ball, spike, lines, bubbles, splash, roar]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

@@ -643,6 +643,8 @@ func hit(what: String, line: int) -> void:
 
 
 func _pass_hit(what: String, line: int, by: int) -> void:
+	if what == "water" and stage:
+		line = stage.count_drop()
 	_tell(_struck, [what, line, by])
 	if stage:
 		stage.show_hit(what, line, by)

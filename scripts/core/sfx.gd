@@ -63,6 +63,7 @@ const MADE := {
 	"fanfare_new": -7.0, "fanfare_rare": -6.0, "fanfare_shiny": -4.0, "fever_start": -4.0, "fever_end": -8.0,
 	"order_come": -7.0, "order_done": -6.0, "balloon_pop": -5.0, "squeeze": -6.0, "hello": -6.0, "clap": -9.0, "rattle": -7.0, "coin_hit": -5.0,
 	"roll": -9.0, "pins": -5.0, "punch": -5.0, "crack": -4.0, "truck": -8.0,
+	"heavy": -3.0, "launch": -5.0, "guard": -7.0, "whistle": -10.0, "kick_ball": -5.0, "spike": -4.0, "lines": -5.0, "bubbles": -8.0, "splash": -4.0, "roar": -5.0,
 }
 ## 배경음악의 크기(dB)와 곡이 바뀌는 데 걸리는 시간(초).
 const MUSIC_VOLUME := -8.5

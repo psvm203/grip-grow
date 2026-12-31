@@ -9,9 +9,12 @@ const SKY := 7.5
 ## 천장에 머리가 닿지 않게 비워 두는 높이(m).
 const HEAD := 1.6
 
-const FOUNTAIN := Vector3(-8.5, 0, 0.2)
-## 분수대가 있는 가게.
-const FOUNTAIN_LEVEL := 2
+## 물이 있는 가게: 쇼핑몰의 분수대와 놀이공원의 호수. 던진 크레딧이 빠지고, 여러 번 빠지면 괴물이 나온다.
+## at: 가운데, wide: 물의 가로와 세로 반지름, rim: 가장자리의 두께, surface: 물의 높이, size와 aside: 괴물의 크기와 가운데에서 비켜난 거리, shore: 뱉은 크레딧이 떨어지는 곳까지.
+const WATERS := {
+	"fountain": {"at": Vector3(-8.5, 0, 0.2), "wide": Vector2(1.17, 1.17), "rim": 0.36, "surface": 0.41, "size": 0.72, "aside": 0.68, "shore": 1.2},
+	"lake": {"at": Vector3(-8.5, 0, 0.2), "wide": Vector2(1.9, 1.52), "rim": 0.3, "surface": 0.13, "size": 1.35, "aside": 0.15, "shore": 2.3},
+}
 
 const THEMES: Array[Dictionary] = [
 	{ # 골목
@@ -51,6 +54,7 @@ const POKES := {
 	"trash_cans": ["clunk", 1.3, "cfe3ea"], "crates": ["bonk", 0.8, "f3d3a4"], "bench": ["bounce", 1.2, "f3d3a4"],
 	"planter": ["plop", 1.1, "a9e3b0"], "lamp_post": ["ching", 0.8, "fff0b3"], "gumball": ["clink", 0.7, "ffb3cb"], "arcade": ["beep", 1.0, "b9a7f5"],
 	"dance_machine": ["cheer", 1.2, "ff9fc6"], "vending": ["dispense", 0.8, "a9d8f5"], "fountain": ["hop", 0.7, "a9e0fa"],
+	"lake": ["plop", 0.6, "a9e0fa"],
 	"mannequin": ["talk", 0.6, "f7d9c9"], "balloon_cart": ["spring", 0.7, "ffc2da"], "moon_rock": ["bounce", 0.7, "d3c7f5"],
 	"rocket": ["beep", 0.8, "ffc2da"], "fish_tank": ["plop", 0.8, "bfe9ff"], "coral": ["plop", 1.3, "ffb9a8"],
 	"clam": ["ching", 1.2, "fffaf2"], "submarine": ["beep", 0.6, "ffe28a"], "lollipop_tree": ["spring", 1.2, "ffb3d1"],
@@ -66,6 +70,8 @@ const STAR_REST: Array[float] = [150.0, 320.0]
 var level := 0
 ## 건드릴 수 있는 소품: {node, jelly, box(소품 기준), kind, rest(별이 다시 숨기까지 남은 시간)}
 var toys: Array[Dictionary] = []
+## 물이 있으면 WATERS의 하나.
+var water := {}
 var _spinners: Array[Dictionary] = []
 ## 떠다니는 것: {node, home, sway(좌우로 오가는 거리), rise(위아래로 오가는 거리), speed, phase, swims(가는 쪽을 바라보는지)}
 var _floaters: Array[Dictionary] = []
@@ -281,11 +287,16 @@ func _block(node: MeshInstance3D) -> StaticBody3D:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
-	var form := BoxShape3D.new()
-	form.size = box.size * node.scale
-	shape.shape = form
 	body.add_child(shape)
-	body.position = node.position + node.basis.orthonormalized() * (box.get_center() * node.scale)
+	if water and node.position == water.at and node.scale == Vector3.ONE:
+		# 호수는 둥근 물가를 따라 막는다.
+		shape.shape = node.mesh.create_convex_shape(true, true)
+		body.position = node.position
+	else:
+		var form := BoxShape3D.new()
+		form.size = box.size * node.scale
+		shape.shape = form
+		body.position = node.position + node.basis.orthonormalized() * (box.get_center() * node.scale)
 	body.rotation = node.rotation
 	add_child(body)
 	return body
@@ -428,7 +439,8 @@ func _arcade() -> void:
 
 func _mall() -> void:
 	_banner("쇼핑몰", Vector3(0, 4.3, -7.3), Color("9c82ea"))
-	_prop("fountain", FOUNTAIN, 0.0, 0.9)
+	water = WATERS.fountain
+	_prop("fountain", water.at, 0.0, 0.9)
 	for i in 3:
 		_pair("mannequin", Vector3(16.4, 0, -2.9 + i * 1.3), -80.0)
 	_pair("planter", Vector3(7.6, 0, -6.85))
@@ -507,6 +519,8 @@ func _park() -> void:
 	wheel.position.y = -0.2
 	_spin(_prop("carousel", Vector3(9.5, 0, -12.8), 0.0, 1.5), Vector3.UP, 0.35)
 	_pair("balloon_cart", Vector3(16.1, 0, -2.2), -60.0)
+	water = WATERS.lake
+	_prop("lake", water.at)
 	for side: float in [-1.0, 1.0]:
 		_kenney("racing/decoration-tents", Vector3(side * 19.5, 0, -12.5), 0.0, 1.0)
 		_kenney("racing/decoration-tents", Vector3(side * 11.0, 0, 13.0), 180.0, 1.0)

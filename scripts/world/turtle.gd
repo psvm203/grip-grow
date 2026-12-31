@@ -21,7 +21,7 @@ const WHEEL := 0.19
 const LOAD_TIME := 0.22
 const SHOWN := 14
 ## 넓은 곳을 가로지를 때 분수대에서 이만큼(m) 떨어진다.
-const FOUNTAIN_GAP := 2.7
+const WATER_GAP := 1.35
 
 ## 기계 이름 → 기계. main이 갖고 있는 것을 함께 쓴다.
 var machines := {}
@@ -273,7 +273,7 @@ static func stop_at(machine: Machine) -> Vector3:
 	return machine.to_global(Vector3(Machine.TRAY_AT.x, 0, LANE)) * Vector3(1, 0, 1)
 
 
-## 갈 길을 정한다. 뒤로 돌아설 때는 가게 안쪽으로 둥글게 돌아 수레와 엉키지 않게 하고, 분수대는 비켜 간다.
+## 갈 길을 정한다. 뒤로 돌아설 때는 가게 안쪽으로 둥글게 돌아 수레와 엉키지 않게 하고, 분수대와 호수는 비켜 간다.
 func _plan(goal: Vector3) -> void:
 	_path.clear()
 	var from := global_position
@@ -282,10 +282,11 @@ func _plan(goal: Vector3) -> void:
 		var side := Vector3(0, 0, -signf(from.z)) if absf(global_basis.z.x) > 0.5 else Vector3(signf(way.x) if way.x != 0.0 else 1.0, 0, 0)
 		from += side * 1.0 + global_basis.z * 0.35
 		_path.append(from)
-	if shop and shop.level == Shop.FOUNTAIN_LEVEL:
-		var near := Geometry3D.get_closest_point_to_segment(Shop.FOUNTAIN, from, goal)
-		if near.distance_to(Shop.FOUNTAIN) < FOUNTAIN_GAP:
-			_path.append(Shop.FOUNTAIN + Vector3(FOUNTAIN_GAP + 0.3, 0, 0))
+	if shop and shop.water:
+		var middle: Vector3 = shop.water.at
+		var gap: float = shop.water.wide.x + WATER_GAP
+		if Geometry3D.get_closest_point_to_segment(middle, from, goal).distance_to(middle) < gap:
+			_path.append(middle + Vector3(gap + 0.3, 0, 0))
 	_path.append(goal)
 
 
