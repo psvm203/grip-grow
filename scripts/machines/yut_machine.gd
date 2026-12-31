@@ -64,6 +64,8 @@ var _button: MeshInstance3D
 var _stop_label: Label3D
 var _press := 0.0
 var _pop_shield := 0.0
+## 아직 상품에 적용하지 않은 '높은 등급 확률'의 단계 수.
+var _raises := 0
 var _painted := ""
 
 
@@ -117,7 +119,7 @@ func _build() -> void:
 	_stop_label.rotation.x = -PI / 2
 	_button.add_child(_stop_label)
 	_roll_cleared()
-	shield = Game.level("yut_shield")
+	shield = level("yut_shield")
 
 
 # ------------------------------------------------------------------ 규칙
@@ -147,7 +149,7 @@ static func steps_of(faces: int) -> int:
 
 
 func pace() -> float:
-	return Game.boost("yut_speed") * Game.rush()
+	return boost("yut_speed") * Game.rush()
 
 
 func busy() -> bool:
@@ -158,7 +160,7 @@ func busy() -> bool:
 func _roll_cleared() -> void:
 	var numbers := range(1, PRIZES + 1)
 	numbers.shuffle()
-	cleared.assign(numbers.slice(0, Data.CLEAR_COUNT[Game.level("yut_clear")]))
+	cleared.assign(numbers.slice(0, Data.CLEAR_COUNT[level("yut_clear")]))
 	cleared.sort()
 
 
@@ -260,7 +262,7 @@ func _reset_game() -> void:
 	playing = false
 	at = 0
 	_left = 0
-	shield = Game.level("yut_shield")
+	shield = level("yut_shield")
 	_roll_cleared()
 	_enter(State.READY)
 
@@ -317,15 +319,27 @@ func _raise_prizes() -> void:
 
 
 func _on_upgraded(id: String) -> void:
-	super(id)
-	if mirror:
-		return
 	if id == "luck":
+		_raises += 1
+	super(id)
+
+
+func _concerns(id: String) -> bool:
+	return id == "luck" or super(id)
+
+
+func _apply_levels() -> void:
+	if mirror:
+		_raises = 0
+		return
+	while _raises > 0:
+		_raises -= 1
 		_raise_prizes()
-	elif not playing and id == "yut_clear":
+	if playing:
+		return
+	shield = level("yut_shield")
+	if cleared.size() != Data.CLEAR_COUNT[level("yut_clear")]:
 		_roll_cleared()
-	elif not playing and id == "yut_shield":
-		shield = Game.level("yut_shield")
 
 
 # ------------------------------------------------------------------ 모습
@@ -484,7 +498,7 @@ func view() -> Transform3D:
 ## 움직이는 중이면 끝까지 움직인 결과를 적는다.
 func _save_state() -> Dictionary:
 	if on_shift:
-		var saved := {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": Game.level("yut_shield"), "faces": _faces}
+		var saved := {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
 		saved.merge(_kept, true)
 		saved.erase("wins")
 		return saved
@@ -502,7 +516,7 @@ func _save_state() -> Dictionary:
 		place += 1 if place < SQUARES else -1
 		guard -= 1
 	if not on:
-		return {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": Game.level("yut_shield"), "faces": _faces}
+		return {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
 	return {"prizes": prizes.duplicate(), "at": place, "playing": true, "cleared": cleared.duplicate(), "shield": guard, "faces": _faces}
 
 
@@ -525,7 +539,7 @@ func _load_state(data: Dictionary) -> void:
 		if int(number) >= 1 and int(number) <= PRIZES and not numbers.has(int(number)):
 			numbers.append(int(number))
 	cleared = numbers
-	if is_deadly(at) or (not playing and cleared.size() != Data.CLEAR_COUNT[Game.level("yut_clear")]):
+	if is_deadly(at) or (not playing and cleared.size() != Data.CLEAR_COUNT[level("yut_clear")]):
 		_reset_game()
 
 

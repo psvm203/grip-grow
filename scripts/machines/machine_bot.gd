@@ -152,7 +152,7 @@ func _drive_clip(clip: ClipMachine) -> void:
 
 
 func _drive_gun(gun: GunMachine, delta: float) -> void:
-	if gun.loading() >= 0.0 or gun.busy() and gun.ammo == 0:
+	if gun.is_loading() or gun.busy() and gun.ammo == 0:
 		_target = Vector2.INF
 		_think = think_time
 		return

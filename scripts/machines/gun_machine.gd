@@ -49,28 +49,28 @@ func _build_tool() -> void:
 
 
 func cork_total() -> int:
-	return Data.CORK_COUNT[Game.level("gun_count")]
+	return Data.CORK_COUNT[level("gun_count")]
 
 
 func cork_speed() -> float:
-	return 7.5 * Game.boost("gun_power")
+	return 7.5 * boost("gun_power")
 
 
 func cork_radius() -> float:
-	return 0.03 * Game.boost("gun_size")
+	return 0.03 * boost("gun_size")
 
 
 ## 다 쏜 코르크를 모두 다시 채우는 시간.
 func reload_time() -> float:
-	return 3.0 * Game.boost("gun_reload")
+	return 3.0 * boost("gun_reload")
 
 
 func sway_size() -> float:
-	return 0.1 * Game.boost("gun_steady")
+	return 0.1 * boost("gun_steady")
 
 
 func shot_power() -> float:
-	return Game.boost("gun_power")
+	return boost("gun_power")
 
 
 func busy() -> bool:
@@ -195,7 +195,7 @@ func _hit_something(cork: Dictionary) -> bool:
 				_strike(toy, at, cork.power)
 		sound.emit("hit")
 		impact.emit(at, 0.8 if at.y > toy_center(hits[0]).y + size * 0.05 else 0.4, Color("ffe9a0"))
-		if not cork.bounced and Game.level("gun_bounce") > 0:
+		if not cork.bounced and level("gun_bounce") > 0:
 			cork.bounced = true
 			if _bounce(cork, hits):
 				return true
@@ -355,13 +355,12 @@ func _draw(delta: float) -> void:
 
 func shots() -> Array[int]:
 	var total := cork_total()
-	if _loading:
-		return [floori(loading() * total), total]
-	return [ammo if _in_attempt else total, total]
+	return [ammo if _in_attempt or _loading else total, total]
 
 
-func loading() -> float:
-	return 1.0 - _reload / reload_time() if _loading else -1.0
+## 다 쏜 코르크를 장전하는 중인지.
+func is_loading() -> bool:
+	return _loading
 
 
 func uses_mouse() -> bool:

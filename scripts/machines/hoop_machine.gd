@@ -128,21 +128,21 @@ func _build() -> void:
 
 # ------------------------------------------------------------------ 규칙
 func ball_total() -> int:
-	return Data.BALL_COUNT[Game.level("hoop_count")]
+	return Data.BALL_COUNT[level("hoop_count")]
 
 
 func rim_radius() -> float:
-	return RIM * Game.boost("hoop_size")
+	return RIM * boost("hoop_size")
 
 
 func reload_time() -> float:
-	return 1.3 * Game.boost("hoop_reload")
+	return 1.3 * boost("hoop_reload")
 
 
 ## 골대가 1초에 움직이는 정도(라디안). 귀한 인형이 앉으면 빨라진다.
 func hoop_rate() -> float:
 	var grade: int = Data.DOLLS[rider].grade if rider >= 0 else 0
-	return PACE / SWING * Game.boost("hoop_slow") * (1.0 + 0.1 * grade)
+	return PACE / SWING * boost("hoop_slow") * (1.0 + 0.1 * grade)
 
 
 func goals_needed() -> int:
@@ -325,7 +325,7 @@ func _fly(ball: Dictionary, delta: float) -> void:
 		# 자석은 공이 림 높이에 닿을 때 골대 가운데에 오도록 당긴다.
 		var time := maxf(0.04, (vel.y + sqrt(vel.y * vel.y + 2.0 * GRAVITY * (at.y - RIM_Y))) / GRAVITY)
 		var need := (flat + Vector2(vel.x - hoop_speed, vel.z) * time) * -2.0 / (time * time)
-		need = need.limit_length(MAGNET * Game.level("hoop_magnet"))
+		need = need.limit_length(MAGNET * level("hoop_magnet"))
 		vel += Vector3(need.x, 0, need.y) * delta
 	var before := at.y
 	at += vel * delta
@@ -415,7 +415,7 @@ func _score() -> void:
 		return
 	_scores = (_scores + 1) % 256
 	goals += 1 + hot
-	hot = mini(hot + 1, Game.level("hoop_fire"))
+	hot = mini(hot + 1, level("hoop_fire"))
 	_in_a_row += 1
 	trick("streak_hoop", _in_a_row)
 	if hot > 0:
@@ -599,7 +599,7 @@ func _load_state(data: Dictionary) -> void:
 		crowd[i] = _known(saved[i])
 	ammo = clampi(int(data.get("ammo", 0)), 0, ball_total())
 	_in_attempt = ammo > 0
-	hot = clampi(int(data.get("hot", 0)), 0, Game.level("hoop_fire"))
+	hot = clampi(int(data.get("hot", 0)), 0, level("hoop_fire"))
 	_phase = wrapf(float(data.get("phase", 0.0)), -PI, PI)
 
 
@@ -620,7 +620,7 @@ func _round() -> Dictionary:
 func _set_round(saved: Dictionary) -> void:
 	ammo = mini(int(saved.get("ammo", 0)), ball_total())
 	_in_attempt = ammo > 0
-	hot = mini(int(saved.get("hot", 0)), Game.level("hoop_fire"))
+	hot = mini(int(saved.get("hot", 0)), level("hoop_fire"))
 	_in_a_row = int(saved.get("row", 0))
 	charge = -1.0
 	_reload = 0.0
