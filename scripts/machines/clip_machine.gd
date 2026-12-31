@@ -85,13 +85,13 @@ func _make_pin(at: float) -> Pin:
 	return pin
 
 
-## 인형이 바로 떨어지는 반폭(m). 등급이 높으면 좁아진다.
+## 인형이 바로 떨어지는 반폭(m). 등급이 높으면 좁아진다. 고리가 빨리 도는 피버 타임에는 그만큼 넓어진다.
 func exact_half(grade: int) -> float:
-	return 0.0145 * Game.boost("clip_arrow") * (1.0 - 0.09 * grade)
+	return 0.0145 * Game.boost("clip_arrow") * (1.0 - 0.09 * grade) * Game.rush()
 
 
 func near_half() -> float:
-	return 0.095 + 0.008 * Game.level("clip_arrow")
+	return (0.095 + 0.008 * Game.level("clip_arrow")) * Game.rush()
 
 
 ## 빗맞혔을 때 한 번에 벌어지는 정도(최대 1).
@@ -105,7 +105,7 @@ func busy() -> bool:
 
 ## 시간에 따라 빨라졌다 느려진다.
 func ring_speed() -> float:
-	return SPEED * (1.0 + 0.35 * sin(_time * 0.9) + 0.12 * sin(_time * 2.3))
+	return SPEED * (1.0 + 0.35 * sin(_time * 0.9) + 0.12 * sin(_time * 2.3)) * Game.rush()
 
 
 func pin_angle(slot: int) -> float:
@@ -113,14 +113,13 @@ func pin_angle(slot: int) -> float:
 
 
 func _apply_levels() -> void:
-	_zone.scale.x = exact_half(0) * 2.0
 	_arrow.scale = Vector3.ONE * (0.8 + 0.12 * Game.level("clip_arrow"))
 
 
 func _step(delta: float) -> void:
 	_turn(delta)
 	if _in_attempt:
-		_cool -= delta
+		_cool -= delta * Game.rush()
 		if _cool <= 0.0 and not pins.any(func(pin: Pin) -> bool: return pin.falling):
 			_in_attempt = false
 			finish_attempt()
@@ -140,6 +139,7 @@ func _draw(delta: float) -> void:
 	for pin in pins:
 		_step_pin(pin, delta)
 	_arrow.position = Vector3(0, RING_Y + 0.24 - _arrow_kick * 0.06, CENTER_Z + RING + 0.03)
+	_zone.scale.x = exact_half(0) * 2.0
 	_zone.position = _arrow.position + Vector3(0, -0.14 * _arrow.scale.y, 0.02)
 
 
@@ -187,7 +187,7 @@ func _step_pin(pin: Pin, delta: float) -> void:
 	if pin.doll < 0:
 		if mirror:
 			return
-		pin.wait -= delta
+		pin.wait -= delta * Game.rush()
 		if pin.wait <= 0.0:
 			_hang(pin, next_doll(), 0.0)
 			pin.pop = 0.0

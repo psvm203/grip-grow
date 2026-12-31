@@ -199,7 +199,11 @@ static func bar(color: Color, height := 14.0) -> ProgressBar:
 	node.custom_minimum_size.y = height
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.add_theme_stylebox_override("background", box(Color("eee4f0"), int(height / 2), 0))
-	node.add_theme_stylebox_override("fill", box(color, int(height / 2), 0))
+	# 아주 조금 찼을 때도 둥근 테두리 밖으로 삐져나오지 않게, 채운 부분의 폭을 높이보다 좁히지 않는다.
+	var fill := box(color, int(height / 2), 0)
+	fill.content_margin_left = height / 2
+	fill.content_margin_right = height / 2
+	node.add_theme_stylebox_override("fill", fill)
 	return node
 
 

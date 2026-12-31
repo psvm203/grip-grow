@@ -1,14 +1,12 @@
 class_name HiddenDoll
 extends Node3D
-## 숨바꼭질하는 인형. 소품 뒤에 숨어 킥킥 웃으며 고개를 내밀었다 숨고, 클릭하면 들켜서 뛰어나온다.
+## 숨바꼭질하는 인형. 소리 없이 소품 뒤에 숨어 고개를 내밀었다 숨고, 클릭하면 들켜서 뛰어나온다.
 
 const SIZE := 0.62
 const REACH := 6.0
 ## 고개를 한 번 내밀었다 숨는 데 걸리는 시간(초)과, 그 가운데 고개를 내밀고 있는 비율.
 const CYCLE := 3.2
 const PEEK := 0.5
-## 이보다 멀면 웃음소리가 거의 들리지 않는다.
-const EAR := 16.0
 ## 숨지 않는 소품. 가늘거나 구석에 있어 찾기 어렵다.
 const BARE := ["lamp_post", "rocket"]
 ## 높거나 가는 소품에서는 위가 아니라 옆으로 고개를 내민다.
@@ -16,14 +14,12 @@ const SLIM := ["mannequin", "pencils", "balloon_cart", "fountain"]
 
 var id := 0
 var leaving := false
-## 웃음소리를 들을 사람의 위치.
-var ear := Vector3.ZERO
 
 var _toy := {}
 var _body: MeshInstance3D
 var _spot := AABB()
 var _age := 0.0
-var _laughs := 0
+var _peeks := 0
 var _up := 0.0
 var _tween: Tween
 
@@ -68,12 +64,9 @@ func _process(delta: float) -> void:
 	var turn := fposmod(_age, CYCLE) / CYCLE
 	_up = smoothstep(0.0, 0.12, turn) * smoothstep(PEEK + 0.12, PEEK, turn)
 	_place()
-	if int(_age / CYCLE) >= _laughs:
-		_laughs += 1
+	if int(_age / CYCLE) >= _peeks:
+		_peeks += 1
 		_toy.jelly.kick(1.0)
-		var far := global_position.distance_to(ear)
-		if far < EAR:
-			Sfx.play("giggle", -far, randf_range(0.94, 1.08))
 
 
 ## from에서 way 쪽을 볼 때 숨은 인형이나 그 소품을 바라보고 있는지.

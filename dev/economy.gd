@@ -15,8 +15,6 @@ const YUT_DOLLS := 0.4
 const ATM_TO_EXCHANGE := 8.5
 ## 손님이 주문한 인형을 골라 뽑아 건네는 데 걸리는 시간(분). 인형을 빨리 뽑을수록 짧아진다.
 const ORDER_FIND := 6.0
-## 선물 풍선을 알아채고 터뜨리는 비율.
-const BALLOON_POPS := 0.6
 
 var skill := 1.0
 var policy := "best"
@@ -59,8 +57,8 @@ func machine_rate(kind: String, clerk: bool) -> Array[float]:
 			time = 1.1 + (0.15 if clerk else 3.9)
 		"gun":
 			var corks := Data.CORK_COUNT[l("gun_count")]
-			wins = 0.34 * corks / 3.0 * pow(1.11, l("gun_power")) * pow(1.1, l("gun_size")) * pow(1.08, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
-			time = 0.8 + (corks - 1) * maxf(0.8 if clerk else 1.3, 2.7 * Game.boost("gun_reload") + 0.03) + (0.6 if clerk else 4.8)
+			wins = 0.37 * corks / 3.0 * pow(1.1, l("gun_power")) * pow(1.09, l("gun_size")) * pow(1.07, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
+			time = 0.45 + corks * (0.63 if clerk else 1.13) + 3.0 * Game.boost("gun_reload")
 		"yut":
 			wins = 0.174 * pow(1.27, l("yut_clear")) * pow(2.6, l("yut_shield"))
 			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if clerk else 1.6)
@@ -123,7 +121,8 @@ func totals() -> Dictionary:
 	# 사람이 하는 동안 점원은 한 대 더 놓은 기계로 옮겨 간다. 없으면 쉰다.
 	var by_hand := manual_dolls(best) * (1.0 + lucky_share())
 	by_kind[best] = by_hand + (by_kind[best] if l(best + "_add") > 0 else 0.0)
-	var fever := fever_share(by_hand)
+	# 피버 타임에는 두 배로 빠르다.
+	var fever := fever_share(by_hand) * (Data.FEVER_SPEED - 1.0)
 	var dolls := 0.0
 	var income := 0.0
 	for kind in Data.KINDS:
@@ -134,12 +133,11 @@ func totals() -> Dictionary:
 		dolls += by_kind[kind]
 	income *= 1.0 + (Data.SHINY_VALUE - 1.0) * shiny_share()
 	income *= 1.0 + 3.0 * Game.MISSION_REWARD * 0.6
-	# 손님 주문과 선물 풍선
-	var order_minutes := (Data.ORDER_REST.x + Data.ORDER_REST.y) / 120.0 + ORDER_FIND / maxf(dolls, 0.1) + 0.5
-	income += Game.mean_price() * (Game.order_price() - 1.0) / order_minutes
-	var balloon_minutes := (Data.BALLOON_REST.x + Data.BALLOON_REST.y + Data.BALLOON_TIME) / 120.0
-	income += BALLOON_POPS * 0.6 * maxf(Game.mean_price() * Data.BALLOON_DOLLS, income * Data.BALLOON_SECONDS / 60.0) / balloon_minutes
-	return {"dolls": dolls, "income": income, "by_kind": by_kind, "best": best, "fever": fever}
+	# 손님은 여러 개를 함께 주문하기도 한다. 두 번째부터는 골라 뽑는 시간이 조금 덜 든다.
+	var wanted := (1.0 + mini(2 + l("shop"), Data.ORDER_MOST)) / 2.0
+	var order_minutes := (Data.ORDER_REST.x + Data.ORDER_REST.y) / 120.0 + ORDER_FIND * (0.4 + 0.6 * wanted) / maxf(dolls, 0.1) + 0.5
+	income += Game.mean_price() * (Game.order_price() - 1.0) * wanted / order_minutes
+	return {"dolls": dolls, "income": income, "by_kind": by_kind, "best": best, "fever": fever_share(by_hand)}
 
 
 ## 행운의 기계로 옮겨 다니며 더 버는 비율. 행운의 기계가 덜 키운 기계이면 이득이 줄어드는 것까지 어림한다.

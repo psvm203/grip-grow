@@ -10,6 +10,8 @@ const TOP := 0.99
 const SPOTS: Array[Vector3] = [Vector3(0.0, TOP, 0.24), Vector3(-0.8, TOP, 0.2), Vector3(-0.4, TOP, 0.32), Vector3(0.2, TOP, 0.0), Vector3(-1.05, TOP, -0.05)]
 const REGISTER := Vector3(0.82, 1.06, -0.1)
 const KEEPER := Vector3(-0.42, 0, -1.02)
+## 점원의 눈높이
+const EYES := 1.5
 ## 가게마다 다른 점원: [인형, 옷, 옷 색]
 const KEEPERS := [["bear", 2, 0], ["cat", 7, 3], ["shiba", 6, 1], ["panda", 1, 0], ["fox", 5, 2], ["unicorn", 3, 4]]
 const MAX_TOYS := 16
@@ -19,9 +21,8 @@ const TALK_DISTANCE := 7.0
 const MANY := 5
 ## 이만큼 한 번에 팔면 마지막에 점원이 종이 꽃가루를 뿌린다.
 const HAUL := 10
-
-## 인형을 한 번에 count개나 팔고 계산을 마쳤다.
-signal hauled(count: int)
+## 이만큼(초) 팔지 않으면 다음 판매부터 새로 더한다.
+const SUM_REST := 4.0
 
 ## 판매대에 놓였지만 아직 계산하지 않은 금액.
 var pending := 0.0
@@ -38,6 +39,9 @@ var _keeper_jelly: Jelly
 var _drawer: MeshInstance3D
 var _display: Label3D
 var _display_jelly: Jelly
+## 이어서 판 인형의 값과 그동안 마친 미션의 보상을 더한 금액.
+var total := 0.0
+var _total_wait := 0.0
 var _next := 0
 var _toys := 0
 var _stars := 0
@@ -62,7 +66,9 @@ func _ready() -> void:
 	_keeper = Node3D.new()
 	_keeper.position = KEEPER
 	add_child(_keeper)
-	var body := DrawerCabinet.dressed_doll({"doll": doll, "wear": look[1], "wear_color": look[2]}, 1.5, Vector3(0, 0.3, 0))
+	# 키가 작은 인형도 얼굴이 판매대 위로 올라오게 눈높이를 맞추어 세운다.
+	var size := 1.5
+	var body := DrawerCabinet.dressed_doll({"doll": doll, "wear": look[1], "wear_color": look[2]}, size, Vector3(0, EYES - float(Toys.fit(doll).eyes[1]) * size, 0))
 	_keeper.add_child(body)
 	_keeper_jelly = Jelly.new(body)
 	var wall := StaticBody3D.new()
@@ -102,11 +108,13 @@ func has_room() -> bool:
 	return _toys < MAX_TOYS
 
 
-## 인형 하나를 판다. hurry(0~1)가 클수록 빨리 넘긴다. to_player가 참이면 별이 주인공에게 날아온다.
-func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool, wanted := false) -> void:
+## 인형 하나를 판다. reward는 팔면서 마친 미션의 보상이다. hurry(0~1)가 클수록 빨리 넘긴다. to_player가 참이면 별이 주인공에게 날아온다.
+func sell(doll: int, from: Vector3, price: float, reward: float, hurry: float, to_player: bool, wanted := false) -> void:
 	pending += price
 	_toys += 1
-	if not wanted:
+	if wanted and customer:
+		customer.expect()
+	else:
 		_talk(doll, wanted)
 	var spot := SPOTS[_next % SPOTS.size()]
 	_next += 1
@@ -126,7 +134,7 @@ func sell(doll: int, from: Vector3, price: float, hurry: float, to_player: bool,
 	tween.tween_property(toy, "scale", size, lerpf(0.34, 0.1, hurry)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(func() -> void:
 		pending = maxf(0.0, pending - price)
-		_ring(doll, price, 0.0 if wanted else hurry, to_player, wanted))
+		_ring(doll, price, reward, 0.0 if wanted else hurry, to_player, wanted))
 	# 점원이 인형을 받아 안는다. 주문한 인형은 손님이 받아 안는다.
 	var arms := KEEPER + Vector3(0, 0.98, 0.5)
 	if wanted and customer:
@@ -168,7 +176,6 @@ func _celebrate() -> void:
 	if not muted:
 		Sfx.play("cheer", -3.0, 1.1)
 		Sfx.play("clap", -6.0)
-	hauled.emit(_haul)
 	_haul = 0
 
 
@@ -204,12 +211,19 @@ func poke() -> void:
 		_speak(KeeperTalk.poked(Game.level("shop"), _said))
 
 
-## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.
-func _ring(doll: int, price: float, hurry: float, to_player: bool, wanted: bool) -> void:
-	_open = 1.0
-	_display.text = Data.short(price)
+## 이어서 판 금액을 계산대에 더해서 보여 준다.
+func add_up(amount: float) -> void:
+	total = amount + (total if _total_wait > 0.0 else 0.0)
+	_total_wait = SUM_REST
+	_display.text = Data.short(total)
 	_display.pixel_size = minf(0.09, 0.62 / maxf(1.0, _display.text.length())) / 96.0
 	_display_jelly.kick(3.0)
+
+
+## 계산대가 열리고 금액이 뜬다. 등급이 높을수록 별이 많이 나온다.
+func _ring(doll: int, price: float, reward: float, hurry: float, to_player: bool, wanted: bool) -> void:
+	_open = 1.0
+	add_up(price + reward)
 	paid.emit(price)
 	if _spark_wait <= 0.0:
 		_spark_wait = 0.3
@@ -248,6 +262,8 @@ func _process(delta: float) -> void:
 	_keeper_jelly.step(delta)
 	if _stars == 0 and _toys == 0:
 		_streak = 0
+	if _toys == 0:
+		_total_wait -= delta
 	_haul_wait -= delta
 	if _haul > 0 and _toys == 0 and _haul_wait <= 0.0:
 		_celebrate()

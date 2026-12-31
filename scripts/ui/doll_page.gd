@@ -6,6 +6,8 @@ signal closed
 
 const VIEW := Vector2i(470, 470)
 const HEIGHT := 1.0
+## 앞뒤 인형으로 넘기는 둥근 단추의 크기.
+const ARROW := 60.0
 
 var doll := 0
 var _glow := StyleBoxFlat.new()
@@ -19,6 +21,7 @@ var _spin := 0.0
 var _dragged := -1.0
 var _golden := false
 var _words: VBoxContainer
+var _arrows: Control
 
 
 func _ready() -> void:
@@ -40,9 +43,38 @@ func _ready() -> void:
 	frame.add_child(view)
 	_viewport = _make_room()
 	view.add_child(_viewport)
+	_arrows = Control.new()
+	_arrows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_arrows)
+	for step: int in [-1, 1]:
+		_arrows.add_child(_make_arrow(step))
 	_words = Ui.column(12)
 	_words.custom_minimum_size = Vector2(470, 0)
 	row.add_child(_words)
+
+
+## 인형의 양옆에 놓는 둥근 단추. 화살표는 굵은 선으로 둥글게 그린다.
+func _make_arrow(step: int) -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.custom_minimum_size = Vector2(ARROW, ARROW)
+	button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if step < 0 else Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	button.pivot_offset = Vector2.ONE * ARROW / 2.0
+	for state: Array in [["normal", 0.85], ["hover", 1.0], ["pressed", 1.0], ["disabled", 0.5]]:
+		button.add_theme_stylebox_override(state[0], Ui.box(Color(1, 1, 1, state[1]), int(ARROW / 2.0), 0, 0, Color.WHITE, 8))
+	button.draw.connect(func() -> void:
+		var middle := button.size / 2.0 + Vector2(step * 2.0, 0)
+		var points: PackedVector2Array = [middle + Vector2(-step * 6.0, -11.0), middle + Vector2(step * 6.0, 0), middle + Vector2(-step * 6.0, 11.0)]
+		var color := Color("ff86ac") if button.is_hovered() else Color("a58fd0")
+		button.draw_polyline(points, color, 7.0, true)
+		for point in points:
+			button.draw_circle(point, 3.5, color, true, -1.0, true))
+	button.pressed.connect(func() -> void:
+		Sfx.play("click")
+		Ui.pop(button)
+		browse(step))
+	return button
 
 
 ## 인형 혼자 서 있는 작은 방.
@@ -72,6 +104,7 @@ func show_doll(which: int) -> void:
 	_spin = 5.0
 	_dress()
 	_write()
+	_arrows.visible = _known().size() > 1
 	visible = true
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -99,7 +132,6 @@ func _write() -> void:
 	grade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	grade.add_child(Ui.label(Data.GRADES[info.grade], 20, Color.WHITE))
 	head.add_child(grade)
-	_words.add_child(Ui.label("%s · %s개" % [Data.MACHINES[info.kind].name, Data.comma(count)], 21, Ui.SOFT))
 	var price := Ui.row(6)
 	price.add_child(Ui.icon("ui_star", 30))
 	price.add_child(Ui.label(Data.short(Game.doll_price(Data.shiny(doll) if _golden else doll)), 26, Color("c98a1e")))
@@ -112,10 +144,6 @@ func _write() -> void:
 	_words.add_child(space)
 	var buttons := Ui.row(10)
 	_words.add_child(buttons)
-	for step: Array in [["◀", -1], ["▶", 1]]:
-		var move := Ui.button(step[0], Ui.LILAC, 22)
-		move.pressed.connect(browse.bind(step[1]))
-		buttons.add_child(move)
 	if Game.collected[Data.shiny(doll)] > 0:
 		var swap := Ui.button("원래 색" if _golden else "반짝이", Ui.GOLD, 22)
 		swap.pressed.connect(func() -> void:
@@ -142,9 +170,13 @@ func _story(text: String, open_yet: bool) -> Control:
 	return card
 
 
+func _known() -> Array:
+	return range(Data.PLAIN_DOLLS.size()).filter(func(which: int) -> bool: return Game.collected[which] > 0)
+
+
 ## 뽑아 본 인형 가운데 앞뒤 인형으로 넘긴다.
 func browse(step: int) -> void:
-	var known := range(Data.PLAIN_DOLLS.size()).filter(func(which: int) -> bool: return Game.collected[which] > 0)
+	var known := _known()
 	show_doll(known[posmod(known.find(doll) + step, known.size())])
 
 

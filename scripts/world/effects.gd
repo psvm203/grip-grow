@@ -52,7 +52,7 @@ static func burst(parent: Node3D, at: Vector3, color: Color, amount := 18, sprit
 	particles.finished.connect(particles.queue_free)
 
 
-## 알록달록한 종이 가루. 피버 타임이나 풍선처럼 크게 축하할 때 쓴다. size는 퍼지는 정도다.
+## 알록달록한 종이 가루. 피버 타임처럼 크게 축하할 때 쓴다. size는 퍼지는 정도다.
 static func confetti(parent: Node3D, at: Vector3, amount := 40, size := 1.0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return

@@ -181,6 +181,11 @@ func _test_rules() -> void:
 	for kind in Data.KINDS:
 		same([Data.upgrade_cost(kind + "_add", 0), int(Data.upgrade(kind + "_add").max)], [10.0, 1], "%s 추가 설치는 10스타, 1대" % kind)
 	same(Data.UPGRADES.filter(func(item: Dictionary) -> bool: return item.cat == "claw").slice(0, 2).map(func(item: Dictionary) -> String: return item.id), ["claw_aim", "claw_keep"], "인형 뽑기 탭의 순서")
+	# 이전 단계보다 값이 지나치게 뛰지 않는다. 수입이 크게 뛰는 가게만 다르다.
+	for item in Data.UPGRADES:
+		if item.max > 1 and item.id != "shop":
+			check(item.grow <= 8.0, "%s 값은 한 단계에 8배 넘게 오르지 않는다" % item.id)
+	same([Data.upgrade_cost("price", 0), Data.upgrade_cost("speed", 2) < 500.0], [130.0, true], "예쁜 가격표는 130스타, 스케이트는 500스타가 안 된다")
 	Game.money = 1e15
 	check(not Game.can_buy("conveyor"), "가방을 다 사기 전에는 컨베이어를 살 수 없다")
 	check(not Game.can_buy("card"), "화폐 업그레이드 전에는 신용카드를 살 수 없다")
@@ -482,7 +487,7 @@ func _test_save() -> void:
 	same([Game.level("claw_clerk"), Game.level("push_clerk"), Game.level("clip_clerk"), Game.level("claw_wait")], [1, 1, 0, 3], "산 자동 기계마다 점원이 온다")
 	same([Game.tray("claw"), Game.tray("push"), Game.trays.has("auto_claw")], [[0, 1, 2], [8], false], "자동 기계가 뽑아 둔 인형은 원래 기계로 옮긴다")
 	same(Game.machine_states.keys(), ["push"], "자동 기계는 치운다")
-	same([Game.records, Game.learned], [{"cheer": 7, "order": 2}, ["atm", "cheer"]], "로봇을 응원한 일은 점원을 응원한 것으로 친다")
+	same(Game.learned, ["atm", "cheer"], "로봇을 응원한 일은 점원을 응원한 것으로 친다")
 	check(old.levels.has("auto_claw") and old.trays.has("auto_claw"), "읽은 내용은 건드리지 않는다")
 	# 바꾼 크레딧을 교환기에 쌓아 두던 파일
 	Game.from_dict({"version": 5, "coins": 4, "bill": 1000, "exchange_left": 700, "exchange_ready": 3, "total_dolls": 6, "learned": ["atm", "exchange", "pickup"],
@@ -716,10 +721,21 @@ func _test_machines() -> void:
 			await wait(0.4)
 			steer(Vector2.ZERO)
 			check(gun.aim.x > from.x + 0.1, "방향키로 조준")
+			var began := Time.get_ticks_msec()
 			for i in 3:
 				await until(func() -> bool: return gun._reload <= 0.0, 5.0)
 				await click()
-			await until(func() -> bool: return not gun.busy(), 8.0)
+			var spent := (Time.get_ticks_msec() - began) / 1000.0
+			check(gun.shots()[0] == 0 and spent < 2.0, "세 발을 이어서 쏜다(%.1f초)" % spent)
+			check(gun.loading() >= 0.0 and gun.loading() < 0.3 and absf(gun.reload_time() - 3.0) < 0.01, "다 쏘면 3초 동안 장전한다")
+			await wait(0.1)
+			check(main.hud._load_card.visible and main.hud._load_bar.value < 0.5, "장전하는 동안 막대가 차오른다")
+			gun.input_fire = true
+			await wait(0.2)
+			same([gun.attempts, Game.coins], [1, coins - 1], "장전하는 동안에는 쏘지 못한다")
+			check(await until(func() -> bool: return gun.loading() < 0.0 and not gun.busy(), 8.0), "장전을 마친다")
+			await wait(0.1)
+			check(not main.hud._load_card.visible, "장전이 끝나면 막대를 치운다")
 			same(Game.coins, coins - 1, "3발에 1크레딧")
 			same(gun.attempts, 1, "3발이 1회")
 		elif kind == "push":
@@ -1408,20 +1424,31 @@ func _test_shows() -> void:
 	var worth := 0.0
 	for doll in Game.bag:
 		worth += Game.doll_price(doll)
-	var hauls := []
-	counter.hauled.connect(func(count: int) -> void: hauls.append([count, counter._toys]))
 	await stand_at("counter")
 	check(await until(func() -> bool: return Game.bag.is_empty(), 12.0), "인형 50개 판매")
+	await wait(0.05)
+	same([counter._haul, counter._joy <= 1.0], [50, true], "계산이 끝나기를 기다린다")
 	check(Game.money >= before + worth - 1.0, "연출을 건너뛰어도 금액은 모두 받는다")
 	check(await until(func() -> bool: return counter._toys == 0 and counter._stars == 0 and counter.pending == 0.0, 5.0), "50개를 팔아도 남지 않는다")
 	check(await until(func() -> bool: return not is_instance_valid(main._sale_label), 3.0), "판매 금액 글자가 사라진다")
-	same(hauls, [[50, 0]], "한꺼번에 많이 팔면 계산이 끝난 뒤 한 번 축하한다")
+	check(await until(func() -> bool: return counter._haul == 0 and counter._joy > 1.0, 1.0), "한꺼번에 많이 팔면 계산이 끝난 뒤 축하한다")
 	for i in CounterShow.HAUL - 1:
 		Game.take_to_bag(0)
 	await stand_at("counter")
 	await until(func() -> bool: return Game.bag.is_empty() and counter._toys == 0, 6.0)
-	await wait(0.7)
-	same(hauls.size(), 1, "조금 팔면 축하하지 않는다")
+	same(counter._haul, 0, "조금 팔면 축하하지 않는다")
+	# 계산대에는 미션 보상을 더한 전체 금액을, 튀어 오르는 글자에는 인형 하나의 값을 보여 준다.
+	await wait(CounterShow.SUM_REST + 0.2)
+	Game._change = 0.0
+	Game.missions.assign([{"type": "sell", "goal": 2.0, "now": 0.0, "reward": 500.0}, {"type": "earn", "goal": 1e18, "now": 0.0, "reward": 1.0}, {"type": "win", "goal": 1e9, "now": 0.0, "reward": 1.0}])
+	Game.bag.assign([0, 4])
+	var one := floorf(Game.doll_price(0) + Game.doll_price(4)) - floorf(Game.doll_price(4))
+	await stand_at("counter")
+	await until(func() -> bool: return Game.bag.is_empty() and counter.pending == 0.0, 4.0)
+	await wait(0.1)
+	var both := floorf(Game.doll_price(0) + Game.doll_price(4)) + 500.0
+	same([counter.total, counter._display.text], [both, Data.short(both)], "계산대의 금액")
+	same(main._sale_label.text, "+" + Data.short(one), "튀어 오르는 금액")
 	# 연출이 진행되는 중에 가게를 옮겨도 문제가 없다.
 	Game.take_to_bag(3)
 	await stand_at("counter")
@@ -1613,14 +1640,12 @@ func _check_shifts() -> void:
 	Game.events_enabled = false
 
 
-# ------------------------------------------------------------------ 반짝이 인형, 피버 타임, 손님, 풍선
+# ------------------------------------------------------------------ 반짝이 인형, 피버 타임, 손님, 숨은 인형
 func _test_fun() -> void:
 	_check_shiny()
 	_check_fever()
 	_check_orders()
-	_check_balloon()
 	_check_tricks()
-	_check_trophies()
 	_check_luck()
 	_check_news()
 	await open_game()
@@ -1628,27 +1653,17 @@ func _test_fun() -> void:
 	Game.coins = 50
 	await _check_slip()
 	await _check_customer()
-	await _check_popping()
 	await _check_poking()
 	await _check_hiding()
 	await _check_jackpot()
 	await _check_away()
 	await _check_streak()
 	await _check_gift()
-	await _check_crowns()
 	await _check_bought()
-	await _check_contest()
-	await _check_wheel()
 	await _check_pokes()
-	await _check_stickers()
 	_check_halo()
 	await _check_fever_shop()
-	Game.total_dolls = 9
-	Game.collected[0] = 5
-	Net.win("claw", 0)
-	await wait(0.1)
-	same(main.cabinet.trophies.get_child_count(), 1, "서랍장 위에 트로피가 놓인다")
-	check(main.showcase._busy, "트로피를 화면에 크게 보여 준다")
+	await _check_showcase()
 	await _check_stories()
 	Game.levels.shop = 1
 	main.build_world()
@@ -1675,9 +1690,8 @@ func _check_shiny() -> void:
 	same(Game.doll_price(Data.shiny(2)), Game.doll_price(2) * 10.0, "반짝이 인형은 10배로 비싸다")
 	Game.win_doll(Data.shiny(2))
 	same([Game.total_dolls, Game.collected[2], Game.collected[Data.shiny(2)]], [1, 1, 1], "반짝이 인형은 한 번 뽑은 것으로 세고 원래 인형의 칸도 채운다")
-	same(Game.album_percent(), Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY, "반짝이 인형의 도감 보너스")
 	Game.win_doll(Data.shiny(2))
-	same(Game.album_percent(), Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY, "반짝이 인형의 도감 보너스는 한 번만")
+	same(Game.album_percent(), Data.ALBUM_BONUS[0], "반짝이 인형은 도감 수입을 따로 올리지 않는다")
 	same(Game.maybe_shiny(1), 1, "검사하는 동안에는 저절로 나오지 않는다")
 	Game.events_enabled = true
 	Game.shiny_wait = 0
@@ -1714,14 +1728,14 @@ func _check_fever() -> void:
 	check(Game.in_fever() and Game.glow() == 1.0, "직접 %d개를 뽑으면 피버 타임이 시작된다" % Data.FEVER_FIRST)
 	var before := Game.total_dolls
 	Net.win("claw", 1)
-	same([Game.total_dolls - before, Game.tray("claw").count(1)], [2, 2], "피버 타임에는 두 개씩 나온다")
+	same([Game.total_dolls - before, Game.tray("claw").count(1), Game.rush()], [1, 1, 2.0], "피버 타임에는 인형이 더 나오지 않고 속도가 2배다")
 	same([Game.pay_play(), Game.coins, Game.heat], [true, 3, 0], "피버 타임에는 크레딧을 쓰지 않고 불빛도 새로 차지 않는다")
 	Game._run_fever(10.0)
 	var saved := Game.to_dict()
 	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
 	check(absf(Game.fever_left - (Data.FEVER_TIME[0] - 10.0)) < 0.01, "피버 타임의 남은 시간을 저장한다")
 	Game._run_fever(100.0)
-	check(not Game.in_fever(), "시간이 지나면 끝난다")
+	same([Game.in_fever(), Game.rush()], [false, 1.0], "시간이 지나면 끝난다")
 	same([Game.heat_goal(), Game.pay_play(), Game.coins], [Data.FEVER_FIRST + Data.FEVER_MORE, true, 2], "다음에는 더 많이 뽑아야 하고 다시 크레딧을 쓴다")
 	Game.fevers = 1000
 	same(Game.heat_goal(), Data.FEVER_MOST, "뽑아야 하는 개수에는 한도가 있다")
@@ -1736,66 +1750,66 @@ func _check_orders() -> void:
 	Game.reset()
 	Game.events_enabled = true
 	Game._run_visitors(1000.0)
-	check(Game.order.is_empty() and Game.balloon.is_empty(), "첫 판매를 하기 전에는 아무도 오지 않는다")
+	check(Game.order.is_empty(), "첫 판매를 하기 전에는 아무도 오지 않는다")
 	Game.total_sold = 1
 	Game._run_visitors(26.0)
 	check(not Game.order.is_empty(), "첫 판매를 마치면 손님이 온다")
+	same([Game.order.wants.size(), Game.order.wants[0][1]], [1, 1], "처음 오는 손님은 하나만 찾는다")
 	Game.events_enabled = false
 	for shop in Data.SHOPS.size():
 		Game.levels.shop = shop
+		Game.orders_done = shop * 4
 		var chances := Data.grade_chances(shop, 0)
-		for i in 60:
+		var most := [0, 0]
+		for i in 120:
 			Game.call_customer()
-			var info := Data.DOLLS[Game.order.doll]
-			check(Game.has_machine(info.kind) and chances[info.grade] >= Data.ORDER_CHANCE and Game.order.who != Game.order.doll, "%s에서 뽑을 수 있는 인형만 주문한다(%s)" % [Data.SHOPS[shop], info.name])
+			var wants: Array = Game.order.wants
+			var sum := 0
+			for want: Array in wants:
+				var info := Data.DOLLS[want[0]]
+				sum += want[1]
+				check(Game.has_machine(info.kind) and chances[info.grade] >= Data.ORDER_CHANCE and Game.order.who != want[0], "%s에서 뽑을 수 있는 인형만 주문한다(%s)" % [Data.SHOPS[shop], info.name])
+				check(want[1] == 1 or chances[info.grade] >= Data.ORDER_COMMON, "귀한 인형은 하나씩만 주문한다")
+			most = [maxi(most[0], wants.size()), maxi(most[1], sum)]
+			check(not wants.is_empty() and wants.size() <= Data.ORDER_KINDS and sum <= Data.ORDER_MOST, "너무 많이 주문하지 않는다")
+		if shop > 0:
+			check(most[0] > 1 and most[1] > 2, "%s에는 여러 인형을 찾는 손님도 온다 %s" % [Data.SHOPS[shop], most])
 	Game.reset()
 	Game.missions.assign([{"type": "order", "goal": 2.0, "now": 0.0, "reward": 5.0}])
 	Game.call_customer()
-	Game.order.doll = 1
+	Game.order.wants = [[1, 2], [0, 1]]
+	same([Customer.wish(1, 2), Customer.wish(0, 1)], [Data.DOLLS[1].name + "X2", Data.DOLLS[0].name], "여러 개일 때만 수를 적는다")
 	var plain := Game.doll_price(1)
-	same(Game.sell(0), floorf(Game.doll_price(0)), "주문하지 않은 인형은 제값에 판다")
-	check(not Game.order.is_empty(), "다른 인형을 팔아도 손님은 기다린다")
+	same(Game.sell(2), floorf(Game.doll_price(2)), "주문하지 않은 인형은 제값에 판다")
+	same(Game.order.wants, [[1, 2], [0, 1]], "다른 인형을 팔아도 손님은 기다린다")
+	var changes: Array = []
+	var note := func(happy: bool) -> void: changes.append(happy)
+	Game.order_changed.connect(note)
+	Game._change = 0.0
+	Game.order_wait = 5.0
+	same(Game.sell(1), floorf(plain * Data.ORDER_PRICE[0]), "주문한 인형은 값을 %d배로 받는다" % Data.ORDER_PRICE[0])
+	same([Game.order.wants, Game.order_wait, Game.orders_done, changes], [[[1, 1], [0, 1]], Data.ORDER_MORE, 0, []], "일부만 가져다주어도 되고, 손님은 더 기다린다")
 	var saved := Game.to_dict()
 	Game.from_dict(JSON.parse_string(JSON.stringify(saved)))
-	check(Game.is_wanted(1) and Game.is_wanted(Data.shiny(1)) and not Game.is_wanted(0), "주문을 저장하고, 반짝이 인형도 받아 준다")
-	Game._change = 0.0
-	same(Game.sell(1), floorf(plain * Data.ORDER_PRICE[0]), "주문한 인형은 값을 %d배로 받는다" % Data.ORDER_PRICE[0])
-	same([Game.order.is_empty(), Game.orders_done, Game.missions[0].now], [true, 1, 1.0], "손님이 받고 돌아가며 미션이 오른다")
+	same(Game.order.wants, [[1, 1], [0, 1]], "남은 주문을 저장한다")
+	check(Game.is_wanted(1) and Game.is_wanted(Data.shiny(1)) and Game.is_wanted(0) and not Game.is_wanted(2), "반짝이 인형도 받아 준다")
+	Game.sell(Data.shiny(1))
+	same([Game.order.wants, Game.is_wanted(1)], [[[0, 1]], false], "찾던 만큼 받으면 더 찾지 않는다")
+	Game.sell(0)
+	same([Game.order.is_empty(), Game.orders_done, Game.missions[0].now, changes], [true, 1, 1.0, [true]], "모두 받으면 돌아가며 미션이 오른다")
+	Game.order_changed.disconnect(note)
 	check(Game.order_wait >= Data.ORDER_REST.x and Game.order_wait <= Data.ORDER_REST.y, "다음 손님은 쉬었다가 온다")
 	Game.levels.order = 5
 	same(Game.order_price(), Data.ORDER_PRICE[5], "단골 손님 업그레이드")
-
-
-func _check_balloon() -> void:
-	Game.reset()
-	Game.total_sold = 1
-	var gifts := {}
-	for i in 200:
-		Game.levels.card = i % 2
-		Game.fever_left = 0.0
-		Game.send_balloon()
-		var id: int = Game.balloon.id
-		same(Game.pop_balloon(id + 1), [], "다른 풍선은 터지지 않는다")
-		var before := Game.money
-		var gift := Game.pop_balloon(id)
-		gifts[gift[0]] = true
-		check(Game.pop_balloon(id).is_empty(), "같은 풍선은 한 번만 터진다")
-		if gift[0] == "star":
-			check(gift[1] >= 1.0 and Game.money >= before + gift[1], "풍선에서 스타가 나온다")
-		elif gift[0] == "fever":
-			check(Game.in_fever(), "풍선으로 피버 타임이 시작된다")
-		else:
-			check(i % 2 == 0 and gift[1] > 0, "신용카드가 없을 때만 크레딧이 나온다")
-	same(gifts.size(), 3, "선물은 세 가지다")
-	Game.fever_left = 0.0
-	Game.events_enabled = true
-	Game.order_wait = 1e9
-	Game.balloon_wait = 1.0
-	Game._run_visitors(1.5)
-	check(not Game.balloon.is_empty() and Game.balloon_wait == Data.BALLOON_TIME, "때가 되면 풍선이 온다")
-	Game._run_visitors(Data.BALLOON_TIME + 1.0)
-	check(Game.balloon.is_empty() and Game.balloon_wait >= Data.BALLOON_REST.x, "터뜨리지 않으면 지나간다")
-	Game.events_enabled = false
+	same(UpgradeWindow.change_text(Data.upgrade("order"), 0, 1), "보상 4배 → 보상 6배", "단골 손님의 효과")
+	# 하나씩만 주문하던 파일
+	saved = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	saved.version = 6
+	saved.order = {"doll": 4, "who": 2, "wear": 1, "color": 0}
+	saved.balloon = {"id": 3, "way": 0.5}
+	saved.records = {"order": 3, "balloon": 5}
+	Game.from_dict(saved)
+	same([Game.order.wants, Game.order.who], [[[4, 1]], 2], "예전 주문을 이어받는다")
 
 
 func _check_tricks() -> void:
@@ -1827,32 +1841,12 @@ func _check_tricks() -> void:
 	Game.missions.assign([{"type": "streak_claw", "goal": 3.0, "now": 0.0, "reward": 9.0}, {"type": "top_push", "goal": 2.0, "now": 1.0, "reward": 9.0}])
 	Net.trick("streak_claw", 3)
 	same(Game.money, 9.0, "이어서 해내면 보상을 받는다")
-	# 예전 저장에 남아 있는, 이제 없는 미션과 기록은 버린다.
+	# 예전 저장에 남아 있는, 이제 없는 미션은 버린다.
 	var old: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
 	old.missions = [{"type": "save_claw", "goal": 2.0, "now": 1.0, "reward": 9.0}, {"type": "sell", "goal": 4.0, "now": 2.0, "reward": 9.0}]
-	old.records = {"save_claw": 12, "order": 1}
 	Game.from_dict(old)
 	check(Game.missions.size() == Game.MISSION_SLOTS and Game.missions.all(func(mission: Dictionary) -> bool: return Game._is_mission(mission.type)), "없어진 미션은 새 미션으로 바뀐다")
-	same([Game.missions[0].type, Game.missions[0].now, Game.records], ["sell", 2.0, {"order": 1}], "남은 미션과 기록은 그대로다")
-
-
-func _check_trophies() -> void:
-	Game.reset()
-	var won: Array = []
-	var note := func(index: int, stars: float) -> void: won.append([index, stars > 0.0])
-	Game.trophy_won.connect(note)
-	var before := Game.money
-	for i in 60:
-		Game.win_doll(0)
-	same([won, Game.trophies()], [[[0, true], [1, true]], 2], "인형 10개와 50개에서 트로피를 받는다")
-	check(Game.money > before, "트로피와 함께 스타를 받는다")
-	won.clear()
-	Game.apply_shared({"totals": [205, 0, 0.0, 0, false]})
-	same(won, [[2, false], [3, false]], "함께하는 사람도 트로피를 본다")
-	Game.trophy_won.disconnect(note)
-	for i in Data.TROPHIES.size():
-		check(ResourceLoader.exists("res://assets/models/dolls/%s.glb" % Data.TROPHIES[i][1]), "트로피 인형 %s" % Data.TROPHIES[i][1])
-	check(Data.TROPHIES[-1][0] == Data.GOAL, "마지막 트로피는 목표와 같다")
+	same([Game.missions[0].type, Game.missions[0].now], ["sell", 2.0], "남은 미션은 그대로다")
 
 
 func _check_luck() -> void:
@@ -1874,7 +1868,7 @@ func _check_luck() -> void:
 	Net.win("claw", 0)
 	same(Game.total_dolls - before, 2 + 2 + 1 + 1, "행운의 기계에서 직접 뽑으면 두 개씩 나온다")
 	Game.start_fever()
-	same([Game.doll_copies("push"), Game.doll_copies("claw"), Game.doll_copies()], [4, 2, 2], "피버 타임과 겹치면 네 개")
+	same([Game.doll_copies("push"), Game.doll_copies("claw"), Game.doll_copies()], [2, 1, 1], "피버 타임이라고 더 나오지 않는다")
 	Game.fever_left = 0.0
 	var saved := Game.to_dict()
 	Game.reset()
@@ -1921,18 +1915,17 @@ func _check_news() -> void:
 	var seen: Array = []
 	var on_order := func(happy: bool) -> void: seen.append(["order", happy])
 	var on_fever := func(on: bool) -> void: seen.append(["fever", on])
-	var on_balloon := func() -> void: seen.append(["balloon", Game.balloon.is_empty()])
 	Game.order_changed.connect(on_order)
 	Game.fever_changed.connect(on_fever)
-	Game.balloon_changed.connect(on_balloon)
-	var order := {"doll": 1, "who": 2, "wear": 1, "color": 0}
-	for news: Dictionary in [{"fever": [3, 0, false]}, {"fever": [0, 1, true]}, {"fever": [0, 1, true]}, {"order": [order, 0]}, {"order": [order, 0]}, {"order": [{}, 1]},
-			{"order": [order, 1]}, {"order": [{}, 1]}, {"balloon": {"id": 4, "way": 0.2}}, {"balloon": {}}, {"fever": [0, 1, false]}]:
+	var order := {"id": 4, "wants": [[1, 2]], "who": 2, "wear": 1, "color": 0}
+	var rest := {"id": 4, "wants": [[1, 1]], "who": 2, "wear": 1, "color": 0}
+	var other := {"id": 5, "wants": [[1, 1]], "who": 2, "wear": 1, "color": 0}
+	for news: Dictionary in [{"fever": [3, 0, false]}, {"fever": [0, 1, true]}, {"fever": [0, 1, true]}, {"order": [order, 0]}, {"order": [order, 0]}, {"order": [rest, 0]}, {"order": [{}, 1]},
+			{"order": [other, 1]}, {"order": [{}, 1]}, {"fever": [0, 1, false]}]:
 		Game.apply_shared(news)
-	same(seen, [["fever", true], ["order", false], ["order", true], ["order", false], ["order", false], ["balloon", false], ["balloon", true], ["fever", false]], "함께하는 사람에게 전해지는 소식")
+	same(seen, [["fever", true], ["order", false], ["order", true], ["order", false], ["order", false], ["fever", false]], "함께하는 사람에게 전해지는 소식. 일부만 받았을 때는 새 손님으로 여기지 않는다")
 	Game.order_changed.disconnect(on_order)
 	Game.fever_changed.disconnect(on_fever)
-	Game.balloon_changed.disconnect(on_balloon)
 
 
 ## 미끄러진 인형은 떨어지고, 그때 눌러도 붙잡지 못한다.
@@ -1971,50 +1964,50 @@ func _check_slip() -> void:
 func _check_customer() -> void:
 	Game.reset()
 	Game.total_sold = 1
+	Game.order_wait = 1e9
 	Game.call_customer()
-	Game.order.doll = 0
+	Game.order.wants = [[0, 2], [3, 1]]
 	var customer: Customer = main.customer
-	same(customer.mood, Customer.Mood.COMING, "손님이 들어온다")
+	same([customer.mood, main.hud._toasts.get_child_count()], [Customer.Mood.COMING, 0], "손님이 알림 문구 없이 들어온다")
 	check(await until(func() -> bool: return customer.mood == Customer.Mood.WAITING, 3.0), "판매대 옆에서 기다린다")
-	check(main.hud._order.visible, "주문을 화면에 보여 준다")
-	await stand_at("claw")
-	await wait(0.6)
-	var wanted: int = main.machines.claw.dolls_inside().filter(func(pair: Array) -> bool: return Data.plain(pair[0]) == 0).size()
-	same(main._marks._targets.size(), wanted, "기계 속에서 손님이 찾는 인형에 하트를 띄운다")
+	same(_bubble_words(customer), [Data.DOLLS[0].name + "X2", Data.DOLLS[3].name], "말풍선으로 찾는 인형을 보여 준다")
 	Game.missions.assign([])
 	Game.bag.assign([0])
 	await stand_at("counter")
-	check(await until(func() -> bool: return customer.mood == Customer.Mood.CHEERING and is_instance_valid(customer._toy), 5.0), "주문한 인형을 받아 안는다")
-	same([Game.orders_done, main.hud._order.visible], [1, false], "주문을 마친다")
-	check(await until(func() -> bool: return customer.mood == Customer.Mood.AWAY and not customer.visible, 6.0), "손님이 돌아간다")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.CHEERING and not customer._toys.is_empty(), 5.0), "주문한 인형을 받아 안는다")
+	same([Game.orders_done, Game.order.wants], [0, [[0, 1], [3, 1]]], "아직 기다리는 인형이 있다")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.WAITING, 5.0), "제자리로 돌아가 다시 기다린다")
+	same([_bubble_words(customer), customer.position], [[Data.DOLLS[0].name, Data.DOLLS[3].name], Customer.SPOT], "남은 인형을 보여 준다")
+	Game.levels.bag = 2
+	Game.bag.assign([3, 0])
+	check(await until(func() -> bool: return Game.order.is_empty() and customer._toys.size() == 3, 6.0), "나머지를 한 번에 받아 모두 안는다")
+	same(Game.orders_done, 1, "주문을 마친다")
+	check(await until(func() -> bool: return customer.mood == Customer.Mood.AWAY and not customer.visible, 7.0), "손님이 돌아간다")
 	Game.call_customer()
 	await wait(2.2)
 	Game._end_order(false)
 	check(await until(func() -> bool: return customer.mood == Customer.Mood.AWAY, 4.0), "기다리다 지친 손님도 돌아간다")
+	Game.levels.bag = 0
 
 
-func _check_popping() -> void:
-	Game.levels.card = 1
-	Game.send_balloon()
-	var balloon: GiftBalloon = main.balloon
-	check(is_instance_valid(balloon), "풍선이 나타난다")
-	balloon._age = Data.BALLOON_TIME * 0.5
-	await wait(0.1)
-	main.player.global_position = Vector3(balloon.position.x, 0, 4.5)
-	look_at_point(balloon.global_position)
-	main.turn_view(main.look_yaw + 1.0, 0.0)
-	await wait(0.05)
-	await click()
-	check(not Game.balloon.is_empty(), "다른 곳을 보고 클릭하면 터지지 않는다")
-	look_at_point(balloon.global_position)
-	await wait(0.1)
-	check(main._aims_balloon(), "풍선을 바라본다")
-	await click()
-	check(Game.balloon.is_empty() and Game.knows("balloon"), "바라보고 클릭하면 터진다")
-	await wait(0.6)
-	check(not is_instance_valid(balloon), "터진 풍선은 사라진다")
-	Game.levels.card = 0
-	Game.fever_left = 0.0
+## 말풍선에 적힌 글.
+func _bubble_words(customer: Customer) -> Array:
+	return customer._bubble.find_children("*", "Label3D", true, false).filter(func(label: Label3D) -> bool: return not label.is_queued_for_deletion() and not label.text.is_empty()).map(func(label: Label3D) -> String: return label.text)
+
+
+## 크게 보여 주는 인형은 얼굴을 보이며 멈춘다.
+func _check_showcase() -> void:
+	main.showcase.clear()
+	main.showcase.offer(0, true)
+	await wait(1.5 * Showcase.SPIN + 0.15)
+	var stand := main.showcase.get_child(-1) as Node3D
+	var toy := stand.find_children("*", "MeshInstance3D", true, false).filter(func(node: MeshInstance3D) -> bool: return node.mesh is ArrayMesh)[0] as Node3D
+	var face := toy.global_basis.z.normalized()
+	var eye: Vector3 = (main.camera.global_position - toy.global_position).normalized()
+	check(flat(face).normalized().dot(flat(eye).normalized()) > 0.98, "회전이 끝나면 카메라를 바라본다(%s, %s)" % [face, eye])
+	await wait(0.2)
+	check(toy.global_basis.z.normalized().dot(face) > 0.99, "얼굴을 보인 채 멈춰 있다")
+	check(await until(func() -> bool: return not main.showcase._busy, 3.0), "다 보여 주면 사라진다")
 
 
 func _check_poking() -> void:
@@ -2068,7 +2061,7 @@ func _check_away() -> void:
 	saved.levels.claw_clerk = 1.0
 	Game.from_dict(saved)
 	var half := Game.take_away_income()
-	check(half > 0.0 and Game.money == half and Game._pace == 0.0, "점원이 비운 동안 번다(%s)" % half)
+	check(half > 0.0 and Game.money == half, "점원이 비운 동안 번다(%s)" % half)
 	saved.levels.push_clerk = 1.0
 	saved.saved_at -= 1e6
 	Game.from_dict(saved)
@@ -2119,114 +2112,19 @@ func _check_streak() -> void:
 	await click()
 	await wait(0.4)
 	var claw: Machine = main.current
-	Game.records.clear()
 	for i in 5:
 		claw._attempt_wins = 0
 		claw.release(0)
 		claw.release(1)
 		claw.finish_attempt()
-	same([claw.streak, Game.records.streak, Game.records.many], [5, 5, 2], "이어서 뽑은 횟수와 한 번에 뽑은 개수를 적는다")
+	same(claw.streak, 5, "이어서 뽑은 횟수를 센다")
 	claw._attempt_wins = 0
 	claw.finish_attempt()
 	claw.release(0)
 	claw.finish_attempt()
-	same([claw.streak, Game.records.streak], [1, 5], "놓치면 처음부터 다시 센다")
+	same(claw.streak, 1, "놓치면 처음부터 다시 센다")
 	await press("back")
 	Game.trays.clear()
-
-
-func _check_contest() -> void:
-	var shop_was := Game.level("shop")
-	Game.levels.shop = 0
-	Game.ring_bell()
-	same([Game.can_ring(), Game.contest], [false, {}], "골목에는 종이 없다")
-	Game.levels.shop = maxi(1, shop_was)
-	Game.contest_wait = 0.0
-	Game.contest_best = 0
-	var over: Array = []
-	var note := func(scores: Dictionary, record: bool, stars: float) -> void: over.append([scores, record, stars > 0.0])
-	Game.contest_over.connect(note)
-	await wait(0.1)
-	main.player.global_position = main.stations.counter.pad_position()
-	main.player.reset_physics_interpolation()
-	await wait(0.1)
-	var way: Vector3 = main.bell.global_position + Vector3(0, 0.15, 0) - main.camera.global_position
-	main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
-	await wait(0.1)
-	check(main._aims_bell(), "종을 바라본다")
-	await click()
-	check(not Game.contest.is_empty() and Game.knows("contest") and not Game.can_ring(), "종을 치면 대회가 열린다")
-	main.machines.claw.release(0)
-	main.machines.claw.release(1)
-	same(Game.contest.scores, {1: 2}, "직접 뽑은 인형을 센다")
-	Net.win("claw", 0, true)
-	same(Game.contest.scores, {1: 2}, "점원이 뽑은 인형은 세지 않는다")
-	await wait(0.1)
-	check(main.hud._contest.visible and main.hud._contest_score.text.contains("2개"), "화면에 남은 시간과 개수를 보여 준다")
-	# 저장했다가 이어서 해도 대회가 이어진다.
-	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
-	Game.contest = {}
-	Game.from_dict(kept)
-	same(Game.contest, {"scores": {1: 2}}, "대회 중에 저장해도 점수가 남는다")
-	Game.contest_left = 0.05
-	check(await until(func() -> bool: return not over.is_empty(), 1.0), "시간이 다 되면 끝난다")
-	same([over, Game.contest, Game.contest_best, Game.can_ring()], [[[{1: 2}, true, true]], {}, 2, false], "신기록과 상금을 받고 종이 쉰다")
-	Game.contest_wait = 0.0
-	Game.ring_bell()
-	Game.score_contest(1)
-	Game._end_contest()
-	same([over[-1], Game.contest_best], [[{1: 1}, false, true], 2], "기록보다 적으면 신기록이 아니다")
-	Game.contest_wait = 0.0
-	Game.ring_bell()
-	Game._end_contest()
-	same(over[-1], [{}, false, false], "하나도 뽑지 못하면 상금이 없다")
-	Game.contest_over.disconnect(note)
-	Game.levels.shop = shop_was
-	Game.trays.clear()
-	main.showcase.clear()
-	await wait(0.1)
-
-
-func _check_stickers() -> void:
-	Game.reset()
-	var got: Array = []
-	var note := func(type: String, step: int, stars: float) -> void: got.append([type, step, stars > 0.0])
-	Game.sticker_won.connect(note)
-	for type: String in Data.STICKERS:
-		var info: Array = Data.STICKERS[type]
-		check(Ui.texture(info[0]) != null and info[2].size() == 3 and info[2][0] < info[2][1] and info[2][1] < info[2][2], "%s 스티커의 그림과 목표" % type)
-	Game.progress_missions(["order"], 1.0)
-	Net.trick("streak", 4)
-	Net.trick("streak", 2)
-	same([Game.records, got], [{"order": 1, "streak": 4}, []], "횟수는 더하고 기록은 가장 좋은 것만 남긴다")
-	var purse := Game.money
-	Net.trick("streak", 11)
-	same(got, [["streak", 0, true], ["streak", 1, true]], "한꺼번에 넘은 목표의 스티커를 모두 받는다")
-	check(Game.money > purse and Game.sticker_steps("streak") == 2 and Game.sticker_count() == 2, "스티커마다 스타를 받는다")
-	Game.note("fever", 5)
-	Game.note("nothing", 9)
-	same([got.size(), Game.records.has("nothing")], [3, false], "모르는 기록은 적지 않는다")
-	same([Game.is_sticker_open("streak"), Game.is_sticker_open("head_gun"), Game.is_sticker_open("wheel"), Game.is_sticker_open("cheer")], [true, false, false, false], "만나지 못한 기계의 스티커는 숨긴다")
-	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
-	got.clear()
-	Game.from_dict(kept)
-	same([Game.records, got], [{"order": 1, "streak": 11, "fever": 5}, []], "저장해도 기록이 남고 다시 받지 않는다")
-	kept.erase("records")
-	kept.fevers = 6
-	Game.from_dict(kept)
-	same(Game.records, {"fever": 6}, "스티커 북이 없던 저장은 세어 둔 것만 옮긴다")
-	Game.note("order", 3)
-	check(main.hud._album_dot.visible, "새 스티커가 있으면 도감 단추에 점을 띄운다")
-	main.hud.open_album()
-	check(not main.hud._album_dot.visible and main.hud.album._tab == 1, "도감을 열면 새로 생긴 쪽을 보여 준다")
-	await wait(0.1)
-	same(main.hud.album._bonus.text, "스티커 2/51", "모은 스티커 수를 보여 준다")
-	same((main.hud.album._list.get_child(0) as GridContainer).get_child_count(), Data.STICKERS.keys().filter(Game.is_sticker_open).size(), "만난 것만 보여 준다")
-	main.hud.album.show_tab(0)
-	main.hud.close_windows()
-	Game.sticker_won.disconnect(note)
-	Game.reset()
-	main.build_world()
 
 
 ## 모든 가게의 소품을 건드려도 재롱이 끝나면 제자리로 돌아오고 남는 것이 없다.
@@ -2260,80 +2158,6 @@ func _check_pokes() -> void:
 	main.build_world()
 
 
-func _check_wheel() -> void:
-	var pegs := Game.wheel_pegs()
-	same(TAU / pegs, TAU / 24, "돌림판의 못은 모델과 같이 24개다")
-	Game.reset()
-	Game.levels.shop = Data.WHEEL_SHOP - 1
-	main.build_world()
-	Game.lamps = Data.WHEEL_LAMPS
-	check(main.wheel == null and not Game.can_spin(), "오락실 전에는 돌림판이 없다")
-	Game.levels.shop = Data.WHEEL_SHOP
-	Game.lamps = 0
-	main.build_world()
-	var wheel: PrizeWheel = main.wheel
-	main.player.global_position = Vector3(PrizeWheel.AT.x, 0, PrizeWheel.AT.z - 2.6)
-	main.player.reset_physics_interpolation()
-	main.turn_view(PI, 0.0)
-	await wait(0.2)
-	check(main._aims_wheel() and main.hud._hint.text.contains("3개 더"), "돌림판을 바라보면 무엇을 해야 하는지 알려 준다")
-	await click()
-	same(Game.spin, {}, "전구가 다 켜지기 전에는 돌릴 수 없다")
-	for i in 3:
-		Game.missions[0].now = Game.missions[0].goal
-		Game._finish_missions()
-	same([Game.lamps, Game.can_spin()], [3, true], "미션을 마칠 때마다 전구가 켜진다")
-	await click()
-	same([Game.lamps, Game.spin.is_empty(), Game.can_spin(), Game.knows("wheel")], [0, false, false, true], "돌리면 전구가 꺼진다")
-	var kept: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
-	same(int(kept.lamps), 3, "도는 중에 저장하면 돌리기 전으로 남긴다")
-	var got: Array = []
-	var note := func(_by: int, gift: String, amount: float, _fresh: bool, _bagged: bool) -> void: got.append([gift, amount])
-	Net.wheel_won.connect(note)
-	for slot in Data.WHEEL.size():
-		Game.trays.clear()
-		Game.bag.clear()
-		Game.fever_left = 0.0
-		Game.lucky = ""
-		Game.lamps = 3
-		var before := [Game.money, Game.total_dolls]
-		Game.spin = {"slot": slot, "at": 0.5, "by": 1}
-		Game.spin_left = Data.WHEEL_TIME
-		await get_tree().process_frame
-		await get_tree().process_frame
-		check(wheel._to < wheel._from - TAU * 4.0, "여러 바퀴를 돈다")
-		Game.spin_left = 0.01
-		await wait(0.1)
-		var turned := fposmod(wheel._disc.rotation.z - sin(wheel._swing * 14.0) * 0.05 * wheel._swing, TAU) / TAU * pegs
-		var start := 0
-		for i in slot:
-			start += int(Data.WHEEL[i][1])
-		check(turned > start and turned < start + int(Data.WHEEL[slot][1]), "바늘이 %d번 칸을 가리킨다" % slot)
-		same(got.back()[0], Data.WHEEL[slot][0], "그 칸의 선물이 나온다")
-		match Data.WHEEL[slot][0]:
-			"star": check(Game.money > before[0], "스타를 받는다")
-			"again": same(Game.lamps, 6, "한 번 더 돌릴 수 있다")
-			"fever": check(Game.in_fever(), "피버 타임이 열린다")
-			"lucky": check(not Game.lucky.is_empty(), "행운의 기계가 정해진다")
-			"gift", "shiny":
-				same([Game.bag, Game.total_dolls], [[int(got.back()[1])] as Array[int], int(before[1]) + 1], "인형이 가방에 들어온다")
-				check(Data.WHEEL[slot][0] == "gift" or Data.is_shiny(Game.bag[0]), "반짝이 칸에서는 반짝이 인형이 나온다")
-		same(Game.spin, {}, "멈춘다")
-	Net.wheel_won.disconnect(note)
-	var counts := {}
-	for i in 6000:
-		Game.spin = {}
-		Game.lamps = 3
-		Game.spin_wheel(1)
-		counts[Game.spin.slot] = counts.get(Game.spin.slot, 0) + 1
-	for slot in Data.WHEEL.size():
-		check(absf(counts[slot] / 6000.0 - float(Data.WHEEL[slot][1]) / pegs) < 0.025, "칸의 폭만큼 나온다")
-	Game.reset()
-	main.build_world()
-	main.showcase.clear()
-	await wait(0.1)
-
-
 func _check_bought() -> void:
 	for info in Data.UPGRADES:
 		for key: String in main._improved_by(info.id):
@@ -2349,38 +2173,6 @@ func _check_bought() -> void:
 	await press("menu_upgrade")
 	check(await until(func() -> bool: return pictures.call() == 2, 1.0), "창을 닫으면 기계와 판매대에서 그림이 튀어 오른다")
 	check(await until(func() -> bool: return pictures.call() == 0, 4.0) and main._bought.is_empty(), "그림이 사라진다")
-
-
-func _check_crowns() -> void:
-	Game.collected.fill(0)
-	Game._income_factor = -1.0
-	var claw: Machine = main.machines.claw
-	if claw._crown:
-		claw._crown.free()
-	var got: Array = []
-	var note := func(kind: String, step: int) -> void: got.append([kind, step])
-	Game.set_reached.connect(note)
-	var dolls := Data.dolls_of("claw")
-	for i in 4:
-		Game.win_doll(dolls[i])
-	Game.win_doll(dolls[0])
-	same([got, Game.set_count("claw"), claw._crown == null], [[], 4, true], "네 종류로는 왕관을 받지 못한다")
-	var before := Game.album_percent()
-	Game.win_doll(Data.shiny(dolls[4]))
-	same([got, Game.album_percent() - before], [[["claw", 0]], Data.ALBUM_BONUS[0] + Data.ALBUM_SHINY + Data.SET_BONUS[0]], "다섯 종류를 모으면 은 왕관을 받는다")
-	check(claw._crown != null and claw._crown.mesh == Toys.mesh(Data.SET_CROWNS[0]), "기계가 은 왕관을 쓴다")
-	for i in range(5, 8):
-		Game.win_doll(dolls[i])
-	same([got, claw._crown.mesh == Toys.mesh(Data.SET_CROWNS[1])], [[["claw", 0], ["claw", 1]], true], "모두 모으면 금 왕관으로 바뀐다")
-	# 손님의 게임에서도 같은 왕관을 받는다.
-	var news := Game.collected.duplicate()
-	Game.collected.fill(0)
-	got.clear()
-	Game.apply_shared({"collected": news})
-	same(got, [["claw", 0], ["claw", 1]], "함께하는 사람도 왕관을 본다")
-	Game.set_reached.disconnect(note)
-	main.showcase.clear()
-	Game.trays.clear()
 
 
 func _check_gift() -> void:
@@ -2478,6 +2270,7 @@ func _check_fever_shop() -> void:
 	Game.start_fever()
 	await wait(0.6)
 	check(main.hud._fever.visible and FeverLights._fever == 1.0, "피버 타임을 화면과 기계의 불빛으로 보여 준다")
+	same([main.hud._fever_perks.visible, main.hud._fever_perks.text], [true, "크레딧 무한, 속도 증가"], "처음에는 효과를 알려 준다")
 	same(Sfx._tune, "fever", "피버 타임의 음악")
 	await stand_at("claw")
 	await click()
@@ -2491,7 +2284,6 @@ func _check_fever_shop() -> void:
 	Game.fever_left = 2.5
 	await wait(0.1)
 	same(main.hud._fever_label.text, "3", "끝나기 직전에는 남은 시간을 센다")
-	Game.total_dolls = main._fever_from + 7
 	for i in 7:
 		main.hud.toast("알림 %d" % i, Color.WHITE)
 	same(main.hud._toasts.get_child_count(), Hud.TOASTS, "알림이 화면을 덮지 않는다")
@@ -2501,16 +2293,17 @@ func _check_fever_shop() -> void:
 	main.hud._machine_card.visible = false
 	main.hud._toasts.get_children().map(func(card: Node) -> void: card.free())
 	Game.fever_left = 0.05
-	await wait(0.2)
-	check(main.hud._toasts.find_children("*", "Label", true, false).any(func(label: Label) -> bool: return label.text.contains("인형 7개")), "피버 타임에 뽑은 인형 수를 알려 준다")
-	await wait(0.6)
+	await wait(0.8)
 	check(not main.hud._fever.visible and not Game.in_fever(), "피버 타임이 끝난다")
+	same(main.hud._toasts.get_child_count(), 0, "끝날 때는 알리지 않는다")
 	same(Sfx._tune, "alley", "가게 음악으로 돌아온다")
-	# Urban Dreams의 곡은 저장소에 없을 수 있지만, 있다면 피버 타임까지 모두 있어야 한다.
+	Game.start_fever()
+	await wait(0.1)
+	same([main.hud._fever.visible, main.hud._fever_perks.visible], [true, false], "다음부터는 효과를 다시 알려 주지 않는다")
+	Game.fever_left = 0.01
+	await wait(0.1)
 	var tunes: Array[String] = Data.SHOP_MUSIC + (["fever"] as Array[String])
-	var bought := tunes.filter(func(tune: String) -> bool: return Sfx.tune_path(tune) == Sfx.BGM % tune)
-	check(bought.is_empty() or bought.size() == tunes.size(), "배경음악은 한 묶음으로 맞춘다 %s" % [bought])
-	check(tunes.all(func(tune: String) -> bool: return ResourceLoader.exists(Sfx.A + "music_%s.ogg" % tune)), "곡이 없을 때 틀 음악이 있다")
+	check(tunes.all(func(tune: String) -> bool: return ResourceLoader.exists(Sfx.A + "music_%s.ogg" % tune)), "가게마다 음악이 있다")
 	for shop in Data.SHOPS.size():
 		Sfx.play_music(Data.SHOP_MUSIC[shop])
 		var stream: AudioStreamOggVorbis = Sfx._tunes[Data.SHOP_MUSIC[shop]].stream
@@ -2528,24 +2321,18 @@ func _test_soak() -> void:
 	Game.events_enabled = true
 	Game.total_sold = 1
 	Game.order_wait = 3.0
-	Game.balloon_wait = 5.0
 	Game.hider_wait = 4.0
 	for shop in Data.SHOPS.size():
 		if shop > 0:
 			# 모든 일이 벌어지는 도중에 옮겨도 새 가게가 다 만들어져야 한다.
 			Game.call_customer()
-			Game.send_balloon()
 			Game.send_hider()
 			Game.bring_luck()
-			Game.contest_wait = 0.0
-			Game.ring_bell()
 			Game.start_fever()
-			Game.lamps = 6
-			Game.spin_wheel(1)
 			Game.money = Game.cost("shop")
 			check(Game.buy("shop"), "%s 이전한다" % Data.with_ro(Data.SHOPS[shop]))
 			await wait(2.6)
-			check(main.shop.is_inside_tree() and main.stations.has("drawer") and main.machines.has(Data.KINDS[shop]) and is_instance_valid(main.player) and main.bell.visible, "%s의 설비가 모두 있다" % Data.SHOPS[shop])
+			check(main.shop.is_inside_tree() and main.stations.has("drawer") and main.machines.has(Data.KINDS[shop]) and is_instance_valid(main.player), "%s의 설비가 모두 있다" % Data.SHOPS[shop])
 			check(not is_instance_valid(main.hidden) or main.hidden.is_inside_tree(), "숨은 인형이 새 가게에 숨는다")
 			check(main.machines.keys().all(func(key: String) -> bool: return (main.machines[key] as Machine).is_inside_tree()), "기계가 모두 제자리에 있다")
 		Game.lucky_wait = 2.0
@@ -2602,8 +2389,6 @@ func _soak_chores() -> void:
 	await wait(0.6)
 	await stand_at("counter")
 	await wait(0.8)
-	if not Game.balloon.is_empty():
-		Net.pop(int(Game.balloon.id))
 	if not Game.hider.is_empty():
 		Net.find(int(Game.hider.id))
 	var toy: Dictionary = main.shop.toys.pick_random()

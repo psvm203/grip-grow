@@ -1,4 +1,4 @@
-"""귀한 인형, 피버 타임, 손님, 풍선처럼 축하하는 소리를 만든다. python tools/make_sounds.py [이름 ...]
+"""귀한 인형, 피버 타임, 손님처럼 축하하는 소리를 만든다. python tools/make_sounds.py [이름 ...]
 
 배경음악과 어울리게 모두 다장조로 맞추고, 오르골과 종소리를 쓴다. 결과는 assets/audio/이름.ogg에 저장한다.
 """
@@ -138,13 +138,6 @@ def order_done():
     return echo(mix(1.4, *layers), gain=0.22)
 
 
-def balloon_come():
-    """풍선이 두둥실 떠오르는 소리."""
-    t = times(0.9)
-    float_up = np.sin(2 * np.pi * np.cumsum(320 + 260 * t / 0.9 + 26 * np.sin(2 * np.pi * 6 * t)) / RATE) * np.minimum(1, t * 12) * np.minimum(1, (0.9 - t) * 5)
-    return echo(mix(1.3, (0, float_up, 0.24), (0.1, bell(76, 0.6, 0.5), 0.4), (0.3, bell(79, 0.6, 0.5), 0.45), (0.5, bell(83, 0.8, 0.5), 0.5)), gain=0.25)
-
-
 def balloon_pop():
     snap = noise(0.12, 45)
     thump = sweep(420, 90, 0.16) * np.exp(-times(0.16) * 18)
@@ -155,28 +148,6 @@ def squeeze():
     """친구를 톡 건드리는 소리: 말랑한 뽁과 맑은 종."""
     puff = sweep(240, 620, 0.11) * np.exp(-times(0.11) * 10)
     return mix(0.7, (0, puff, 1.0), (0, noise(0.05, 60, 2), 0.3), (0.05, bell(84, 0.6), 0.5), (0.11, bell(88, 0.55), 0.55))
-
-
-def trophy():
-    """트로피를 받을 때: 빰빠밤 하고 올라가 길게 울리는 화음."""
-    parts = []
-    for start, note, gain in ((0, 67, 0.6), (0.13, 67, 0.5), (0.26, 72, 0.7), (0.42, 71, 0.5), (0.55, 74, 0.7)):
-        parts += [(start, bell(note, 0.7), gain), (start, bell(note + 12, 0.5), gain * 0.35)]
-    for i, note in enumerate((72, 76, 79, 84)):
-        parts.append((0.78 + i * 0.03, bell(note, 1.7), 0.6))
-    parts.append((0.8, shimmer(1.2, count=26), 0.5))
-    return echo(mix(2.6, *parts), gain=0.22)
-
-
-def giggle():
-    """숨은 인형이 킥킥 웃는 소리."""
-    layers = []
-    for i, (start, f) in enumerate(((0, 820), (0.11, 900), (0.22, 840), (0.33, 960), (0.44, 860))):
-        t = times(0.085)
-        tone = 2 * np.pi * np.cumsum(f * (1.18 - 0.36 * t / 0.085)) / RATE
-        voice = np.sin(tone) + 0.45 * np.sin(2 * tone) + 0.2 * np.sin(3 * tone)
-        layers.append((start, voice * np.sin(np.pi * t / 0.085) ** 0.7, 0.8 - i * 0.07))
-    return echo(mix(0.8, *layers), 0.09, 0.15, 2)
 
 
 def hello():
@@ -208,34 +179,6 @@ def rattle():
             knock = np.sin(2 * np.pi * np.cumsum(f * (1 + i * 0.16) * (1.25 - 2.2 * t)) / RATE) * np.exp(-t * 42)
             layers += [(start + offset, knock, 0.8), (start + offset, noise(0.05, 80, 5), 0.3), (start + offset, bell(88 + i * 3 + k * 2, 0.25), 0.12)]
     return echo(mix(1.0, (0, sweep(260, 620, 0.12) * np.exp(-times(0.12) * 10), 0.4), *layers), 0.05, 0.12, 2)
-
-
-def bell_ding():
-    """판매대의 종: 땡 하고 맑게 울린다."""
-    layers = [(0, noise(0.02, 120), 0.35)]
-    for note, gain, length in ((91, 0.8, 1.6), (98, 0.35, 1.1), (103, 0.2, 0.8), (110, 0.1, 0.5)):
-        layers.append((0, bell(note, length), gain))
-    layers.append((0.16, bell(91, 1.4), 0.3))
-    return echo(mix(1.8, *layers), 0.06, 0.12, 2)
-
-
-def wheel_tick():
-    """돌림판의 바늘이 못에 톡 걸리는 소리."""
-    t = times(0.09)
-    body = np.sin(2 * np.pi * (900 + 700 * np.exp(-t * 160)) * t) * np.exp(-t * 75)
-    return mix(0.09, (0, body, 0.8), (0, noise(0.02, 260), 0.35))
-
-
-def whistle():
-    """뽑기 대회의 시작과 끝을 알리는 호루라기."""
-    layers = []
-    for start, length in ((0, 0.14), (0.2, 0.42)):
-        t = times(length)
-        f = 2350 + 110 * np.sign(np.sin(2 * np.pi * 34 * t)) + 60 * np.sin(2 * np.pi * 5 * t)
-        tone = np.sin(2 * np.pi * np.cumsum(f) / RATE) + 0.25 * np.sin(4 * np.pi * np.cumsum(f) / RATE)
-        breath = noise(length, 0.5, 2) * 0.12
-        layers.append((start, (tone * 0.7 + breath) * np.minimum(1, t * 90) * np.minimum(1, (length - t) * 45), 0.8))
-    return echo(mix(0.9, *layers), 0.05, 0.14, 2)
 
 
 def step_slipper():
@@ -288,7 +231,7 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_come, balloon_pop, squeeze, trophy, giggle, hello, clap, rattle, bell_ding, whistle, wheel_tick,
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle,
           step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
 
 if __name__ == "__main__":

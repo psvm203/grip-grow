@@ -9,6 +9,8 @@ var progress := 0.0
 var fixed: PackedStringArray = []
 ## 점원을 찍을 기계. 비어 있으면 모두 찍는다.
 var kinds: PackedStringArray = []
+## 지금까지 뽑은 인형 수. 비워 두면 가게에 맞춘다.
+var dolls := -1
 var main: Node
 
 
@@ -23,6 +25,7 @@ func _ready() -> void:
 			"set": fixed = value.split(",")
 			"kinds": kinds = value.split(",")
 			"players": Game.players = int(value)
+			"dolls": dolls = int(value)
 	DirAccess.make_dir_recursive_absolute(out)
 	Game.save_path = "user://shots_save.json"
 	Net.profile_path = "user://shots_profile.json"
@@ -45,6 +48,8 @@ func _ready() -> void:
 		Game.total_dolls = 640 * shop
 		for i in Game.DRAWER_CELLS:
 			Game.drawer[i] = {"doll": (i * 5) % Data.PLAIN_DOLLS.size(), "wear": i % 8, "wear_color": (i * 3) % 8, "prop": (i * 2 + 1) % 8, "paper": i % 6, "paper_color": (i * 3 + 1) % 8}
+	if dolls >= 0:
+		Game.total_dolls = dolls
 	# main의 _ready가 저장을 읽지 않도록 저장 경로를 바꿔 두었다.
 	main = load("res://scenes/main.tscn").instantiate()
 	main.capture_mouse = false
@@ -134,6 +139,13 @@ func _ready() -> void:
 				while push.busy():
 					await get_tree().physics_frame
 			await _shot("push_turn")
+		if kind == "gun" and _wants("gun_load"):
+			var gun: GunMachine = main.current
+			main.set_physics_process(true)
+			while gun.loading() < 0.6:
+				gun.input_fire = gun.loading() < 0.0
+				await get_tree().physics_frame
+			await _shot("gun_load")
 		if kind == "yut" and _wants("yut_scenes"):
 			await _yut_scenes(main.current)
 		if kind == "hoop" and _wants("hoop_scenes"):
@@ -251,56 +263,6 @@ func _ready() -> void:
 		for i in 4:
 			await _wait(0.3)
 			await _shot("bought_%d" % i, "bought")
-	if _wants("contest"):
-		main.player.global_position = main.stations.counter.pad_position() + Vector3(0.5, 0, 0)
-		main.player.reset_physics_interpolation()
-		var to_bell: Vector3 = main.bell.global_position + Vector3(0, 0.15, 0) - (main.player.global_position + Vector3(0, 1.5, 0))
-		main.turn_view(atan2(-to_bell.x, -to_bell.z), atan2(to_bell.y, Vector2(to_bell.x, to_bell.z).length()))
-		await _wait(0.6)
-		await _shot("contest_bell", "contest")
-		main._interact()
-		await _wait(0.4)
-		await _shot("contest_start", "contest")
-		main.player.global_position = main.stations.claw.pad_position()
-		main.turn_view(0.0, 0.0)
-		await _wait(0.2)
-		main._interact()
-		for i in 4:
-			Game.score_contest(1)
-		Game.contest_best = 3
-		Game.contest_left = 7.6
-		await _wait(1.2)
-		await _shot("contest_play", "contest")
-		Game.contest_left = 0.05
-		await _wait(0.9)
-		await _shot("contest_end", "contest")
-		main.leave()
-		main.showcase.clear()
-	if _wants("wheel") and main.wheel:
-		main.player.global_position = Vector3(PrizeWheel.AT.x + 0.5, 0, PrizeWheel.AT.z - 2.9)
-		main.player.reset_physics_interpolation()
-		main.turn_view(PI + 0.1, -0.02)
-		Game.lamps = 1
-		await _wait(0.6)
-		await _shot("wheel_wait", "wheel")
-		Game.lamps = 3
-		await _wait(0.3)
-		await _shot("wheel_ready", "wheel")
-		main._interact()
-		await _wait(1.0)
-		await _shot("wheel_spin", "wheel")
-		Game.spin.slot = 6
-		main.wheel._spin = {}
-		await _wait(4.2)
-		await _shot("wheel_slow", "wheel")
-		await _wait(0.9)
-		await _shot("wheel_won", "wheel")
-		await _wait(1.5)
-		main.player.global_position = Vector3(-9.6, 0, 0.6)
-		main.player.reset_physics_interpolation()
-		main.turn_view(PI + 0.35, -0.05)
-		await _wait(0.5)
-		await _shot("wheel_far", "wheel")
 	if _wants("run"):
 		main.player.global_position = Vector3(-8, 0, 1.5)
 		main.player.reset_physics_interpolation()
@@ -350,17 +312,6 @@ func _ready() -> void:
 		await _shot("rocket_1", "rocket")
 		await _wait(1.55)
 		await _shot("rocket_2", "rocket")
-	if _wants("stickers"):
-		Game.records = {"streak": 12, "many": 3, "shiny": 4, "gift": 21, "order": 5, "balloon": 1, "fever": 23, "poke": 33, "contest_top": 17, "head_gun": 81}
-		main.hud.open_album()
-		main.hud.album.show_tab(1)
-		await _wait(0.5)
-		await _shot("stickers")
-		main.hud.album.show_tab(0)
-		main.hud.close_windows()
-		Game.note("order", 7)
-		await _wait(0.6)
-		await _shot("sticker_won", "stickers")
 	if _wants("haul"):
 		var many := mini(Game.bag_size(), 30)
 		while Game.bag.size() < many:
@@ -368,10 +319,9 @@ func _ready() -> void:
 		main.player.global_position = main.stations.counter.pad_position()
 		main.player.reset_physics_interpolation()
 		main.turn_view(main.stations.counter.global_rotation.y, -0.05)
-		main.counter_show.hauled.connect(func(_count: int) -> void: Game.set_meta("hauled", true))
-		while not Game.has_meta("hauled"):
+		await _wait(0.5)
+		while main.counter_show._haul > 0 or not Game.bag.is_empty():
 			await _wait(0.05)
-		Game.remove_meta("hauled")
 		for i in 4:
 			await _wait(0.2)
 			await _shot("haul_%d" % i, "haul")
@@ -386,7 +336,6 @@ func _ready() -> void:
 		await _shot("countdown_0", "countdown")
 		await _wait(0.5)
 		await _shot("countdown_1", "countdown")
-		Game.total_dolls += 23
 		Game.fever_left = 0.1
 		await _wait(0.8)
 		await _shot("countdown_2", "countdown")
@@ -411,18 +360,6 @@ func _ready() -> void:
 		main.turn_view(-0.25, 0.12)
 		await _wait(1.2)
 		await _shot("lucky")
-	if _wants("trophy"):
-		Game.total_dolls = 999
-		main.hud.refresh_goal()
-		main.build_world()
-		main.player.global_position = main.stations.drawer.pad_position() + Vector3(0, 0, 1.3)
-		main.turn_view(0.0, 0.16)
-		await _wait(0.4)
-		Net.win("claw", 0)
-		await _wait(1.3)
-		await _shot("trophy")
-		await _wait(2.0)
-		await _shot("trophy_shelf", "trophy")
 	if _wants("page"):
 		for item: Array in [["page", 2, false], ["page_shiny", 0, true]]:
 			Game.collected[Data.shiny(item[1])] = 1
@@ -483,7 +420,6 @@ func _measure() -> void:
 	for busy: bool in [false, true]:
 		if busy:
 			Game.call_customer()
-			Game.send_balloon()
 			Game.send_hider()
 			Game.bring_luck()
 			Game.start_fever()
@@ -535,12 +471,11 @@ func _hit_scenes() -> void:
 		await _wait(0.5)
 
 
-## 손님, 선물 풍선, 귀한 인형, 피버 타임
+## 손님, 귀한 인형, 피버 타임
 func _fun_scenes() -> void:
 	Game.total_sold = 1
 	Game.call_customer()
-	Game.order.doll = Data.dolls_of("claw")[0]
-	main.hud.refresh_order()
+	Game.order.wants = [[Data.dolls_of("claw")[0], 2], [Data.dolls_of("claw")[1], 1]]
 	main.player.global_position = main.stations.counter.to_global(Vector3(0.9, 0, 3.6))
 	main.player.reset_physics_interpolation()
 	main.turn_view(main.stations.counter.global_rotation.y + 0.36, -0.06)
@@ -548,19 +483,13 @@ func _fun_scenes() -> void:
 	await _shot("fun_come", "fun")
 	await _wait(1.6)
 	await _shot("fun_order", "fun")
-	main.player.global_position = Vector3(-1.5, 0, 3.6)
-	main.player.reset_physics_interpolation()
-	main.turn_view(0.0, -0.08)
-	Game.send_balloon()
-	Game.balloon.way = 0.3
-	await _wait(0.6)
-	main.balloon._age = 17.5
+	Game.bag.assign([Data.dolls_of("claw")[0]])
+	main.player.global_position = main.stations.counter.pad_position()
+	main.turn_view(main.stations.counter.global_rotation.y, -0.05)
+	for i in 5:
+		await _wait(0.4)
+		await _shot("fun_give_%d" % i, "fun")
 	Game.heat = Game.heat_goal() * 7 / 10
-	await _wait(0.8)
-	await _shot("fun_balloon", "fun")
-	main._on_popped(main.balloon.id, 1, "star", 120.0)
-	await _wait(0.3)
-	await _shot("fun_pop", "fun")
 	main.player.global_position = main.stations.claw.pad_position()
 	main.turn_view(0.0, 0.0)
 	await _wait(0.2)

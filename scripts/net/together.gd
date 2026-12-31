@@ -206,8 +206,8 @@ func show_win(key: String, doll: int, by: int) -> void:
 		game.hud.toast("%s 님이 %s %s 뽑았어요!" % [Net.name_of(by), Data.GRADES[info.grade], Data.with_eul(info.name)], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 
-func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
-	game.show_sale(doll, from, price, hurry, by == Net.my_id(), wanted)
+func show_sale(doll: int, from: Vector3, price: float, reward: float, hurry: float, by: int, wanted: bool) -> void:
+	game.show_sale(doll, from, price, reward, hurry, by == Net.my_id(), wanted)
 
 
 func show_cheer(key: String) -> void:

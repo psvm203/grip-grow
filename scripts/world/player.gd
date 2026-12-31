@@ -7,6 +7,9 @@ var lift := 0.0
 ## 바라보는 방향. 걷는 방향의 기준이 된다.
 var yaw := 0.0
 
+## 피버 타임에 빨라져도 걸어 다니기 어렵지 않게 이보다(m/s) 빨라지지는 않는다.
+const FASTEST := 13.0
+
 ## 킥보드 바퀴와 제트부츠의 소리: 이동속도 단계 → [파일, 크기].
 const RIDES := {4: ["ride_roll", 0.11], 5: ["ride_jet", 0.1]}
 
@@ -44,7 +47,8 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector2.ZERO
 	if not frozen:
 		direction = Input.get_vector("left", "right", "up", "down")
-	var speed := Data.WALK_SPEED[Game.level("speed")]
+	var walk := Data.WALK_SPEED[Game.level("speed")]
+	var speed := clampf(walk * Game.rush(), walk, maxf(walk, FASTEST))
 	var target := Basis(Vector3.UP, yaw) * Vector3(direction.x, 0, direction.y) * speed
 	velocity = velocity.lerp(target, 1.0 - exp(-delta * 12.0))
 	if velocity.length() < 0.05 and target == Vector3.ZERO:

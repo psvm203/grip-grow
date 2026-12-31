@@ -3,8 +3,6 @@ extends Node
 
 const A := "res://assets/audio/"
 const K := "res://assets/kenney/sounds/"
-## 음악 묶음 Urban Dreams에서 고른 곡(tools/make_bgm.py). 저장소에는 올리지 않으므로 없을 수 있다.
-const BGM := "res://assets/urban_dreams/%s.ogg"
 ## 이름: [파일, 음높이, 음높이 흔들림, 음량(dB)]
 const SOUNDS := {
 	"coin": [K + "coin.ogg", 1.0, 0.06, -8.0],
@@ -63,7 +61,7 @@ const SOUNDS := {
 ## tools/make_sounds.py로 만든 소리: 이름 → 음량(dB). 음높이는 바꾸지 않는다.
 const MADE := {
 	"fanfare_new": -7.0, "fanfare_rare": -6.0, "fanfare_shiny": -4.0, "fever_start": -4.0, "fever_end": -8.0,
-	"order_come": -7.0, "order_done": -6.0, "balloon_come": -9.0, "balloon_pop": -5.0, "squeeze": -6.0, "trophy": -5.0, "giggle": -8.0, "hello": -6.0, "clap": -9.0, "rattle": -7.0, "bell_ding": -5.0, "whistle": -9.0, "wheel_tick": -9.0,
+	"order_come": -7.0, "order_done": -6.0, "balloon_pop": -5.0, "squeeze": -6.0, "hello": -6.0, "clap": -9.0, "rattle": -7.0,
 }
 ## 배경음악의 크기(dB)와 곡이 바뀌는 데 걸리는 시간(초).
 const MUSIC_VOLUME := -8.5
@@ -79,7 +77,6 @@ var _last := {}
 ## 지금 흐르는 곡과, 곡마다 하나씩 두는 재생기.
 var _tune := ""
 var _tunes := {}
-var _speed := 1.0
 
 
 func _ready() -> void:
@@ -110,11 +107,6 @@ func play(sound: String, gain := 0.0, pitch := 1.0) -> void:
 	player.play()
 
 
-## 곡의 파일. Urban Dreams의 곡이 없으면 tools/make_music.py로 만든 음악을 튼다.
-static func tune_path(tune: String) -> String:
-	return BGM % tune if ResourceLoader.exists(BGM % tune) else A + "music_%s.ogg" % tune
-
-
 ## 곡을 부드럽게 바꾼다. 가게 음악은 멈춘 데서 이어 가고, 피버 타임의 음악은 늘 처음부터 튼다.
 func play_music(tune: String) -> void:
 	if tune == _tune:
@@ -125,10 +117,9 @@ func play_music(tune: String) -> void:
 	if not _tunes.has(tune):
 		var made := AudioStreamPlayer.new()
 		made.bus = &"Music"
-		made.stream = load(tune_path(tune))
+		made.stream = load(A + "music_%s.ogg" % tune)
 		(made.stream as AudioStreamOggVorbis).loop = true
 		made.volume_linear = 0.0
-		made.pitch_scale = _speed
 		add_child(made)
 		_tunes[tune] = made
 	var player: AudioStreamPlayer = _tunes[tune]
@@ -136,13 +127,6 @@ func play_music(tune: String) -> void:
 	if tune == "fever" or not player.playing:
 		player.play()
 	_fade(player, true)
-
-
-## 뽑기 대회 동안 음악을 조금 빠르게 튼다.
-func hurry(on: bool) -> void:
-	_speed = 1.1 if on else 1.0
-	for player: AudioStreamPlayer in _tunes.values():
-		player.pitch_scale = _speed
 
 
 func _fade(player: AudioStreamPlayer, heard: bool) -> void:

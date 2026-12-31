@@ -147,7 +147,7 @@ static func steps_of(faces: int) -> int:
 
 
 func pace() -> float:
-	return Game.boost("yut_speed")
+	return Game.boost("yut_speed") * Game.rush()
 
 
 func busy() -> bool:

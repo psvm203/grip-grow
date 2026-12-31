@@ -8,7 +8,3 @@
 # Python, Blender 임시 파일
 __pycache__/
 *.blend1
-
-# 음악 묶음 Urban Dreams: 공개 저장소에 음원을 다시 배포하지 않도록 원본과 만든 곡을 올리지 않는다.
-/urban dreams/
-/assets/urban_dreams/

@@ -5,11 +5,13 @@ extends Node3D
 const TEXT_SIZE := 0.13
 const PADDING := Vector2(0.24, 0.17)
 const TAIL := 0.12
-## 그림을 보여 줄 때의 그림 크기(m).
-const PICTURE := 0.5
+## 그림을 보여 줄 때의 그림 크기와 그림 사이의 틈(m).
+const PICTURE := 0.46
+const GAP := 0.1
 
 var _label: Label3D
-var _picture: Sprite3D
+## 그림과 그 아래의 글.
+var _pictures: Array[GeometryInstance3D] = []
 var _board: MeshInstance3D
 var _quad: QuadMesh
 var _material: ShaderMaterial
@@ -27,40 +29,58 @@ func _ready() -> void:
 	_board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_board.extra_cull_margin = 1.0
 	add_child(_board)
-	_label = Toys.label("", TEXT_SIZE, Color("5c4a68"))
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = true
-	_label.render_priority = 8
+	_label = _make_label("")
 	add_child(_label)
-	_picture = Sprite3D.new()
-	_picture.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_picture.no_depth_test = true
-	_picture.render_priority = 8
-	add_child(_picture)
 	visible = false
 
 
+func _make_label(text: String) -> Label3D:
+	var label := Toys.label(text, TEXT_SIZE, Color("5c4a68"))
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.render_priority = 8
+	return label
+
+
+func _clear() -> void:
+	for node in _pictures:
+		node.queue_free()
+	_pictures.clear()
+
+
 func say(text: String) -> void:
-	_picture.visible = false
+	_clear()
 	_label.text = text
-	_label.offset = Vector2.ZERO
-	_label.pixel_size = TEXT_SIZE / _label.font_size
 	_fit(_label.font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size) * _label.pixel_size)
 	_tween.tween_interval(time_for(text))
 	_close()
 
 
-## 그림과 짧은 글을 hush를 부를 때까지 계속 보여 준다.
-func ask(picture: String, text: String) -> void:
-	_picture.texture = Ui.texture(picture)
-	_picture.visible = true
-	_picture.pixel_size = PICTURE / _picture.texture.get_height()
-	_label.text = text
-	_label.pixel_size = TEXT_SIZE * 1.6 / _label.font_size
-	var wide := _label.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * _label.pixel_size
-	_picture.offset.x = -wide / 2.0 / _picture.pixel_size
-	_label.offset.x = PICTURE / 2.0 / _label.pixel_size
-	_fit(Vector2(wide + PICTURE, PICTURE - 0.06))
+## 그림들을 나란히 놓고 그 아래에 짧은 글을 적어, hush를 부를 때까지 계속 보여 준다. items는 [[그림, 글], ...]이다.
+func ask(items: Array) -> void:
+	_clear()
+	_label.text = ""
+	var scale_of := TEXT_SIZE / _label.font_size
+	var widths := items.map(func(item: Array) -> float:
+		return maxf(PICTURE, _label.font.get_string_size(item[1], HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * scale_of))
+	var wide: float = widths.reduce(func(sum: float, width: float) -> float: return sum + width, GAP * (items.size() - 1))
+	var left := -wide / 2.0
+	for i in items.size():
+		var middle: float = left + widths[i] / 2.0
+		left += widths[i] + GAP
+		var picture := Sprite3D.new()
+		picture.texture = Ui.texture(items[i][0])
+		picture.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		picture.no_depth_test = true
+		picture.render_priority = 8
+		picture.pixel_size = PICTURE / picture.texture.get_height()
+		picture.offset = Vector2(middle, TEXT_SIZE * 0.55) / picture.pixel_size
+		var words := _make_label(items[i][1])
+		words.offset = Vector2(middle, -PICTURE * 0.5 - TEXT_SIZE * 0.05) / words.pixel_size
+		for node: GeometryInstance3D in [picture, words]:
+			add_child(node)
+			_pictures.append(node)
+	_fit(Vector2(wide, PICTURE + TEXT_SIZE * 1.1))
 
 
 func hush() -> void:

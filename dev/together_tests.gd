@@ -568,7 +568,7 @@ func _check_belt() -> void:
 	same((await see(2, "main.conveyor.items()")).size(), 0, "손님의 벨트도 비었다")
 
 
-## 피버 타임, 손님의 주문, 선물 풍선, 솜씨 미션을 함께 나눈다.
+## 피버 타임, 손님의 주문, 숨은 인형, 솜씨 미션을 함께 나눈다.
 func _check_fun() -> void:
 	Game.levels["bag"] = 5
 	Game.upgraded.emit("bag")
@@ -580,18 +580,16 @@ func _check_fun() -> void:
 
 	Game.events_enabled = true
 	Game.order_wait = 1e9
-	Game.balloon_wait = 1e9
 	Game.shiny_wait = 0
 	Game.heat = Game.heat_goal() - 1
 	var total := Game.total_dolls
 	await ask(1, "pop_out", ["claw", 4])
 	check(Game.in_fever(), "손님이 뽑은 인형으로도 불빛이 찬다")
-	same(Game.total_dolls, total + 1, "불빛을 채운 인형까지는 하나다")
 	await wait(0.2)
 	same([await see(1, "Game.in_fever()"), await see(2, "Game.in_fever()")], [true, true], "피버 타임을 함께 즐긴다")
 	same(await see(2, "main.hud._fever.visible"), true, "손님의 화면에도 표시한다")
 	await ask(2, "pop_out", ["claw", 3])
-	same(Game.total_dolls, total + 3, "손님이 뽑아도 두 개씩 나온다")
+	same([Game.total_dolls, await see(2, "Game.rush()")], [total + 2, Data.FEVER_SPEED], "손님의 기계도 빨라지고, 인형은 하나씩 나온다")
 	await ask(2, "set_game", ["coins", 2])
 	await see(2, "Game.pay_play()")
 	same(await see(2, "Game.coins"), 2, "손님도 크레딧을 쓰지 않는다")
@@ -612,10 +610,10 @@ func _check_fun() -> void:
 	Game.lucky_changed.emit()
 
 	Game.call_customer()
-	Game.order.doll = 1
+	Game.order.wants = [[1, 1], [2, 1]]
 	Game.order_changed.emit(false)
 	await wait(0.3)
-	same(await see(1, "[Game.order.doll, main.customer.mood > 0]"), [1, true], "손님에게도 주문이 보인다")
+	same(await see(1, "[Game.order.wants, main.customer.mood > 0]"), [[[1, 1], [2, 1]], true], "손님에게도 주문이 보인다")
 	await ask(1, "pop_out", ["claw", 1])
 	await ask(1, "go", ["claw"])
 	await wait(1.2)
@@ -625,27 +623,14 @@ func _check_fun() -> void:
 	await ask(1, "go", ["counter"])
 	await wait(0.6)
 	check(Game.money - money >= floorf(price * Data.ORDER_PRICE[0]), "함께하는 사람이 가져다주어도 값을 더 받는다(%s, 제값 %s)" % [Game.money - money, price])
-	same([Game.order.is_empty(), await see(2, "Game.order.is_empty()")], [true, true], "주문이 끝난다")
+	same([Game.order.wants, await see(2, "Game.order.wants")], [[[2, 1]], [[2, 1]]], "남은 주문을 함께 본다")
+	check(int(await see(2, "main.customer._due + main.customer._toys.size()")) == 1, "다른 사람의 화면에서도 손님이 인형을 받는다")
+	Net.win("claw", 2)
+	Game.tray("claw").clear()
+	Game.sell(2)
+	await wait(0.3)
+	same([Game.order.is_empty(), await see(1, "Game.order.is_empty()"), await see(2, "Game.order.is_empty()")], [true, true, true], "주문이 끝난다")
 	await ask(1, "go", ["drawer"])
-
-	Game.send_balloon()
-	await wait(0.3)
-	same(await see(1, "main.balloon != null"), true, "손님에게도 풍선이 보인다")
-	var id: int = Game.balloon.id
-	var coins := Game.coins
-	var before: int = await see(1, "Game.coins")
-	money = Game.money
-	# 두 사람이 함께 터뜨려도 선물은 하나다.
-	var both := [tell(1, "value", ["Net.pop(%d)" % id]), tell(2, "value", ["Net.pop(%d)" % id])]
-	for ticket: int in both:
-		await answer(ticket)
-	await wait(0.4)
-	var credit: int = await see(1, "Game.coins") - before + (await see(2, "Game.coins")) - 2
-	same(int(Game.money > money) + int(Game.in_fever()) + int(credit > 0), 1, "선물은 한 사람만 연다")
-	same(Game.coins, coins, "방 주인이 터뜨리지 않았으면 크레딧을 받지 않는다")
-	same([Game.balloon.is_empty(), await see(2, "Game.balloon.is_empty()")], [true, true], "풍선이 모두에게서 사라진다")
-	Game.fever_left = 0.01
-	await wait(0.3)
 
 	Game.collected.fill(1)
 	Game.send_hider()
@@ -654,7 +639,7 @@ func _check_fun() -> void:
 	same(await see(1, "[Game.hider.doll, main.hidden._spot]"), [hiding.doll, main.hidden._spot], "손님에게도 같은 소품 뒤에 숨은 인형이 보인다")
 	total = Game.total_dolls
 	var bags := [(await see(1, "Game.bag.size()")), (await see(2, "Game.bag.size()"))]
-	both = [tell(1, "value", ["Net.find(%d)" % hiding.id]), tell(2, "value", ["Net.find(%d)" % hiding.id])]
+	var both := [tell(1, "value", ["Net.find(%d)" % hiding.id]), tell(2, "value", ["Net.find(%d)" % hiding.id])]
 	for ticket: int in both:
 		await answer(ticket)
 	await wait(0.5)
@@ -673,52 +658,6 @@ func _check_fun() -> void:
 	same([Net.people[king].won, king in ids and king != Net.my_id()], [2, true], "많이 뽑은 사람이 뽑기왕이 된다")
 	same(await see(1, "Net.champion()"), king, "모두에게 같은 사람이 뽑기왕이다")
 	same([await see(2, "Net.champion() == Net.my_id()"), main.together.friends[king]._crown.visible], [true, true], "뽑기왕은 왕관을 쓴다")
-	Game.tray("claw").clear()
-	Game.tray_changed.emit("claw")
-
-	# 손님이 종을 쳐서 연 대회에서 함께 겨룬다.
-	same(await see(1, "Game.can_ring()"), false, "골목에서는 종을 칠 수 없다")
-	Game.levels.shop = 1
-	await wait(0.3)
-	same(await see(1, "Game.can_ring()"), true, "손님도 종을 칠 수 있다")
-	await see(1, "Net.ring_bell()")
-	await wait(0.3)
-	same([Game.contest, await see(2, "Game.contest.scores")], [{"scores": {}}, {}], "손님이 친 종으로 모두에게 대회가 열린다")
-	await ask(1, "pop_out", ["claw", 0])
-	await ask(2, "pop_out", ["claw", 0])
-	await ask(2, "pop_out", ["claw", 0])
-	await wait(0.3)
-	same([Game.contest.scores.size(), Game.contest.scores.get(king), await see(1, "Game.contest.scores[%d]" % king)], [2, 2, 2], "사람마다 뽑은 인형을 센다")
-	check(String(await see(1, "main.hud._contest_score.text")).contains("1등 " + Net.name_of(king)), "1등이 누구인지 보여 준다")
-	var purse := Game.money
-	Game.contest_left = 0.05
-	await wait(0.5)
-	check(Game.money > purse and Game.contest_best == 2, "상금을 받고 기록이 남는다")
-	same([await see(1, "Game.contest.is_empty()"), await see(1, "Game.contest_best"), await see(2, "Game.can_ring()"), await see(2, "main._contesting")], [true, 2, false, false], "모두에게서 대회가 끝난다")
-
-	# 손님이 돌린 돌림판의 인형은 그 손님의 가방에 들어간다.
-	Game.levels.shop = Data.WHEEL_SHOP
-	Game.lamps = Data.WHEEL_LAMPS
-	await wait(0.3)
-	same(await see(1, "Game.can_spin()"), true, "손님도 돌림판을 돌릴 수 있다")
-	var bag_was: int = await see(1, "Game.bag.size()")
-	await see(1, "Net.spin_wheel()")
-	await wait(0.3)
-	same([Game.spin.is_empty(), await see(2, "Game.spin.is_empty()"), await see(2, "Game.can_spin()")], [false, false, false], "모두에게 도는 모습이 보인다")
-	Game.levels.bag = 2
-	Game.spin.slot = 1
-	Game.spin_left = 0.05
-	await wait(0.5)
-	same([await see(1, "Game.bag.size()"), await see(2, "Game.spin.is_empty()")], [bag_was + 1, true], "인형은 돌린 사람의 가방에 들어간다")
-	same(await see(1, "Array(Game.bag)"), Game.guest(Net._members[await see(1, "Net.my_id()")]).bag, "방 주인도 그 가방을 똑같이 알고 있다")
-
-	# 스티커 북의 기록도 함께 쓴다.
-	await see(1, "Net.trick('streak', 6)")
-	await see(2, "Net.trick('poke')")
-	await wait(0.4)
-	check(int(Game.records.get("streak", 0)) >= 6 and int(Game.records.get("poke", 0)) >= 1 and int(Game.records.get("contest_top", 0)) == 2, "손님이 해낸 일도 기록한다")
-	same([await see(1, "Game.records"), await see(2, "Game.sticker_count()")], [Game.records, Game.sticker_count()], "모두가 같은 스티커 북을 본다")
-	Game.levels.shop = 0
 	Game.tray("claw").clear()
 	Game.tray_changed.emit("claw")
 

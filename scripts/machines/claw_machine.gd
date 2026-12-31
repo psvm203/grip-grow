@@ -275,6 +275,7 @@ func _step(delta: float) -> void:
 	_spawn_wait -= delta
 	if _spawn_wait <= 0.0:
 		refill()
+	delta = hand_time(delta, max_speed()) if state == State.MOVE else delta * Game.rush()
 	var before := vel
 	match state:
 		State.MOVE:

@@ -6,6 +6,8 @@ const PLACE := Vector3(0.33, -0.02, -1.0)
 const SIZE := 0.27
 ## 이 등급부터 늘 보여 준다.
 const RARE := 3
+## 뒤를 보고 나타나 한 바퀴 반을 돌고, 이만큼(시간의 비율) 지나면 얼굴을 보인 채 멈춘다.
+const SPIN := 0.62
 
 var _queue: Array[Dictionary] = []
 var _busy := false
@@ -21,27 +23,6 @@ func offer(doll: int, fresh: bool, boxed := false) -> void:
 	if _queue.size() >= 2 and not shiny:
 		return
 	_queue.append({"doll": doll, "fresh": fresh, "shiny": shiny, "grade": grade, "boxed": boxed})
-	if not _busy:
-		_next()
-
-
-## 새로 받은 트로피를 보여 준다. 다른 인형보다 먼저 나온다.
-func offer_trophy(index: int) -> void:
-	_queue.push_front({"trophy": index, "doll": 0, "fresh": false, "shiny": true, "grade": RARE})
-	if not _busy:
-		_next()
-
-
-## 기계가 받은 왕관을 보여 준다.
-func offer_crown(step: int) -> void:
-	_queue.push_front({"crown": step, "doll": 0, "fresh": false, "shiny": step > 0, "grade": RARE})
-	if not _busy:
-		_next()
-
-
-## 뽑기 대회에서 뽑은 인형 수를 보여 준다.
-func offer_contest(count: int, record: bool) -> void:
-	_queue.push_front({"contest": count, "record": record, "doll": 0, "fresh": false, "shiny": record, "grade": RARE})
 	if not _busy:
 		_next()
 
@@ -115,29 +96,10 @@ func _present(item: Dictionary) -> void:
 	var spin := Node3D.new()
 	stand.add_child(spin)
 	var words := "%s %s" % [Data.GRADES[item.grade], Data.DOLLS[item.doll].name]
-	if item.has("trophy"):
-		var trophy := TrophyShelf.make(item.trophy, SIZE * 0.8)
-		trophy.position.y = -SIZE * 0.55
-		spin.add_child(trophy)
-		words = "인형 %s개 트로피" % Data.comma(Data.TROPHIES[item.trophy][0])
-	elif item.has("crown"):
-		var crown := Toys.make(Data.SET_CROWNS[item.crown], SIZE)
-		crown.position.y = -SIZE * 0.25
-		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		spin.add_child(crown)
-		words = Data.SET_NAMES[item.crown]
-		color = Color("a9c4f5") if item.crown == 0 else color
-	elif item.has("contest"):
-		var bell := Toys.make("machines/contest_bell", SIZE * 2.6)
-		bell.position.y = -SIZE * 0.45
-		bell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		spin.add_child(bell)
-		words = ("신기록 %d개!" if item.record else "%d개 뽑았어요") % item.contest
-	else:
-		var toy := Toys.doll(item.doll, SIZE)
-		toy.position.y = -SIZE * 0.5
-		toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		spin.add_child(toy)
+	var toy := Toys.doll(item.doll, SIZE)
+	toy.position.y = -SIZE * 0.5
+	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spin.add_child(toy)
 	var label := Toys.label(words, 0.05, color.lerp(Color.WHITE, 0.25), color.darkened(0.55))
 	label.position = Vector3(0, -SIZE * 0.5 - 0.05, 0.05)
 	label.no_depth_test = true
@@ -152,15 +114,21 @@ func _present(item: Dictionary) -> void:
 		badge.render_priority = 11
 		badge.outline_render_priority = 10
 		stand.add_child(badge)
-	Sfx.play("trophy" if item.has("trophy") or item.has("crown") or item.has("contest") else "fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
+	Sfx.play("fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
 	if item.shiny or item.grade >= RARE:
 		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.2)), 64 if item.shiny else 40, 0.6)
 	var time: float = 2.6 if item.shiny else 1.9 if item.grade >= RARE else 1.5
 	stand.scale = Vector3.ONE * 0.05
 	var tween := stand.create_tween()
 	tween.tween_property(stand, "scale", Vector3.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(spin, "rotation:y", TAU * (1.0 + time * 0.35), time).from(-PI).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(spin, "rotation:y", TAU + facing(), time * SPIN).from(-PI).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(time * (1.0 - SPIN))
 	tween.tween_property(stand, "scale", Vector3.ONE * 0.01, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
 		stand.queue_free()
 		_next())
+
+
+## 화면 오른쪽에 선 인형이 카메라를 똑바로 바라보는 각도.
+static func facing() -> float:
+	return atan2(-PLACE.x, -PLACE.z)

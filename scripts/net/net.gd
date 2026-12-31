@@ -17,13 +17,10 @@ signal person_gone(person_name: String)
 signal claimed(key: String, ok: bool)
 ## 다른 사람이 업그레이드를 샀다.
 signal bought(id: String, by: int)
-## 누군가 풍선을 터뜨려 선물("star", "credit", "fever")을 받았다.
-signal popped(id: int, by: int, gift: String, amount: float)
 ## 함께하는 동안 뽑은 인형 수가 바뀌었다. crowned는 뽑기왕이 바뀌었는지 나타낸다.
 signal score_changed(crowned: bool)
+## 숨은 인형을 찾았다.
 signal found(id: int, by: int, doll: int, fresh: bool, bagged: bool)
-## 돌림판에서 선물이 나왔다. gift는 star, gift, again, fever, lucky, shiny 가운데 하나이고, amount는 스타의 양이나 인형이다.
-signal wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bool)
 
 enum Role { ALONE, HOST, GUEST }
 
@@ -77,8 +74,6 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_profile()
 	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
-	Game.contest_over.connect(_on_contest_over)
-	Game.wheel_stopped.connect(_on_wheel_stopped)
 	lobby = Lobby.new()
 	add_child(lobby)
 	var api := multiplayer as SceneMultiplayer
@@ -99,8 +94,6 @@ func _ready() -> void:
 			_tell(_bought, [id, _buyer])
 			if _buyer != HOST_ID:
 				bought.emit(id, _buyer))
-	Game.sticker_won.connect(func(type: String, step: int, stars: float) -> void:
-		_tell(_sticker, [type, step, stars]))
 	Game.mission_done.connect(func(index: int, reward: float) -> void:
 		if role == Role.HOST:
 			_tell(_mission, [index, reward]))
@@ -530,7 +523,7 @@ func win(key: String, doll: int, by_clerk := false) -> void:
 		_count_win(key, doll, 0 if by_clerk else HOST_ID)
 
 
-## 피버 타임에는 두 개로 센다. 점원(by가 0)이 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
+## 행운의 기계에서는 여러 개로 센다. 점원(by가 0)이 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
 	var copies := Game.doll_copies(key if by > 0 else "")
 	for i in copies:
@@ -542,7 +535,6 @@ func _count_win(key: String, doll: int, by: int) -> void:
 	_tell(_won, [key, doll, by])
 	if by > 0:
 		Game.warm_up()
-		Game.score_contest(by)
 	if by != HOST_ID and stage:
 		stage.show_win(key, doll, by)
 
@@ -562,64 +554,9 @@ func _count_trick(type: String, value: int, by: int) -> void:
 		Game.reach_mission(type, value, by)
 
 
-func tell_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
-	_tell(_sold, [doll, from, price, hurry, by, wanted])
-
-
-## 떠다니는 풍선을 터뜨린다.
-func pop(id: int) -> void:
-	if role == Role.GUEST:
-		_pop.rpc_id(HOST_ID, id)
-	else:
-		_open_gift(id, HOST_ID)
-
-
-## 크레딧은 터뜨린 사람의 지갑에 넣는다.
-func _open_gift(id: int, by: int) -> void:
-	var gift := Game.pop_balloon(id)
-	if gift.is_empty():
-		return
-	if gift[0] == "credit" and by == HOST_ID:
-		Game.add_credit(gift[1])
-	elif gift[0] == "credit":
-		_record(by).coins += gift[1]
-	_tell(_popped, [id, by, gift[0], gift[1]])
-	popped.emit(id, by, gift[0], gift[1])
-
-
-## 판매대의 종을 쳐서 뽑기 대회를 연다.
-func ring_bell() -> void:
-	if role == Role.GUEST:
-		_ring_bell.rpc_id(HOST_ID)
-	else:
-		Game.ring_bell()
-
-
-func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
-	_tell(_contest_over, [scores, record, stars])
-
-
-## 행운의 돌림판을 돌린다.
-func spin_wheel() -> void:
-	if role == Role.GUEST:
-		_spin_wheel.rpc_id(HOST_ID)
-	else:
-		Game.spin_wheel(HOST_ID)
-
-
-## 인형은 돌린 사람의 가방에 넣고, 나머지는 함께 받는다. 돌린 사람이 그사이 나갔으면 방 주인이 받는다.
-func _on_wheel_stopped(slot: int, by: int) -> void:
-	if by != HOST_ID and not _members.has(by):
-		by = HOST_ID
-	var gift := Game.take_prize(slot)
-	var fresh := false
-	var bagged := true
-	if gift[0] in ["gift", "shiny"]:
-		fresh = Game.collected[gift[1]] == 0
-		Game.win_doll(gift[1])
-		bagged = _hand_doll(gift[1], by)
-	_tell(_wheel_won, [by, gift[0], gift[1], fresh, bagged])
-	wheel_won.emit(by, gift[0], gift[1], fresh, bagged)
+## reward는 팔면서 마친 미션의 보상이다.
+func tell_sale(doll: int, from: Vector3, price: float, reward: float, hurry: float, by: int, wanted: bool) -> void:
+	_tell(_sold, [doll, from, price, reward, hurry, by, wanted])
 
 
 ## 숨은 인형을 찾았다.
@@ -680,7 +617,6 @@ func cheer(key: String) -> void:
 
 
 func _pass_cheer(key: String) -> void:
-	Game.note("cheer", 1)
 	_tell(_cheered, [key])
 	if stage:
 		stage.show_cheer(key)
@@ -815,44 +751,8 @@ func _sell(doll: int, from: Vector3, hurry: float) -> void:
 	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
 	if stage:
-		stage.show_sale(doll, from, price, hurry, id, wanted)
-	tell_sale(doll, from, price, hurry, id, wanted)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _ring_bell() -> void:
-	if _asker():
-		Game.ring_bell()
-
-
-@rpc("authority", "call_remote", "reliable")
-func _contest_over(scores: Dictionary, record: bool, stars: float) -> void:
-	if role == Role.GUEST:
-		Game.contest_over.emit(scores, record, stars)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _spin_wheel() -> void:
-	var id := _asker()
-	if id:
-		Game.spin_wheel(id)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bool) -> void:
-	if role != Role.GUEST:
-		return
-	if by == my_id() and bagged and gift in ["gift", "shiny"]:
-		Game.bag.append(int(amount))
-		Game.bag_changed.emit()
-	wheel_won.emit(by, gift, amount, fresh, bagged)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _pop(balloon: int) -> void:
-	var id := _asker()
-	if id:
-		_open_gift(balloon, id)
+		stage.show_sale(doll, from, price, Game.sale_reward, hurry, id, wanted)
+	tell_sale(doll, from, price, Game.sale_reward, hurry, id, wanted)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -872,7 +772,7 @@ func _win(key: String, doll: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _trick(type: String, value: int) -> void:
 	var id := _asker()
-	if id and (type in ["streak", "many", "poke"] or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
+	if id and (type == "gift" or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
 		_count_trick(type, mini(value, 100), id)
 
 
@@ -1014,12 +914,6 @@ func _bought(id: String, by: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sticker(type: String, step: int, stars: float) -> void:
-	if role == Role.GUEST:
-		Game.sticker_won.emit(type, step, stars)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _mission(index: int, reward: float) -> void:
 	if role == Role.GUEST:
 		Game.mission_done.emit(index, reward)
@@ -1060,18 +954,9 @@ func _won(key: String, doll: int, by: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sold(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
+func _sold(doll: int, from: Vector3, price: float, reward: float, hurry: float, by: int, wanted: bool) -> void:
 	if role == Role.GUEST and stage:
-		stage.show_sale(doll, from, price, hurry, by, wanted)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _popped(id: int, by: int, gift: String, amount: float) -> void:
-	if role != Role.GUEST:
-		return
-	if gift == "credit" and by == my_id():
-		Game.add_credit(int(amount))
-	popped.emit(id, by, gift, amount)
+		stage.show_sale(doll, from, price, reward, hurry, by, wanted)
 
 
 @rpc("authority", "call_remote", "reliable")

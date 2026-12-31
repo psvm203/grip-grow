@@ -97,6 +97,7 @@ func busy() -> bool:
 
 
 func _step_tool(delta: float) -> void:
+	delta = hand_time(delta, move_speed()) if state == State.MOVE else delta * Game.rush()
 	match state:
 		State.MOVE:
 			vel = vel.move_toward(Vector2(input_move.x, -input_move.y) * move_speed(), move_speed() * 6.0 * delta)

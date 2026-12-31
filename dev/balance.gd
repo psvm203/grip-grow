@@ -57,7 +57,7 @@ func _ready() -> void:
 		_machines.append(machine)
 		var bot := MachineBot.new(machine)
 		# 사람이 다음 목표를 고르는 시간
-		bot.think_time = think if think >= 0.0 else {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 4.8, "yut": 1.6, "hoop": 1.8}[kind]
+		bot.think_time = think if think >= 0.0 else {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 0.6, "yut": 1.6, "hoop": 1.8}[kind]
 		bot.aim_time = {"yut": 0.7, "hoop": 0.8}.get(kind, 1.1)
 		_bots.append(bot)
 

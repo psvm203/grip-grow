@@ -26,16 +26,12 @@ var _people: VBoxContainer
 var _goal: Label
 var _percent: Label
 var _goal_bar: ProgressBar
-var _trophy_row: Control
-var _trophy_bar: ProgressBar
-var _trophy_goal: Label
 var _missions: VBoxContainer
 var _mission_cards: Array[Dictionary] = []
 var _menu: HBoxContainer
 var _dot: Panel
-## 도감에 새로 생긴 것이 있으면 켜는 점과, 새로 생긴 쪽(AlbumWindow.TABS의 번호).
+## 도감에 새로 생긴 것이 있으면 켜는 점.
 var _album_dot: Panel
-var _album_news := 0
 var _hint: Label
 var _hint_card: PanelContainer
 var _hint_rows: VBoxContainer
@@ -48,6 +44,9 @@ var _crosshair: Panel
 var _machine_card: PanelContainer
 var _machine_title: Label
 var _corks: Array[TextureRect] = []
+## 코르크를 다시 채우는 동안 기계 이름 위에 보여 주는 막대.
+var _load_card: PanelContainer
+var _load_bar: ProgressBar
 var _machine_hint: Label
 var _leave: Button
 var _pop: Label
@@ -55,15 +54,10 @@ var _toasts: VBoxContainer
 var _fever: Control
 var _fever_bar: ProgressBar
 var _fever_label: Label
+var _fever_perks: Label
 var _fever_edge: ColorRect
 var _lucky: PanelContainer
 var _lucky_label: Label
-var _contest: PanelContainer
-var _contest_time: Label
-var _contest_score: Label
-var _order: PanelContainer
-var _order_icon: TextureRect
-var _order_label: Label
 var _title: Control
 var _fade: ColorRect
 var _fade_label: Label
@@ -110,16 +104,14 @@ func _ready() -> void:
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
 	_build_fade()
-	Game.upgraded.connect(func(id: String) -> void:
-		if id == "order":
-			refresh_order())
-	Game.doll_won.connect(func(_doll: int, _kind: String) -> void: refresh_goal())
+	Game.doll_won.connect(func(doll: int, _kind: String) -> void:
+		refresh_goal()
+		if Data.is_shiny(doll) and Game.collected[doll] == 1:
+			_album_dot.visible = true)
 	Game.missions_changed.connect(refresh_missions)
 	Game.mission_done.connect(_on_mission_done)
-	Game.sticker_won.connect(_on_sticker_won)
 	Game.album_reached.connect(_on_album)
 	Game.goal_reached.connect(_on_goal)
-	Game.order_changed.connect(func(_happy: bool) -> void: refresh_order())
 	Net.room_changed.connect(_on_room)
 	Net.score_changed.connect(_on_score)
 	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
@@ -133,7 +125,6 @@ func refresh_all() -> void:
 	_money.text = Data.short(Game.money)
 	refresh_goal()
 	refresh_missions()
-	refresh_order()
 	if Game.total_dolls == 0:
 		_album_dot.visible = false
 
@@ -151,7 +142,6 @@ func _process(delta: float) -> void:
 		_dot.visible = UpgradeWindow.any_affordable()
 	_update_fever(delta)
 	_update_lucky()
-	_update_contest()
 
 
 # ------------------------------------------------------------------ 만들기
@@ -180,29 +170,6 @@ func _build_wallet() -> void:
 	_lucky_label = Ui.label("", 22, Color("c98a1e"))
 	luck.add_child(_lucky_label)
 	luck.add_child(Ui.label(" ", 4))
-	_contest = Ui.panel(Color(1, 0.96, 0.975, 0.95), 22, 8, 4)
-	_contest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_contest.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	column.add_child(_contest)
-	var match_line := Ui.row(6)
-	_contest.add_child(match_line)
-	match_line.add_child(Ui.icon("ui_bell", 40))
-	_contest_time = Ui.label("", 26, Color("e0668a"))
-	match_line.add_child(_contest_time)
-	_contest_score = Ui.label("", 22)
-	match_line.add_child(_contest_score)
-	match_line.add_child(Ui.label(" ", 4))
-	_order = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 8, 8)
-	_order.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_order.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	column.add_child(_order)
-	var order := Ui.row(6)
-	_order.add_child(order)
-	_order_icon = Ui.icon("prop_gift", 60)
-	order.add_child(_order_icon)
-	_order_label = Ui.label("", 26, Color("e0668a"))
-	order.add_child(_order_label)
-	order.add_child(Ui.label(" ", 4))
 	_people = Ui.column(6)
 	column.add_child(_people)
 
@@ -282,16 +249,6 @@ func _build_goal() -> void:
 	line.add_child(_percent)
 	_goal_bar = Ui.bar(Ui.GOLD, 16)
 	texts.add_child(_goal_bar)
-	# 다음 트로피까지 얼마나 남았는지는 작은 막대로 보여 준다.
-	_trophy_row = Ui.row(6)
-	texts.add_child(_trophy_row)
-	_trophy_bar = Ui.bar(Color("ff9dbd"), 8)
-	_trophy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_trophy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_trophy_row.add_child(_trophy_bar)
-	_trophy_goal = Ui.label("", 17, Color("d9658f"))
-	_trophy_row.add_child(_trophy_goal)
-	_trophy_row.add_child(Ui.icon("ui_goal", 22))
 	_missions = Ui.column(8)
 	column.add_child(_missions)
 	for i in Game.MISSION_SLOTS:
@@ -362,11 +319,6 @@ func _add_dot(button: Button) -> Panel:
 	dot.visible = false
 	button.add_child(dot)
 	return dot
-
-
-func _tell_album(tab: int) -> void:
-	_album_dot.visible = true
-	_album_news = tab
 
 
 func _build_hint() -> void:
@@ -500,6 +452,22 @@ func _build_machine() -> void:
 	_pop.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_pop.modulate.a = 0.0
 	_play.add_child(_pop)
+	_load_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 20, 12, 8)
+	_load_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_load_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_load_card.offset_bottom = -138
+	_load_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_load_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_load_card.visible = false
+	_play.add_child(_load_card)
+	var load_row := Ui.row(12)
+	_load_card.add_child(load_row)
+	load_row.add_child(Ui.icon("ui_cork", 30))
+	load_row.add_child(Ui.label("장전 중", 22))
+	_load_bar = Ui.bar(Ui.GOLD, 18)
+	_load_bar.custom_minimum_size.x = 300
+	_load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	load_row.add_child(_load_bar)
 
 
 ## 피버 타임: 화면 가장자리의 무지갯빛과, 위쪽의 남은 시간.
@@ -521,8 +489,8 @@ func _build_fever() -> void:
 	_fever_bar = Ui.bar(Ui.PINK, 18)
 	_fever_bar.custom_minimum_size.x = 380
 	_fever.add_child(_fever_bar)
-	var perks := Ui.outlined(Ui.label("인형이 두 개씩, 크레딧은 공짜!", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
-	_fever.add_child(perks)
+	_fever_perks = Ui.outlined(Ui.label("크레딧 무한, 속도 증가", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
+	_fever.add_child(_fever_perks)
 	_fever.visible = false
 	_fever_edge.visible = false
 
@@ -532,35 +500,6 @@ func _update_lucky() -> void:
 	if _lucky.visible:
 		var left := ceili(Game.lucky_left)
 		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky].name, Data.LUCKY_COPIES, left / 60, left % 60]
-
-
-## 뽑기 대회의 남은 시간과 내가 뽑은 인형 수. 여럿이면 가장 많이 뽑은 사람을, 혼자면 기록을 함께 보여 준다.
-func _update_contest() -> void:
-	_contest.visible = not Game.contest.is_empty()
-	if not _contest.visible:
-		return
-	var left := ceili(Game.contest_left)
-	_contest_time.text = "%d:%02d" % [left / 60, left % 60]
-	_contest_time.pivot_offset = _contest_time.size / 2.0
-	_contest_time.scale = Vector2.ONE * (1.0 + (0.12 * absf(sin(Game.contest_left * PI)) if left <= 10 else 0.0))
-	var scores: Dictionary = Game.contest.scores
-	var text := " %d개" % int(scores.get(Net.my_id(), 0))
-	if Net.people.size() > 1:
-		var first := top_of(scores)
-		if first:
-			text += "  1등 %s %d개" % [Net.name_of(first), scores[first]]
-	elif Game.contest_best > 0:
-		text += "  기록 %d개" % Game.contest_best
-	_contest_score.text = text
-
-
-## 가장 많이 뽑은 사람. 아무도 뽑지 못했으면 0.
-static func top_of(scores: Dictionary) -> int:
-	var first := 0
-	for id: int in scores:
-		if first == 0 or scores[id] > scores[first]:
-			first = id
-	return first
 
 
 func _update_fever(delta: float) -> void:
@@ -574,6 +513,8 @@ func _update_fever(delta: float) -> void:
 	_toasts.offset_top = 150.0 if on and _play.visible else 24.0
 	if not on:
 		return
+	# 무엇이 좋은지는 처음 겪을 때만 알려 준다.
+	_fever_perks.visible = not Game.knows("fever")
 	var time := Time.get_ticks_msec() / 1000.0
 	var color := Color.from_hsv(fposmod(time * 0.4, 1.0), 0.55, 1.0)
 	_fever_bar.value = Game.glow()
@@ -586,14 +527,6 @@ func _update_fever(delta: float) -> void:
 	_fever_label.text = str(ceili(Game.fever_left)) if last else "피버 타임!"
 	if last:
 		_fever_label.scale = Vector2.ONE * (1.0 + 0.5 * pow(fposmod(Game.fever_left, 1.0), 3.0))
-
-
-## 손님이 기다리는 인형과 값의 배수.
-func refresh_order() -> void:
-	_order.visible = not Game.order.is_empty()
-	if _order.visible:
-		_order_icon.texture = Ui.texture("doll_" + String(Data.DOLLS[int(Game.order.doll)].id))
-		_order_label.text = "값 ×%d" % Game.order_price()
 
 
 func _build_toasts() -> void:
@@ -731,12 +664,6 @@ func refresh_goal() -> void:
 	var done := minf(1.0, float(Game.total_dolls) / Data.GOAL)
 	_percent.text = "%.1f%%" % (floorf(done * 1000.0) / 10.0)
 	_goal_bar.value = done
-	var next := Game.trophies()
-	_trophy_row.visible = next < Data.TROPHIES.size()
-	if _trophy_row.visible:
-		var from: int = Data.TROPHIES[next - 1][0] if next > 0 else 0
-		_trophy_bar.value = float(Game.total_dolls - from) / (Data.TROPHIES[next][0] - from)
-		_trophy_goal.text = Data.comma(Data.TROPHIES[next][0])
 
 
 func refresh_missions() -> void:
@@ -759,13 +686,6 @@ func refresh_missions() -> void:
 func _on_mission_done(_index: int, reward: float) -> void:
 	Sfx.play("mission")
 	toast("미션 완료! +%s" % Data.short(reward), Color("ffb84d"), "ui_mission", "ui_star")
-
-
-func _on_sticker_won(type: String, step: int, stars: float) -> void:
-	Sfx.play("fanfare_new", -3.0)
-	_tell_album(1)
-	var info: Array = Data.STICKERS[type]
-	toast("%s 스티커! %s +%s" % [Data.STICKER_NAMES[step], info[1] % info[2][step], Data.short(stars)], Data.STICKER_COLORS[step].darkened(0.22), info[0], "ui_star")
 
 
 ## angle은 목적지 방향(라디안, 0이 정면). NAN이면 화살표를 숨긴다.
@@ -791,9 +711,13 @@ func show_machine(machine: Machine) -> void:
 		_machine_hint.text = info.hint
 	else:
 		_pop.modulate.a = 0.0
+		_load_card.visible = false
 
 
 func update_machine(machine: Machine) -> void:
+	var loaded := machine.loading()
+	_load_card.visible = loaded >= 0.0
+	_load_bar.value = loaded
 	var shots := machine.shots()
 	if shots.is_empty():
 		return
@@ -844,13 +768,9 @@ func toast(text: String, color: Color, picture := "", tail := "") -> void:
 
 
 func _on_album(doll: int, step: int) -> void:
-	_tell_album(0)
+	_album_dot.visible = true
 	var info := Data.DOLLS[doll]
-	var bonus := Game.album_bonus(doll, step)
-	var text := "새 인형 %s! 수입 +%d%%p" % [info.name, bonus] if step == 0 else "%s %d개 달성! 수입 +%d%%p" % [info.name, Data.ALBUM_STEPS[step], bonus]
-	if not Data.is_shiny(doll) and Data.ALBUM_STEPS[step] == DollStories.SECRET_AT:
-		text += " 비밀 이야기도 열렸어요"
-	toast(text, Data.GRADE_COLORS[info.grade], "doll_" + info.id)
+	toast("새 인형 %s! 수입 +%d%%p" % [info.name, Data.ALBUM_BONUS[0]] if step == 0 else "%d개 달성!" % Data.ALBUM_STEPS[step], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 
 # ------------------------------------------------------------------ 창
@@ -879,8 +799,6 @@ func open_upgrades() -> void:
 
 
 func open_album() -> void:
-	if _album_dot.visible:
-		album.show_tab(_album_news)
 	_album_dot.visible = false
 	_toggle(album)
 

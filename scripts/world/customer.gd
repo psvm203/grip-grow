@@ -1,6 +1,7 @@
 class_name Customer
 extends Node3D
-## 인형을 주문하러 온 손님. 판매대 옆에 서서 말풍선으로 원하는 인형을 보여 주고, 받으면 안고 돌아간다.
+## 인형을 주문하러 온 손님. 판매대 옆에 서서 말풍선으로 원하는 인형을 보여 주고, 모두 받으면 안고 돌아간다.
+## 여러 개를 주문했으면 나누어 가져다주어도 되고, 받을 때마다 남은 인형을 다시 보여 준다.
 ## 판매대의 자식으로 쓴다.
 
 const SPOT := Vector3(-1.72, 0, 1.2)
@@ -8,21 +9,27 @@ const DOOR := Vector3(-0.9, 0, 4.6)
 ## 주문한 인형을 받을 때는 잘 보이게 판매대 위로 뛰어오른다.
 const STAGE := Vector3(-1.02, 0.99, -0.02)
 const SIZE := 1.25
-## 뛰는 횟수와 걸리는 시간(초): [오갈 때, 판매대에 뛰어오를 때]
+## 뛰는 횟수와 걸리는 시간(초): [오갈 때, 판매대에 오르내릴 때]
 const HOPS: Array[int] = [5, 1]
 const WALK_TIME: Array[float] = [1.7, 0.42]
 ## 받기로 한 인형이 오지 않아도 이만큼(초) 뒤에는 돌아간다.
 const LAST_WAIT := 4.0
+## 인형을 받고 기뻐하는 시간(초): [더 받을 것이 있을 때, 다 받았을 때]
+const CHEER_TIME: Array[float] = [1.3, 2.0]
+## 안고 있는 인형을 놓는 자리. 더 많이 받아도 이만큼만 보여 준다.
+const HOLD: Array[Vector3] = [Vector3(0, 0.3, 0.45), Vector3(-0.25, 0.24, 0.38), Vector3(0.25, 0.24, 0.38)]
 const THANKS: Array[String] = ["고마워요!\n꼭 갖고 싶었어요!", "와, 이거예요!\n이거!", "드디어 만났다!", "평생 아낄게요!", "최고의 가게예요!", "꼬옥… 행복해요."]
 
-enum Mood { AWAY, COMING, WAITING, CLIMBING, CHEERING, LEAVING }
+enum Mood { AWAY, COMING, WAITING, CLIMBING, CHEERING, RETURNING, LEAVING }
 
 var mood := Mood.AWAY
 ## 바라볼 곳(주인공의 위치).
 var watch := Vector3.ZERO
 
 var _body: Node3D
-var _toy: MeshInstance3D
+## 받아서 안고 있는 인형과, 판매대에서 날아오는 중인 인형의 수.
+var _toys: Array[MeshInstance3D] = []
+var _due := 0
 var _jelly: Jelly
 var _bubble: SpeechBubble
 var _walk := 1.0
@@ -48,12 +55,15 @@ func come() -> void:
 	_puff()
 
 
-## 주문한 인형을 받기로 했다. 판매대 위로 뛰어올라 기다린다.
+## 주문한 인형 하나를 받기로 했다. 판매대 위로 뛰어올라 기다린다.
 func expect() -> void:
-	if mood == Mood.WAITING or mood == Mood.COMING:
+	if mood == Mood.AWAY or mood == Mood.LEAVING:
+		return
+	_due += 1
+	_wait = LAST_WAIT
+	if mood != Mood.CLIMBING and mood != Mood.CHEERING:
 		_bubble.hush()
-		_wait = LAST_WAIT
-		_set_out(Mood.CLIMBING, SPOT, STAGE)
+		_set_out(Mood.CLIMBING, position * Vector3(1, 0, 1), STAGE)
 
 
 func go() -> void:
@@ -85,12 +95,14 @@ func receive(doll: int) -> void:
 		return
 	mood = Mood.CHEERING
 	position = STAGE
-	_wait = 2.0
-	if is_instance_valid(_toy):
-		_toy.queue_free()
-	_toy = Toys.doll(doll, 0.36)
-	_toy.position = Vector3(0, 0.3, 0.45)
-	_body.add_child(_toy)
+	_due = maxi(0, _due - 1)
+	_wait = LAST_WAIT if _due > 0 else CHEER_TIME[int(Game.order.is_empty())]
+	var toy := Toys.doll(doll, 0.36)
+	toy.position = HOLD[_toys.size() % HOLD.size()]
+	_body.add_child(toy)
+	_toys.append(toy)
+	if _toys.size() > HOLD.size():
+		_toys.pop_front().queue_free()
 	_jelly.kick(1.6)
 	_bubble.position = Vector3(0.55, SIZE + 0.16, 0.2)
 	_bubble.say(THANKS.pick_random())
@@ -114,14 +126,24 @@ func _dress() -> void:
 	var look := DrawerCabinet.dressed_doll({"doll": int(Game.order.who), "wear": int(Game.order.wear), "wear_color": int(Game.order.color)}, SIZE, Vector3.ZERO)
 	_body.add_child(look)
 	_jelly = Jelly.new(look)
-	_bubble.position = Vector3(0.1, SIZE + 0.62, 0)
+	_toys.clear()
+	_due = 0
 	visible = true
 
 
 func _stay() -> void:
 	mood = Mood.WAITING
 	position = SPOT
-	_bubble.ask("doll_" + String(Data.DOLLS[int(Game.order.doll)].id), "×%d" % Game.order_price())
+	_wait = LAST_WAIT
+	if Game.order.is_empty():
+		return
+	_bubble.position = Vector3(0.1, SIZE + 0.72, 0)
+	_bubble.ask(Game.order.wants.map(func(want: Array) -> Array: return ["doll_" + String(Data.DOLLS[want[0]].id), wish(want[0], want[1])]))
+
+
+## 원하는 인형과 수: 토끼X2. 하나면 수를 적지 않는다.
+static func wish(doll: int, count: int) -> String:
+	return String(Data.DOLLS[doll].name) + ("X%d" % count if count > 1 else "")
 
 
 func _puff() -> void:
@@ -131,11 +153,16 @@ func _puff() -> void:
 
 ## 통통 뛰며 오간다. 문 앞에서는 작아져 사라진다.
 func _step() -> void:
-	var climb := int(mood == Mood.CLIMBING)
+	var climb := int(_climbs())
 	position = _from.lerp(_to, _walk) + Vector3(0, absf(sin(_walk * PI * HOPS[climb])) * [0.28, 0.5][climb], 0)
 	# 판매대 위에서는 화면을 가리지 않게 조금 작아진다.
-	var small := 0.8 if position.y > 0.5 or mood == Mood.CLIMBING else 1.0
+	var small := lerpf(1.0, 0.8, clampf(position.y, 0.0, 1.0))
 	scale = Vector3.ONE * maxf(0.001, small * smoothstep(0.0, 0.9, position.distance_to(DOOR)))
+
+
+## 판매대에 오르거나 내려오는 중인지.
+func _climbs() -> bool:
+	return mood == Mood.CLIMBING or mood == Mood.RETURNING
 
 
 func _process(delta: float) -> void:
@@ -146,8 +173,8 @@ func _process(delta: float) -> void:
 	var way: Vector3 = (get_parent() as Node3D).to_local(watch) - position
 	var turn := atan2(way.x, way.z)
 	match mood:
-		Mood.COMING, Mood.CLIMBING, Mood.LEAVING:
-			var climb := int(mood == Mood.CLIMBING)
+		Mood.COMING, Mood.CLIMBING, Mood.RETURNING, Mood.LEAVING:
+			var climb := int(_climbs())
 			var hop := floori(_walk * HOPS[climb])
 			_walk = minf(1.0, _walk + delta / WALK_TIME[climb])
 			_step()
@@ -162,21 +189,30 @@ func _process(delta: float) -> void:
 			var peek := smoothstep(0.75, 1.0, sin(_phase * 0.9))
 			_body.position.y = absf(sin(_phase * 8.0)) * 0.07 * peek
 			_body.rotation.z = sin(_phase * 1.6) * 0.03
+			# 주문이 끝났는데 인형이 오지 않으면 돌아간다.
+			_wait = _wait - delta if Game.order.is_empty() else LAST_WAIT
+			if _wait <= 0.0:
+				go()
 		Mood.CHEERING:
-			if is_instance_valid(_toy):
+			if not _toys.is_empty():
 				_body.position.y = absf(sin(_phase * 8.5)) * 0.2
 				_body.rotation.z = sin(_phase * 8.5) * 0.08
 			_wait -= delta
 			if _wait <= 0.0:
 				_body.position.y = 0.0
 				_body.rotation.z = 0.0
-				go()
+				_due = 0
+				if Game.order.is_empty():
+					go()
+				else:
+					_bubble.hush()
+					_set_out(Mood.RETURNING, STAGE, SPOT)
 	_body.rotation.y = lerp_angle(_body.rotation.y, turn, 1.0 - exp(-delta * 7.0))
 
 
 func _arrive() -> void:
 	match mood:
-		Mood.COMING: _stay()
+		Mood.COMING, Mood.RETURNING: _stay()
 		Mood.CLIMBING: mood = Mood.CHEERING
 		Mood.LEAVING:
 			_puff()

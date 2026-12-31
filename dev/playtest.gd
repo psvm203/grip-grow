@@ -157,8 +157,6 @@ func _physics_process(delta: float) -> void:
 		Game.buy(_cheapest())
 		return
 	# 걸어가는 시간은 세지 않고 그 자리에서 돌린다.
-	if Game.can_spin():
-		Net.spin_wheel()
 	if _goal.is_empty() or _stops.is_empty():
 		_choose()
 	# 가게를 옮기는 연출이 끝나면 설비가 다른 자리에 있으므로 늘 지금 자리로 간다.

@@ -203,7 +203,7 @@ func clear_input() -> void:
 
 func _step(delta: float) -> void:
 	_phase = wrapf(_phase + hoop_rate() * delta, -PI, PI)
-	_reload = maxf(0.0, _reload - delta)
+	_reload = maxf(0.0, _reload - delta * Game.rush())
 	if input_aiming:
 		aim = lerpf(aim, input_aim.x, minf(1.0, delta * 16.0))
 	aim = clampf(aim + input_move.x * 0.95 * delta, -SWING - 0.12, SWING + 0.12)
@@ -754,7 +754,7 @@ func _follow(delta: float) -> void:
 		_phase = wrapf(_phase + _tool_from[0] * ease_in, -PI, PI)
 		_tool_from[0] *= 1.0 - ease_in
 		aim = lerpf(aim, _tool_from[1], minf(1.0, delta * 14.0))
-	_reload = maxf(0.0, _reload - delta)
+	_reload = maxf(0.0, _reload - delta * Game.rush())
 	_hop = minf(1.0, _hop + delta / HOP_TIME)
 	_step_balls(delta)
 	_step_falls(delta)

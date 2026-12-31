@@ -55,16 +55,10 @@ var shop: Shop
 var counter_show: CounterShow
 var together: Together
 var customer: Customer
-var balloon: GiftBalloon
 var hidden: HiddenDoll
 var showcase: Showcase
-var bell: ContestBell
-var wheel: PrizeWheel
-var _lamps_were := 0
-var _contesting := false
 var _wide := 0.0
 var _lean := 0.0
-var _contest_tick := 0
 ## 창을 연 동안 산 업그레이드.
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
@@ -72,7 +66,6 @@ var _punch := 0.0
 ## 마지막으로 친구를 건드린 때(밀리초).
 var _waved_at := 0
 
-var _marks: WishMarks
 var _environment: WorldEnvironment
 var _sun: DirectionalLight3D
 var look_yaw := 0.0
@@ -94,16 +87,15 @@ var _exchange_time := 1.0
 ## 들고 있는 지폐 한 장의 금액.
 var _note := 0
 var _flying_bill: Bill
-## 피버 타임이 시작될 때까지 뽑은 인형 수와, 마지막으로 센 남은 시간(초).
-var _fever_from := -1
+## 피버 타임에서 마지막으로 센 남은 시간(초).
 var _fever_tick := 0
 var _sell_wait := 0.0
 ## 이번에 판매대에 이어서 올려놓은 인형 수.
 var _hauled := 0
 var _pick_wait := 0.0
-var _sold_sum := 0.0
+## 방금 계산을 마친 인형의 값.
+var _sold_price := 0.0
 var _sold_wait := 0.0
-var _sale_total := 0.0
 var _sale_label: Label3D
 var _mouse_aim := true
 var _last_machine := "claw"
@@ -157,17 +149,9 @@ func _ready() -> void:
 	Game.upgraded.connect(_on_upgraded)
 	Game.fever_changed.connect(_on_fever)
 	Game.order_changed.connect(_on_order)
-	Game.balloon_changed.connect(_on_balloon)
 	Game.hider_changed.connect(_on_hider)
 	Net.found.connect(_on_found)
-	Net.popped.connect(_on_popped)
-	Game.trophy_won.connect(_on_trophy)
-	Game.set_reached.connect(_on_set)
 	Game.lucky_changed.connect(_on_lucky)
-	Game.contest_changed.connect(_on_contest)
-	Game.contest_over.connect(_on_contest_over)
-	Game.wheel_changed.connect(_on_wheel)
-	Net.wheel_won.connect(_on_wheel_won)
 	Net.claimed.connect(_on_claimed)
 	Net.entered.connect(_on_entered)
 	Net.left.connect(_on_left)
@@ -316,9 +300,7 @@ func _clear_world() -> void:
 	conveyor = null
 	front_conveyor = null
 	cabinet = null
-	balloon = null
 	hidden = null
-	wheel = null
 	showcase.clear()
 	if world:
 		world.free()
@@ -349,10 +331,6 @@ func build_world() -> void:
 		_place_machine(key)
 	_place_conveyor()
 	_place_luck()
-	_lamps_were = Game.lamps
-	if level >= Data.WHEEL_SHOP:
-		wheel = PrizeWheel.new()
-		world.add_child(wheel)
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, 0)
@@ -392,29 +370,16 @@ func _add_shows() -> void:
 	counter_show = CounterShow.new()
 	counter_show.wallet = _wallet_place
 	counter_show.paid.connect(func(price: float) -> void:
-		_sold_sum += price
+		_sold_price = price
 		if not counter_show.muted:
 			Sfx.play("ching", 0.0 if _near_station() == stations.counter else -8.0))
 	counter_show.star_arrived.connect(func(streak: int) -> void:
 		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
 		hud.bump())
-	counter_show.hauled.connect(func(_count: int) -> void:
-		if is_instance_valid(_sale_label):
-			_sold_wait = 1.5
-			_sale_label.scale = Vector3.ONE * 1.8)
 	stations.counter.add_child(counter_show)
-	bell = ContestBell.new()
-	stations.counter.add_child(bell)
-	# 대회 도중에 들어오거나 이어서 하면 알리지 않고 이어 간다.
-	_contesting = not Game.contest.is_empty()
-	Sfx.hurry(_contesting)
 	customer = Customer.new()
 	stations.counter.add_child(customer)
 	counter_show.customer = customer
-	_marks = WishMarks.new()
-	_marks.machines = machines
-	world.add_child(_marks)
-	_on_balloon()
 	_on_hider()
 
 
@@ -627,10 +592,6 @@ func _announce_shop() -> void:
 		if int(Data.MACHINES[kind].shop) == level:
 			hud.toast("새 기계 %s 설치!" % Data.MACHINES[kind].name, Data.MACHINES[kind].color)
 	hud.toast("%s 등급 인형이 나와요" % Data.GRADES[Data.top_grade(level)], Data.GRADE_COLORS[Data.top_grade(level)])
-	if level == Data.CONTEST_SHOP:
-		hud.toast("판매대의 종을 치면 뽑기 대회가 열려요", Color("e0668a"), "ui_bell")
-	if level == Data.WHEEL_SHOP:
-		hud.toast("미션을 마치면 행운의 돌림판을 돌려요", Color("e0668a"), "ui_wheel")
 
 
 func _on_machine_message(text: String, color: Color, machine: Machine) -> void:
@@ -660,28 +621,24 @@ func celebrate(machine: Machine) -> void:
 	Effects.burst(world, machine.to_global(Machine.TRAY_AT + Vector3(0, 0.3, 0.1)), Color("fff0a8"), 14, "sparkle", 2.2)
 
 
-# ------------------------------------------------------------------ 피버 타임, 손님, 풍선
+# ------------------------------------------------------------------ 피버 타임, 손님, 숨은 인형
 func _on_fever(on: bool) -> void:
 	if mode == Mode.TITLE:
 		return
 	Sfx.play("fever_start" if on else "fever_end")
 	_play_music()
 	if not on:
-		if _fever_from >= 0 and Game.total_dolls > _fever_from:
-			hud.toast("피버 타임에 인형 %d개를 뽑았어요!" % (Game.total_dolls - _fever_from), Color("ff6fa5"), "up_fever")
+		Game.learn("fever")
 		return
 	for machine: Machine in machines.values():
 		if machine.global_position.distance_to(camera.global_position) < 11.0:
 			Effects.confetti(world, machine.to_global(Vector3(0, 2.7, 1.1)), 34)
 
 
-## 피버 타임에 뽑은 인형을 세고, 끝나기 직전에는 1초마다 점점 높은 소리로 재촉한다.
+## 피버 타임이 끝나기 직전에는 1초마다 점점 높은 소리로 재촉한다.
 func _count_fever() -> void:
 	if not Game.in_fever():
-		_fever_from = -1
 		return
-	if _fever_from < 0:
-		_fever_from = Game.total_dolls
 	var left := ceili(Game.fever_left)
 	if left != _fever_tick and left <= Hud.FEVER_LAST:
 		Sfx.play("beep", 0.0, 1.0 + 0.09 * (Hud.FEVER_LAST - left))
@@ -709,127 +666,14 @@ func _place_luck() -> void:
 			stations[key].add_child(sign_node)
 
 
-## 뽑은 인형 수가 이정표에 닿았다. 목표를 이룬 마지막 트로피는 엔딩이 대신 축하한다.
-func _on_trophy(index: int, stars: float) -> void:
-	cabinet.trophies.receive(index)
-	if mode == Mode.TITLE or index == Data.TROPHIES.size() - 1:
-		return
-	showcase.offer_trophy(index)
-	hud.toast("인형 %s개 트로피!%s" % [Data.comma(Data.TROPHIES[index][0]), " +" + Data.short(stars) if stars > 0.0 else ""], Color("d99a1e"), "ui_goal", "ui_star" if stars > 0.0 else "")
-
-
-## 뽑기 대회가 시작되거나 끝났다. 누가 인형을 뽑았을 때도 불린다.
-func _on_contest() -> void:
-	var on := not Game.contest.is_empty()
-	if on == _contesting:
-		return
-	_contesting = on
-	Sfx.hurry(on)
-	if mode == Mode.TITLE:
-		return
-	Sfx.play("whistle")
-	if on:
-		hud.toast("뽑기 대회 시작! %d초 동안 많이 뽑아 보세요" % int(Data.CONTEST_TIME), Color("e0668a"), "ui_bell")
-
-
-func _on_contest_over(scores: Dictionary, record: bool, stars: float) -> void:
-	if mode == Mode.TITLE:
-		return
-	var first := Hud.top_of(scores)
-	if first == 0:
-		hud.toast("뽑기 대회 끝! 다음에는 꼭 뽑아 봐요", Ui.SOFT, "ui_bell")
-		return
-	var alone := Net.people.size() < 2
-	showcase.offer_contest(int(scores.get(Net.my_id(), 0)) if not alone else int(scores[first]), record and (alone or first == Net.my_id()))
-	var text := "뽑기 대회 끝!" if alone else "뽑기 대회 1등은 %s! %d개" % ["나" if first == Net.my_id() else Net.name_of(first) + " 님", scores[first]]
-	hud.toast("%s +%s" % [text, Data.short(stars)], Color("e0668a"), "ui_bell", "ui_star")
-	Sfx.play("clap")
-
-
-## 미션을 마쳐 전구가 다 켜지면 돌림판을 돌릴 수 있다고 알린다.
-func _on_wheel() -> void:
-	var filled := Game.lamps == _lamps_were + 1 and Game.lamps % Data.WHEEL_LAMPS == 0
-	_lamps_were = Game.lamps
-	if filled and is_instance_valid(wheel) and mode != Mode.TITLE:
-		Sfx.play("order_come", -2.0, 1.12)
-		hud.toast("행운의 돌림판을 돌릴 수 있어요!", Color("e0668a"), "ui_wheel")
-
-
-## 피버 타임과 행운의 기계는 시작할 때 스스로 알리므로 여기서는 나머지만 보여 준다.
-func _on_wheel_won(by: int, gift: String, amount: float, fresh: bool, bagged: bool) -> void:
-	if mode == Mode.TITLE or not is_instance_valid(wheel):
-		return
-	wheel.celebrate()
-	var mine := by == Net.my_id()
-	match gift:
-		"star":
-			var spot := wheel.to_global(Vector3(0, 0.4, 0.9))
-			if spot.distance_to(camera.global_position) < PrizeWheel.HEAR:
-				_rain_stars(14, spot)
-			Sfx.play("fanfare_rare")
-			hud.toast("행운의 돌림판! +%s" % Data.short(amount), Color("d99a1e"), "ui_wheel", "ui_star")
-		"again":
-			Sfx.play("fanfare_new")
-			hud.toast("한 번 더 돌릴 수 있어요!", Color("e0668a"), "ui_wheel")
-		"gift", "shiny":
-			if mine:
-				showcase.offer(int(amount), fresh, gift == "gift")
-				if not bagged:
-					hud.toast("가방이 꽉 차서 인형 뽑기 앞에 두었어요", Ui.SOFT)
-			else:
-				hud.toast("%s 님이 돌림판에서 %s 받았어요!" % [Net.name_of(by), Data.with_eul(Data.DOLLS[int(amount)].name)], Net.color_of(by), "doll_" + String(Data.DOLLS[int(amount)].id))
-
-
-## 한 기계의 인형을 여러 종류 모았다.
-func _on_set(kind: String, step: int) -> void:
-	if mode == Mode.TITLE:
-		return
-	showcase.offer_crown(step)
-	hud.toast("%s 인형 %d종을 모았어요! 수입 +%d%%p" % [Data.MACHINES[kind].name, Data.SET_STEPS[step], Data.SET_BONUS[step]], (Data.MACHINES[kind].color as Color).darkened(0.1), "ui_crown_%d" % (step + 1))
-
-
+## 손님이 왔거나 돌아간다. 주문한 인형을 받는 모습은 판매대가 보여 준다(CounterShow.sell).
 func _on_order(happy: bool) -> void:
 	if not Game.order.is_empty():
 		customer.come()
 		if mode != Mode.TITLE:
 			Sfx.play("order_come")
-			hud.toast("손님이 %s 찾아요!" % Data.with_eul(Data.DOLLS[int(Game.order.doll)].name), Color("e0668a"), "doll_" + String(Data.DOLLS[int(Game.order.doll)].id))
-	elif happy:
-		customer.expect()
-	else:
+	elif not happy:
 		customer.go()
-
-
-func _on_balloon() -> void:
-	if Game.balloon.is_empty():
-		if is_instance_valid(balloon):
-			balloon.leave()
-		return
-	balloon = GiftBalloon.create(Game.balloon, Shop.extra(Game.level("shop")))
-	world.add_child(balloon)
-	if mode != Mode.TITLE:
-		Sfx.play("balloon_come")
-		hud.toast("선물 풍선이 떠다녀요!", Color("ff86ac"), "prop_balloon")
-
-
-## 풍선을 바라보고 있으면 클릭해서 터뜨릴 수 있다.
-func _aims_balloon() -> bool:
-	return is_instance_valid(balloon) and not balloon.leaving and mode == Mode.WALK and balloon.is_aimed(camera.global_position, -camera.global_basis.z)
-
-
-func _on_popped(id: int, by: int, gift: String, amount: float) -> void:
-	if not is_instance_valid(balloon) or balloon.id != id:
-		return
-	var at := balloon.global_position
-	balloon.burst()
-	balloon = null
-	Sfx.play("balloon_pop")
-	var mine := by == Net.my_id()
-	if not mine:
-		hud.toast("%s 님이 선물 풍선을 터뜨렸어요!" % Net.name_of(by), Net.color_of(by), "prop_balloon")
-	if gift == "star" or gift == "credit" and mine:
-		var label := Effects.float_text(world, at, "+" + Data.short(amount), Color("ffe48a") if gift == "star" else Color("e9ecff"), 0.4)
-		Effects.set_icon(label, "ui_" + gift)
 
 
 func _on_hider() -> void:
@@ -839,16 +683,6 @@ func _on_hider() -> void:
 		return
 	hidden = HiddenDoll.create(Game.hider, shop)
 	world.add_child(hidden)
-	if mode != Mode.TITLE:
-		hud.toast("인형이 어딘가에 숨었어요!", Color("ff86ac"))
-
-
-func _aims_wheel() -> bool:
-	return mode == Mode.WALK and is_instance_valid(wheel) and wheel.is_aimed(camera.global_position, -camera.global_basis.z)
-
-
-func _aims_bell() -> bool:
-	return mode == Mode.WALK and is_instance_valid(bell) and bell.is_aimed(camera.global_position, -camera.global_basis.z)
 
 
 func _aims_hidden() -> bool:
@@ -938,27 +772,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _interact() -> void:
-	if _aims_balloon():
-		Game.learn("balloon")
-		Net.pop(balloon.id)
-		return
 	if _aims_hidden():
 		Game.learn("hider")
 		Net.find(hidden.id)
-		return
-	if _aims_wheel():
-		if Game.can_spin():
-			Game.learn("wheel")
-			wheel.push()
-			Net.spin_wheel()
-		elif Game.spin.is_empty():
-			wheel.nudge()
-		return
-	if _aims_bell():
-		bell.ring()
-		if Game.can_ring():
-			Game.learn("contest")
-			Net.ring_bell()
 		return
 	var near := _near_station()
 	if near == null or not _faces(near) or near.kind != "drawer" and not machines.has(near.kind):
@@ -991,7 +807,6 @@ func _poke() -> void:
 	var index := shop.aimed_toy(camera.global_position, way)
 	if index < 0:
 		return
-	Net.trick("poke")
 	var at: Variant = shop.poke(index)
 	if at != null and not Game.level("card"):
 		var amount := Data.COIN_VALUE[Game.level("coin")]
@@ -1145,11 +960,8 @@ func _process(delta: float) -> void:
 	for key: String in stations:
 		(stations[key] as Station).set_active(stations[key] == near)
 	counter_show.watch = player.global_position
-	if is_instance_valid(hidden):
-		hidden.ear = player.global_position
 	counter_show.muted = mode == Mode.MACHINE
 	customer.watch = player.global_position
-	_marks.eye = camera.global_position
 	_run_atm(near, delta)
 	_run_exchanger(near, delta)
 	_run_counter(near, delta)
@@ -1162,10 +974,6 @@ func _process(delta: float) -> void:
 	if current:
 		hud.update_machine(current)
 	_count_fever()
-	if _contesting and ceili(Game.contest_left) != _contest_tick:
-		_contest_tick = ceili(Game.contest_left)
-		if _contest_tick <= 5 and _contest_tick > 0:
-			Sfx.play("beep")
 	hud.stars_on_the_way = counter_show.pending
 
 
@@ -1280,8 +1088,8 @@ func _run_counter(near: Station, delta: float) -> void:
 		return
 	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
-	show_sale(doll, from, price, hurry, true, wanted)
-	Net.tell_sale(doll, from, price, hurry, Net.HOST_ID, wanted)
+	show_sale(doll, from, price, Game.sale_reward, hurry, true, wanted)
+	Net.tell_sale(doll, from, price, Game.sale_reward, hurry, Net.HOST_ID, wanted)
 
 
 ## 컨베이어로 도착한 인형을 판다.
@@ -1290,33 +1098,34 @@ func _sell(doll: int, at: Vector3) -> void:
 		return
 	var wanted := Game.is_wanted(doll)
 	var price := Game.sell(doll)
-	show_sale(doll, at, price, 0.6, false, wanted)
-	Net.tell_sale(doll, at, price, 0.6, 0, wanted)
+	show_sale(doll, at, price, Game.sale_reward, 0.6, false, wanted)
+	Net.tell_sale(doll, at, price, Game.sale_reward, 0.6, 0, wanted)
 
 
-## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다.
-func show_sale(doll: int, from: Vector3, price: float, hurry: float, to_player: bool, wanted: bool) -> void:
+## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다. reward는 팔면서 마친 미션의 보상이다.
+func show_sale(doll: int, from: Vector3, price: float, reward: float, hurry: float, to_player: bool, wanted: bool) -> void:
 	if wanted or counter_show.has_room() and camera.global_position.distance_to(from) < 15.0:
-		counter_show.sell(doll, from, price, hurry, to_player, wanted)
+		counter_show.sell(doll, from, price, reward, hurry, to_player, wanted)
 		return
-	_sold_sum += price
+	_sold_price = price
+	counter_show.add_up(price + reward)
 	if mode != Mode.MACHINE:
 		Sfx.play("sell", -8.0)
 
 
-## 연달아 팔면 금액을 한 글자에 더해 가며 보여 주고, 멈추면 사라진다.
+## 방금 판 인형 하나의 값을 판매대 위에 띄운다. 모두 더한 금액은 계산대에 나온다.
 func _flush_sales(delta: float) -> void:
 	_sold_wait -= delta
-	if _sold_sum > 0.0:
+	if _sold_price > 0.0:
 		if not is_instance_valid(_sale_label):
-			_sale_total = 0.0
 			_sale_label = Effects.big_text(world, (stations.counter as Station).to_global(Vector3(0.28, 1.66, 0.2)), 0.135, Color("ffe48a"))
-		_sale_total += _sold_sum
-		_sold_sum = 0.0
+		_sale_label.text = "+" + Data.short(_sold_price)
+		_sold_price = 0.0
 		_sold_wait = 0.9
-		_sale_label.text = "+" + Data.short(_sale_total)
 		Effects.set_icon(_sale_label, "ui_star")
 		_sale_label.scale = Vector3.ONE * 1.25
+		_sale_label.transparency = 0.0
+		(_sale_label.get_node("Icon") as Sprite3D).transparency = 0.0
 	elif is_instance_valid(_sale_label) and _sold_wait <= 0.0:
 		_sale_label.transparency += delta * 4.0
 		(_sale_label.get_node("Icon") as Sprite3D).transparency = _sale_label.transparency
@@ -1409,21 +1218,9 @@ func _update_guide(near: Station) -> void:
 	var hint := ""
 	var ready := false
 	if mode == Mode.WALK and hud.open_window() == null:
-		if _aims_balloon():
-			ready = true
-			hint = "" if Game.knows("balloon") else "클릭해서 선물 풍선 터뜨리기"
-		elif _aims_hidden():
+		if _aims_hidden():
 			ready = true
 			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
-		elif _aims_wheel():
-			ready = true
-			if Game.can_spin():
-				hint = "" if Game.knows("wheel") else "클릭해서 돌림판 돌리기"
-			elif Game.spin.is_empty() and not Game.knows("wheel"):
-				hint = "미션을 %d개 더 마치면 돌릴 수 있어요" % (Data.WHEEL_LAMPS - Game.lamps)
-		elif _aims_bell():
-			ready = true
-			hint = "" if Game.knows("contest") or not Game.can_ring() else "클릭해서 뽑기 대회 열기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
 			ready = not Net.is_taken(near.kind)

@@ -1,17 +1,21 @@
 class_name GunMachine
 extends ShelfMachine
-## 사격: 코르크 총으로 선반 위 인형을 맞혀 떨어뜨린다. 동전 1개로 여러 발을 쏜다.
+## 사격: 코르크 총으로 선반 위 인형을 맞혀 떨어뜨린다. 동전 1개로 여러 발을 빠르게 쏘고, 다 쏘면 한꺼번에 장전한다.
 
 const GRAVITY := 9.8
 ## 총구의 [높이, 깊이]. 점원은 키가 작아 총을 조작판 가까이 낮춰 든다.
 const MUZZLE := Vector2(1.45, 1.75)
 const CLERK_MUZZLE := Vector2(1.2, 1.42)
+## 한 발을 쏘고 다음 발을 쏠 수 있을 때까지의 시간(초).
+const COCK := 0.28
 
 var aim := Vector2(0.0, 1.6)
 var ammo := 0
 var corks: Array[Dictionary] = []
 
+## 다음 발을 쏠 수 있을 때까지 남은 시간과, 코르크를 다 써서 장전하는 중인지.
 var _reload := 0.0
+var _loading := false
 var _settle := 0.0
 var _time := 0.0
 var _in_attempt := false
@@ -56,8 +60,9 @@ func cork_radius() -> float:
 	return 0.03 * Game.boost("gun_size")
 
 
+## 다 쏜 코르크를 모두 다시 채우는 시간.
 func reload_time() -> float:
-	return 2.7 * Game.boost("gun_reload")
+	return 3.0 * Game.boost("gun_reload")
 
 
 func sway_size() -> float:
@@ -94,7 +99,10 @@ func drop_amount(extra := 0.0) -> float:
 
 func _step_tool(delta: float) -> void:
 	_time += delta
-	_reload = maxf(0.0, _reload - delta)
+	_reload = maxf(0.0, _reload - delta * Game.rush())
+	if _loading and _reload <= 0.0:
+		_loading = false
+		sound.emit("spring")
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	if input_aiming:
 		aim = aim.lerp(input_aim, minf(1.0, delta * 16.0))
@@ -116,7 +124,7 @@ func _step_tool(delta: float) -> void:
 func _draw_gun(point: Vector2) -> void:
 	_cross.position = Vector3(point.x, point.y, SHELF_FRONT + 0.03)
 	_cross.visible = played
-	_cross.scale = Vector3.ONE * (1.0 + _reload / reload_time() * 0.6)
+	_cross.scale = Vector3.ONE * (1.0 + _reload / (reload_time() if _loading else COCK) * 0.6)
 	# 사람은 오른쪽 아래에서, 점원은 몸의 왼쪽에서 겨눈다.
 	_gun.position = Vector3(point.x * 0.35 + (-0.12 if on_shift else 0.12), muzzle().x - 0.08, muzzle().y - 0.05 + _recoil * 0.1)
 	_gun.look_at_from_position(to_global(_gun.position), to_global(Vector3(point.x, point.y, SHELF_FRONT)))
@@ -129,7 +137,8 @@ func _shoot() -> void:
 		_in_attempt = true
 		ammo = cork_total()
 	ammo -= 1
-	_reload = reload_time()
+	_loading = ammo == 0
+	_reload = reload_time() if _loading else COCK
 	_shots = (_shots + 1) % 256
 	_fire(sight())
 	sound.emit("shoot")
@@ -279,6 +288,7 @@ func _set_round(saved: Dictionary) -> void:
 	ammo = mini(int(saved.get("ammo", 0)), cork_total())
 	_in_attempt = ammo > 0
 	_reload = 0.0
+	_loading = false
 	_clear_corks()
 
 
@@ -344,7 +354,14 @@ func _draw(delta: float) -> void:
 
 
 func shots() -> Array[int]:
-	return [ammo if _in_attempt else cork_total(), cork_total()]
+	var total := cork_total()
+	if _loading:
+		return [floori(loading() * total), total]
+	return [ammo if _in_attempt else total, total]
+
+
+func loading() -> float:
+	return 1.0 - _reload / reload_time() if _loading else -1.0
 
 
 func uses_mouse() -> bool:

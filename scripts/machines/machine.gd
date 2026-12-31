@@ -32,8 +32,8 @@ const STICK_TOP := Vector3(0, 0.25, 0)
 ## 응원을 받은 점원이 다시 뽑기까지 걸리는 시간(초)과, 자리에 와서 숨을 고르는 시간(초).
 const CHEER_REST := 0.5
 const SETTLE_IN := 1.0
-const CROWN_AT := Vector3(0, 2.97, 0.92)
-const CROWN_SIZE := 0.62
+## 피버 타임에 손으로 움직이는 레버와 봉은 이보다(m/s) 빨라지지 않는다.
+const HAND_LIMIT := 1.4
 ## 1초에 모습을 보내는 횟수.
 const NET_RATE := 15.0
 ## 인형마다 붙이는 번호의 개수. 보내는 쪽과 받는 쪽이 같은 인형을 같은 번호로 부른다.
@@ -69,7 +69,6 @@ var streak := 0
 var _attempt_wins := 0
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
-var _crown: MeshInstance3D
 var _bot: MachineBot
 var _rest := 0.0
 var _cheered := false
@@ -129,10 +128,6 @@ func _ready() -> void:
 		_load_state(state)
 	if not mirror:
 		refill(true)
-	wear_crown()
-	Game.set_reached.connect(func(done: String, _step: int) -> void:
-		if done == kind:
-			wear_crown(true))
 	Game.upgraded.connect(_on_upgraded)
 	Game.saving.connect(_store_state)
 	Game.tray_changed.connect(func(changed: String) -> void:
@@ -169,24 +164,6 @@ func _build_glass() -> void:
 	front.position = Vector3(0, 1.69, 0.87)
 	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front)
-
-
-## 이 기계의 인형을 여러 종류 모으면 간판 위에 왕관을 씌운다.
-func wear_crown(fresh := false) -> void:
-	var step := Game.set_steps(kind) - 1
-	if step < 0:
-		return
-	if _crown == null:
-		_crown = Toys.make(Data.SET_CROWNS[step])
-		_crown.position = CROWN_AT
-		_crown.rotation.x = 0.12
-		_crown.scale = Vector3.ONE * CROWN_SIZE
-		add_child(_crown)
-	_crown.mesh = Toys.mesh(Data.SET_CROWNS[step])
-	if fresh and is_inside_tree():
-		var tween := _crown.create_tween()
-		tween.tween_property(_crown, "position:y", CROWN_AT.y, 0.6).from(CROWN_AT.y + 1.1).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(_crown, "scale", Vector3.ONE * CROWN_SIZE, 0.4).from(Vector3.ONE * 0.05).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_played(value: bool) -> void:
@@ -268,7 +245,7 @@ func _work(delta: float) -> void:
 		if _cheered:
 			_rest = minf(_rest, CHEER_REST)
 			_cheered = false
-		_rest -= delta
+		_rest -= delta * Game.rush()
 		clear_input()
 		return
 	_bot.drive(delta)
@@ -337,9 +314,6 @@ func release(doll: int) -> void:
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
-	trick("many", _attempt_wins)
-	if _attempt_wins == 1:
-		trick("streak", streak + 1)
 
 
 func update_tray() -> void:
@@ -558,8 +532,15 @@ func busy() -> bool: return false
 func uses_mouse() -> bool: return false
 ## 화면의 마우스 위치에서 뻗은 선으로 조준한다.
 func aim_from_ray(_origin: Vector3, _direction: Vector3) -> void: pass
+## 손으로 움직이는 레버와 봉에 흐르는 시간. 피버 타임에는 두 배로 빠르지만, 맞추기 어려울 만큼 빨라지지는 않는다.
+static func hand_time(delta: float, speed: float) -> float:
+	return delta * clampf(HAND_LIMIT / speed, 1.0, Game.rush())
+
+
 ## 이번 판에 [남은, 전체] 코르크나 공의 수. 세지 않는 기계는 비어 있다.
 func shots() -> Array[int]: return []
+## 다 쏜 코르크를 다시 채운 정도(0~1). 채우는 중이 아니면 음수다.
+func loading() -> float: return -1.0
 
 
 ## 확대해서 보는 동안 화면을 클릭했다. 어디를 눌렀는지 알 수 있게 카메라에서 뻗은 선을 함께 받는다.
