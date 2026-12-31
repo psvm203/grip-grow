@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *  # noqa: F403
+from faces import *  # noqa: F403
 
 WHITE = "#fffaf6"
 METAL = "#dfe4f2"
@@ -22,7 +23,7 @@ def player_head():
         ball((x, -0.21, z), (r, 0.11, 0.09), HAIR, rot=(0, x * 80, 0), seg=12)
     for side in (-1, 1):
         ball((side * 0.33, 0.02, 0.27), (0.07, 0.12, 0.17), HAIR, seg=12)
-    face(skin, spread=0.145, height=-0.055, eye=0.045, mouth="smile", mouth_drop=0.08)
+    face(skin, spread=0.13, height=-0.055, eye=0.03, mouth="smile", mouth_drop=0.075)
     # 집게 모양 모자
     ball((0, 0.03, 0.55), (0.3, 0.29, 0.14), "#ff9fbd", seg=20)
     ball((0, -0.2, 0.52), (0.24, 0.2, 0.035), "#ff86ac", rot=(8, 0, 0), seg=16)
@@ -488,7 +489,7 @@ def gift_balloon():
             points.append((math.cos(angle) * math.sin(t) * 0.362, math.sin(angle) * math.sin(t) * 0.362, 0.42 + math.cos(t) * 0.412))
         tube(points[:-1], 0.012, WHITE, closed=True, sides=6, gloss=True)
     cyl((0, 0, 0.0), 0.05, 0.07, "#ff86ac", top=0.015, seg=12, gloss=True)
-    face((0, 0, 0.42), (0.36, 0.36, 0.41), spread=0.14, eye=0.046, mouth="open", mouth_drop=0.075, base=0.004)
+    face((0, 0, 0.42), (0.36, 0.36, 0.41), spread=0.13, eye=0.032, mouth="laugh", mouth_drop=0.065, base=0.004)
     for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         tube([(x * 0.03, y * 0.03, 0.0), (x * 0.13, y * 0.12, -0.26)], 0.008, WHITE, sides=5)
     box((0, 0, -0.4), (0.34, 0.32, 0.27), "#ffe28a", 0.04)

@@ -745,11 +745,14 @@ func _test_machines() -> void:
 	await press("back")
 	same(main.mode, main.Mode.WALK, "서랍장 닫기")
 	same(Game.drawer[0].doll, 0, "서랍장에 놓은 인형")
-	# 옷은 모델에 적힌 자리에 맞춘다. 모든 인형에 눈, 목, 정수리의 자리가 있어야 한다.
+	# 옷은 모델에 적힌 자리에 맞춘다. 눈자루가 긴 꽃게나 배에 얼굴이 있는 볼링핀도 있으므로, 눈, 목, 정수리가 모두 몸 안에 있는지 본다.
 	for i in Data.PLAIN_DOLLS.size():
 		var fit := Toys.fit(i)
-		var tall := Toys.mesh("dolls/" + Data.shape(i)).get_aabb().end.y
-		check(fit.has("eyes") and fit.has("neck") and fit.has("top") and fit.neck[0] > 0.1 and fit.neck[0] < fit.eyes[1] and fit.eyes[1] < fit.top[0] + 0.05 and fit.top[0] <= tall + 0.01,
+		var body := Toys.mesh("dolls/" + Data.shape(i)).get_aabb().grow(0.02)
+		check(fit.eyes.size() == 6 and fit.neck.size() == 5 and fit.top.size() == 3 and fit.neck[0] > 0.09 and fit.neck[0] < fit.top[0]
+				and body.has_point(Vector3(fit.eyes[3], fit.eyes[1], fit.eyes[2]))
+				and body.has_point(Vector3(fit.neck[4], fit.neck[0], fit.neck[3]))
+				and body.has_point(Vector3(fit.top[2], fit.top[0], fit.top[1])),
 				"%s에 옷을 맞출 자리: %s" % [Data.DOLLS[i].name, fit])
 
 	# 놓치면 우는 표정을 짓고, 다시 조작할 수 있게 되면 돌아온다.

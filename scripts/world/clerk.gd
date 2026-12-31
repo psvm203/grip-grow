@@ -3,10 +3,11 @@ extends Node3D
 ## 기계를 맡은 인형 점원. 조작판 앞 발판에 서서 두 손으로 레버를 밀고 단추를 누른다.
 ## 한 판을 마치면 돌아서서 꾸벅꾸벅 졸고, 사람이 기계를 쓰려 하면 발판에서 뛰어내려 자리를 비운다. 기계의 자식으로 쓴다.
 
-## 기계마다 다른 점원의 [인형, 모자 색, 모자를 얹는 높이(인형의 크기를 1로 본 값)].
+## 기계마다 다른 점원의 [인형, 모자 색, 모자를 정수리에서 내려 쓰고 앞으로 당겨 쓰는 길이(인형의 크기를 1로 본 값)].
 const LOOKS := {
-	"claw": ["rabbit", Color("ff9fbd"), 0.81], "push": ["pudding", Color("8fe0c0"), 0.79], "clip": ["penguin", Color("9fd0ff"), 0.8],
-	"gun": ["frog", Color("c4b0ff"), 0.905], "yut": ["sapsal", Color("ffcf7a"), 0.88], "hoop": ["soccer", Color("ffab8a"), 0.825],
+	"claw": ["rabbit", Color("ff9fbd"), Vector2(0.06, 0.09)], "push": ["pudding", Color("8fe0c0"), Vector2(0.21, 0)],
+	"clip": ["penguin", Color("9fd0ff"), Vector2(0.07, 0)], "gun": ["frog", Color("c4b0ff"), Vector2(-0.075, -0.05)],
+	"yut": ["sapsal", Color("ffcf7a"), Vector2(0.08, 0)], "hoop": ["soccer", Color("ffab8a"), Vector2(0.07, 0)],
 }
 const CAP := 1.16
 ## 발판의 자리와 높이, 비켜 주러 뛰어내리는 자리.
@@ -56,7 +57,8 @@ func _ready() -> void:
 	_jelly = Jelly.new(toy)
 	var cap := Toys.make("machines/clerk_cap", CAP)
 	cap.set_instance_shader_parameter("tint", look[1])
-	cap.position = Vector3(0, look[2], 0)
+	var top: Array = Toys.fit(doll).top
+	cap.position = Vector3(top[2], top[0] - look[2].x, top[1] + look[2].y)
 	cap.rotation = Vector3(0.07, 0, 0.14)
 	toy.add_child(cap)
 	# 별은 모자의 색에 물들지 않게 따로 붙인다.

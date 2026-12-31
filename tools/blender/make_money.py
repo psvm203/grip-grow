@@ -9,13 +9,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 from lib import *  # noqa: F403
-import make_dolls as D
+from faces import *  # noqa: F403
 
 OUT = os.path.join(ROOT, "tools", "money")
 FONT = os.path.join(ROOT, "assets", "fonts", "Jua-Regular.ttf")
 BLACK = "#3b3644"
-D.LIMBS = False
 HAIR = "#413848"
+# 옷 위에 얹는 머리
+HEAD = Skin((0, -0.02, 0.66), (0.41, 0.36, 0.34), egg(0.08))
 
 
 def robe(color, trim, collar="#ffffff"):
@@ -41,13 +42,16 @@ def beard(color, long=0.2, y=-0.36, z=0.55):
 def brows(color, z=0.095, x=0.185):
     """머리 겉면을 따라 그린 눈썹"""
     for side in (-1, 1):
-        stroke(D.HEAD_SKIN, [(side * (x - 0.06), z - 0.006), (side * x, z + 0.012), (side * (x + 0.06), z - 0.008)], 0.014, color, out=0.006)
+        stroke(HEAD, [(side * (x - 0.06), z - 0.006), (side * x, z + 0.012), (side * (x + 0.06), z - 0.008)], 0.014, color, out=0.006)
 
 
 # ---------------------------------------------------------------- 지폐
 def toegye():
     """천 원: 복건을 쓴 퇴계 이황 → 토끼 이황."""
-    D.rabbit()
+    HEAD.build("#ffe3ea", 32)
+    shut(HEAD, 0.165, -0.015, 0.062, "flat", BLACK, 0.17)
+    nose(HEAD, -0.075, 0.03, "#ff8fab", "heart")
+    blush(HEAD, 0.25, -0.1, 0.05, "#ffb3c4")
     robe("#f4f1ea", BLACK, "#f4f1ea")
     ball((0, 0.1, 0.72), (0.465, 0.36, 0.37), BLACK, seg=30)
     for side in (-1, 1):
@@ -60,7 +64,14 @@ def toegye():
 
 def yulgok():
     """오천 원: 정자관을 쓴 율곡 이이 → 율곰 이이."""
-    D.bear()
+    HEAD.build("#dcab7a", 32)
+    for side in (-1, 1):
+        ear = Skin((side * 0.31, 0, 0.92), (0.115, 0.07, 0.115), rot=(0, side * 20, 0)).build("#dcab7a", 20)
+        patch(ear, 0, 0.01, 0.07, 0.07, "#fbe9cf", lift=0.012, seg=18)
+    x, y, z = HEAD.on(0, -0.115)
+    snout = Skin((x, y + 0.03, z), (0.16, 0.09, 0.105)).build("#fbe9cf", 24)
+    nose(snout, 0.045, 0.052)
+    beads(HEAD, 0.14, 0.015, 0.035)
     robe("#dfe6f2", "#ffffff", "#ffffff")
     # 정자관: 봉우리가 셋인 관을 두 겹으로 쌓는다.
     low = [(-0.3, 0), (0.3, 0), (0.34, 0.27), (0.2, 0.17), (0.0, 0.3), (-0.2, 0.17), (-0.34, 0.27)]
@@ -74,7 +85,11 @@ def yulgok():
 
 def saimdang():
     """오만 원: 머리를 얹은 신사임당 → 신사임냥."""
-    D.cat()
+    HEAD.build("#cbc5e0", 32)
+    drowsy(HEAD, 0.16, -0.03, 0.06, "#cbc5e0", close=0.42, slant=4)
+    nose(HEAD, -0.105, 0.026, "#ff8fab", "heart")
+    lips(HEAD, -0.16, 0.055, "cat")
+    blush(HEAD, 0.25, -0.115, 0.05, "#ffb3c7")
     robe("#ffeeb0", "#b5476b", "#ffffff")
     for side in (-1, 1):
         # 앞가르마를 탄 머리
@@ -112,8 +127,9 @@ def yi_sunsin():
     official_robe("#e88b8b")
     box((0, -0.29, 0.17), (0.24, 0.04, 0.22), "#ffe9b0", 0.015)
     prism(star_outline(0.075, 0.035), 0.05, "#e8b04f", pos=(0, -0.32, 0.17), bevel=0.008)
-    D.HEAD_SKIN.build(skin, 32)
-    D.look(eye=0.052)
+    HEAD.build(skin, 32)
+    felt(HEAD, 0.15, -0.03, 0.036)
+    blush(HEAD, 0.24, -0.11, 0.045)
     # 사모: 앞은 낮고 뒤는 높으며 양옆에 뿔이 달렸다.
     cyl((0, 0.0, 0.93), 0.335, 0.14, BLACK, bevel=0.04, seg=30)
     ball((0, 0.06, 1.04), (0.26, 0.2, 0.2), BLACK, seg=24)
@@ -129,10 +145,11 @@ def sejong():
     official_robe("#f08a7c")
     cyl((0, -0.29, 0.17), 0.13, 0.04, "#ffd76e", rot=(90, 0, 0), bevel=0.012, seg=28)
     prism(star_outline(0.085, 0.045), 0.05, "#fff6d8", pos=(0, -0.32, 0.17), bevel=0.008)
-    head = D.HEAD_SKIN.build(navy, 32)
+    head = HEAD.build(navy, 32)
     for side in (-1, 1):
         patch(head, side * 0.155, -0.03, 0.175, 0.175, "#ffffff", lift=0.014, seg=28, rings=4)
-    D.look(spread=0.17, height=-0.01, eye=0.054, base=0.014)
+    shut(head, 0.15, -0.02, 0.058, "up", line=0.19, base=0.014)
+    blush(head, 0.235, -0.1, 0.04, base=0.014)
     Skin(head.on(0, -0.085, 0.02), (0.075, 0.07, 0.04)).build("#ffb648", 18)
     # 익선관: 매미 날개 모양의 뿔 두 개가 위로 솟는다.
     cyl((0, 0.0, 0.94), 0.33, 0.14, BLACK, bevel=0.04, seg=30)
@@ -166,7 +183,8 @@ def crane():
     head, radii = (-0.27, -0.2, 0.82), (0.25, 0.22, 0.215)
     ball(head, radii, white, seg=28)
     ball((-0.27, -0.22, 1.0), (0.14, 0.15, 0.06), "#ff6f7f", seg=18)
-    face(head, radii, spread=0.115, height=0.0, eye=0.045, mouth=None)
+    beads(Skin(head, radii), 0.1, 0.0, 0.03)
+    blush(Skin(head, radii), 0.15, -0.055, 0.03)
     # 부리는 아래를 향해 앞에서도 보이게 한다.
     cyl((-0.27, -0.43, 0.72), 0.045, 0.2, "#e8a03f", rot=(150, 0, 0), top=0.008, bevel=0.004, seg=14)
 

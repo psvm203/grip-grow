@@ -86,24 +86,27 @@ static func _fit_wear(wear: Node3D, id: String, fit: Dictionary) -> void:
 	match id:
 		"wear_glasses":
 			wear.scale = Vector3.ONE * clampf(eyes[0] / 0.14, 0.8, 1.5)
-			wear.position = Vector3(0, eyes[1], eyes[2] + 0.015)
+			# 눈이 아주 멀리 떨어진 인형은 둥근 얼굴에 안경이 파묻히지 않게 앞으로 뺀다.
+			var ahead := 0.015 + maxf(0.0, eyes[0] - 0.21) * 1.6
+			wear.position = Vector3(eyes[3], eyes[1], eyes[2]) + Vector3(sin(eyes[4]), 0, cos(eyes[4])) * ahead
+			wear.rotation = Vector3(0, eyes[4], eyes[5])
 		"wear_scarf":
 			wear.scale = Vector3((wide + 0.03) / 0.3, minf(1.0, neck[0] / 0.28), (deep + 0.03) / 0.285)
-			wear.position = Vector3(0, neck[0], neck[3])
+			wear.position = Vector3(neck[4], neck[0], neck[3])
 		"wear_cape":
 			# 바닥에 끌리지 않을 만큼만 길게 한다.
 			var long := clampf(neck[0] / 0.6, 0.2, 1.1)
 			wear.scale = Vector3((wide + 0.02) / 0.25, long, (deep + 0.02) / 0.25)
-			wear.position = Vector3(0, neck[0] - 0.17 * long, neck[3])
+			wear.position = Vector3(neck[4], neck[0] - 0.17 * long, neck[3])
 		"wear_tutu":
 			wear.scale = Vector3(0.41 + wide * 2.15, 1.0, 0.41 + deep * 2.25)
-			wear.position = Vector3(0, maxf(0.12, neck[0] - 0.1), neck[3])
+			wear.position = Vector3(neck[4], maxf(0.12, neck[0] - 0.1), neck[3])
 		"wear_ribbon":
 			wear.scale = Vector3.ONE * 0.9
-			wear.position = Vector3(0, top[0] + 0.03, top[1] + 0.05)
+			wear.position = Vector3(top[2], top[0] + 0.03, top[1] + 0.05)
 		_:
 			wear.scale = Vector3.ONE * 0.95
-			wear.position = Vector3(0, top[0] - 0.02, top[1])
+			wear.position = Vector3(top[2], top[0] - 0.02, top[1])
 
 
 static func dressed_doll(data: Dictionary, size: float, at: Vector3) -> Node3D:

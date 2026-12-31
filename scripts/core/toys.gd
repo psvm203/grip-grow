@@ -45,7 +45,7 @@ static func mesh(path: String) -> Mesh:
 	return _meshes[path]
 
 
-## 인형의 [eyes: 눈 사이의 절반, 높이, 앞], [neck: 높이, 가로와 앞뒤 반지름, 앞뒤 자리], [top: 정수리 높이, 앞뒤 자리]
+## 인형의 [eyes: 눈 사이의 절반, 높이, 앞, 좌우, 돌아본 각도, 갸웃한 각도], [neck: 높이, 가로와 앞뒤 반지름, 앞뒤, 좌우], [top: 정수리 높이, 앞뒤, 좌우]
 static func fit(index: int) -> Dictionary:
 	var path := "dolls/" + Data.shape(index)
 	mesh(path)

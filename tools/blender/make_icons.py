@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 from lib import *  # noqa: F403
+from faces import *  # noqa: F403
 import make_dolls as D
 import make_machines as M
 import make_props as P
@@ -116,7 +117,10 @@ def _head(pos, size, color, inner="#ffc2d4"):
         ear = Skin((x + side * 0.15 * size, y + 0.02, z + 0.42 * size), (0.09 * size, 0.07 * size, 0.24 * size), egg(0.12, 0.3, 0.6), (0, side * 9, 0)).build(color, 18)
         patch(ear, 0, 0, 0.05 * size, 0.17 * size, inner, lift=0.012 * size, seg=18)
     skin = Skin(pos, (0.37 * size, 0.32 * size, 0.31 * size), egg(0.08)).build(color, 28)
-    face(skin, spread=0.165 * size, height=-0.03 * size, eye=0.049 * size, mouth_drop=0.082 * size, nose="#ff8fab")
+    beads(skin, 0.155 * size, -0.01 * size, 0.033 * size)
+    nose(skin, -0.065 * size, 0.026 * size, "#ff8fab", "heart")
+    lips(skin, -0.125 * size, 0.04 * size, "y")
+    blush(skin, 0.21 * size, -0.085 * size, 0.042 * size)
 
 
 def _glint(pos, size, color="#fffdf0"):
@@ -203,8 +207,11 @@ def mini_bear(pos, color, size=1.0):
         ear = Skin((x + side * 0.185 * size, y, z + 0.18 * size), (0.09 * size, 0.055 * size, 0.09 * size)).build(color, 16)
         patch(ear, 0, 0, 0.052 * size, 0.052 * size, WHITE, lift=0.008 * size, seg=14)
     skin = Skin(pos, (0.265 * size, 0.24 * size, 0.225 * size), egg(0.08)).build(color, 24)
-    D.muzzle(WHITE, -0.075 * size, (0.095 * size, 0.055 * size, 0.066 * size), size=0.032 * size, skin=skin)
-    face(skin, spread=0.12 * size, height=-0.02 * size, eye=0.036 * size, mouth=None)
+    x, y, z = skin.on(0, -0.07 * size)
+    snout = Skin((x, y + 0.02 * size, z), (0.1 * size, 0.06 * size, 0.068 * size)).build(WHITE, 20)
+    nose(snout, 0.03 * size, 0.03 * size)
+    lips(snout, -0.028 * size, 0.026 * size, "y", line=0.2)
+    beads(skin, 0.095 * size, 0.02 * size, 0.021 * size)
 
 
 def up_claw_count():
@@ -229,16 +236,20 @@ def up_luck():
     tube([(0, 0.02, 0.55), (0.06, 0.02, 0.25), (0.2, 0.02, 0.02)], 0.04, "#6fbf7c")
 
 
-def _clerk(maker, color, top, extra):
-    """모자를 쓴 인형 점원과 맡은 기계의 물건. top은 모자를 얹는 높이다."""
-    part(maker, (-0.1, 0.12, 0), (0, 0, 8), 0.86)
-    part(M.clerk_cap, (-0.1, 0.12, top), (4, 8, 8), 1.0, color=color, star=True)
+def _clerk(maker, color, sink, extra, ahead=0.0):
+    """모자를 쓴 인형 점원과 맡은 기계의 물건. 모자는 정수리에서 sink만큼 내려 쓰고, ahead만큼 앞으로 당겨 쓴다."""
+    first = len(lib._parts)
+    place = (-0.1, 0.12, 0), (0, 0, 8), 0.86
+    part(lambda: D.made(maker), *place)
+    head = lib._matrix(place[0], place[1], (place[2],) * 3) @ Vector((*lib._neck[5], 0))
+    top = lib.crown([obj.data for obj in lib._parts[first:]], head.x, head.y)
+    part(M.clerk_cap, (head.x, head.y - ahead, top - sink), (4, 8, 8), 1.0, color=color, star=True)
     extra()
 
 
 def up_claw_clerk():
-    _clerk(D.rabbit, "#ff9fbd", 0.79, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
-                   [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]))
+    _clerk(D.rabbit, "#ff9fbd", 0.05, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
+                   [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]), 0.08)
 
 
 def short_rod():
@@ -247,23 +258,23 @@ def short_rod():
 
 
 def up_push_clerk():
-    _clerk(D.pudding, "#8fe0c0", 0.7, lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
+    _clerk(D.pudding, "#8fe0c0", 0.18, lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
 
 
 def up_clip_clerk():
-    _clerk(D.penguin, "#9fd0ff", 0.69, lambda: pin((0.34, -0.3, 0.2), 1.9, 10))
+    _clerk(D.penguin, "#9fd0ff", 0.06, lambda: pin((0.34, -0.3, 0.2), 1.9, 10))
 
 
 def up_gun_clerk():
-    _clerk(D.frog, "#c4b0ff", 0.72, lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85))
+    _clerk(D.frog, "#c4b0ff", -0.075, lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85), -0.05)
 
 
 def up_yut_clerk():
-    _clerk(D.sapsal, "#ffcf7a", 0.86, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
+    _clerk(D.sapsal, "#ffcf7a", 0.07, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
 
 
 def up_hoop_clerk():
-    _clerk(D.soccer, "#ffab8a", 0.74, lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
+    _clerk(D.soccer, "#ffab8a", 0.06, lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
 
 
 def pin(pos, scale, tilt=0, spread=14):
