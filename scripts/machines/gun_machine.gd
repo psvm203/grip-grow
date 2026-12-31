@@ -184,7 +184,7 @@ func _hit_something(cork: Dictionary) -> bool:
 	var at: Vector3 = cork.at
 	var reach := cork_radius()
 	var hits: Array[Toy] = []
-	for toy in standing():
+	for toy in solid():
 		var gap := at - toy_center(toy)
 		if absf(gap.z) < radius * 0.8 and pow(gap.x / (radius + reach), 2.0) + pow(gap.y / (size * 0.5 + reach), 2.0) < 1.0:
 			hits.append(toy)
@@ -227,7 +227,7 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
 		trick("head_gun")
-		toy.tilt_target += 0.265 * force * (0.35 + rel)
+		toy.tilt_target += 0.24 * force * (0.35 + rel)
 		toy.vel += Vector2(-side * 0.1, -1.0) * slide_speed(0.025 * force)
 	else:
 		# 아랫부분: 조금 밀린다.
@@ -241,7 +241,7 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 func _bounce(cork: Dictionary, skip: Array[Toy]) -> bool:
 	var target: Toy = null
 	var nearest := 0.95
-	for toy in standing():
+	for toy in solid():
 		if skip.has(toy) or toy.tilt_target >= TOPPLE:
 			continue
 		var distance := toy_center(toy).distance_to(cork.at)

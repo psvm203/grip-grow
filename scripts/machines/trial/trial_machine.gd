@@ -1,0 +1,148 @@
+class_name TrialMachine
+extends Machine
+## 시험 삼아 만들어 본 기계의 공통 부분. 기계 시험장에만 놓고, 본 게임의 가게와 저장에는 나오지 않는다.
+## 클릭하거나 스페이스바를 누르면 판이 시작되어 _begin과 _play가 불리고, finish로 끝난다.
+
+const KINDS: Array[String] = ["fight", "bat", "rhythm", "mash", "rps", "cham", "cups", "mole", "race", "wheel"]
+const INFO := {
+	"fight": {"name": "철권", "hint": "A/D로 움직이고 클릭으로 주먹, W로 발차기, S로 막기", "color": Color("ff7f8f"), "hue": 0.42},
+	"bat": {"name": "야구", "hint": "공이 올 때 클릭으로 방망이 휘두르기", "color": Color("5fae7a"), "hue": -0.22},
+	"rhythm": {"name": "리듬게임", "hint": "내려오는 화살표에 맞추어 WASD나 방향키 누르기", "color": Color("9c82ea"), "hue": 0.12},
+	"mash": {"name": "연타", "hint": "클릭이나 스페이스바를 마구 눌러 풍선 터뜨리기", "color": Color("ff86ac"), "hue": 0.34},
+	"rps": {"name": "가위바위보", "hint": "보를 외치기 전에 A 가위, S 바위, D 보 고르기", "color": Color("5fa9ef"), "hue": 0.0},
+	"cham": {"name": "참참참", "hint": "세 번째 참에 맞추어 A/D로 가리키기", "color": Color("ffa94d"), "hue": -0.5},
+	"cups": {"name": "야바위", "hint": "인형이 든 컵을 눈으로 좇아 클릭하거나 A/S/D로 고르기", "color": Color("5cc6a0"), "hue": -0.12},
+	"mole": {"name": "두더지 잡기", "hint": "두더지를 클릭해서 잡기, 안전모를 쓴 두더지는 그냥 두기", "color": Color("b08a5c"), "hue": -0.46},
+	"race": {"name": "레이싱", "hint": "A/D로 피하며 앞차를 앞지르기", "color": Color("ff8f5c"), "hue": 0.48},
+	"wheel": {"name": "룰렛", "hint": "클릭해서 돌리고 한 번 더 클릭해서 멈추기", "color": Color("d99a1e"), "hue": -0.36},
+}
+## 방향키의 순서. 리듬게임의 줄도 이 순서로 늘어선다.
+enum { WEST, SOUTH, NORTH, EAST }
+const ACTIONS: Array[StringName] = [&"left", &"down", &"up", &"right"]
+## 판이 끝난 뒤 다시 시작할 수 있을 때까지의 시간(초).
+const REST := 0.9
+const GOOD := Color("ffd45c")
+const BAD := Color("9a8aa6")
+
+var playing := false
+## 이번 판을 시작한 뒤 지난 시간과, 기계를 만든 뒤 지난 시간(초).
+var clock := 0.0
+var time := 0.0
+var _wait := 0.0
+var _keys: Array[bool] = [false, false, false, false]
+var _before: Array[bool] = [false, false, false, false]
+var _board: Label3D
+
+
+static func make(kind_name: String) -> Machine:
+	match kind_name:
+		"fight": return FightTrial.new()
+		"bat": return BatTrial.new()
+		"rhythm": return RhythmTrial.new()
+		"mash": return MashTrial.new()
+		"rps": return RpsTrial.new()
+		"cham": return ChamTrial.new()
+		"cups": return CupsTrial.new()
+		"mole": return MoleTrial.new()
+		"race": return RaceTrial.new()
+	return WheelTrial.new()
+
+
+## 시험 기계에는 점원과 업그레이드가 없다.
+func _hire() -> void:
+	pass
+
+
+func _build() -> void:
+	_board = Toys.label("", 0.17, Color.WHITE, Color("6b5a78"))
+	_board.position = Vector3(0, 2.26, -0.8)
+	add_child(_board)
+	_set_up()
+
+
+func _step(delta: float) -> void:
+	time += delta
+	_wait -= delta
+	_before = _keys.duplicate()
+	for i in 4:
+		var pushed: bool = [input_move.x < -0.4, input_move.y > 0.4, input_move.y < -0.4, input_move.x > 0.4][i]
+		_keys[i] = pushed or played and Input.is_action_pressed(ACTIONS[i])
+	if playing:
+		# 하다가 자리를 떠나면 그대로 멈추어 두었다가 이어서 한다.
+		if played:
+			clock += delta
+			_play(delta)
+	elif input_fire and _wait <= 0.0 and pay():
+		playing = true
+		clock = 0.0
+		_begin()
+	_show(delta)
+
+
+func held(key_index: int) -> bool:
+	return _keys[key_index]
+
+
+func tapped(key_index: int) -> bool:
+	return _keys[key_index] and not _before[key_index]
+
+
+func busy() -> bool:
+	return playing
+
+
+## 판을 끝내고 인형 dolls개를 준다. from은 인형이 튀어나오는 자리다.
+func finish(dolls: int, from := Vector3(0, 1.5, 0.2)) -> void:
+	playing = false
+	_wait = REST
+	for i in dolls:
+		var doll := Game.roll_doll("claw")
+		Effects.fly_doll(self, doll, to_global(from), to_global(TRAY_AT), 0.55 + i * 0.12, 0.3)
+		release(doll)
+	if dolls > 0:
+		impact.emit(from, 1.0, GOOD)
+	else:
+		sound.emit("bang")
+		message.emit("아쉬워요!", BAD)
+	finish_attempt()
+
+
+func say(text: String, color := GOOD) -> void:
+	message.emit(text, color)
+
+
+static func index_of(id: String) -> int:
+	for i in Data.DOLLS.size():
+		if Data.DOLLS[i].id == id:
+			return i
+	return 0
+
+
+## 기계 안에 세우는 인형. 후광은 떼어 낸다.
+func figure(id: String, size: float, at := Vector3.ZERO, parent: Node = self) -> MeshInstance3D:
+	var doll := Toys.doll(index_of(id), size)
+	Toys.no_halo(doll)
+	doll.position = at
+	parent.add_child(doll)
+	return doll
+
+
+func model(path: String, at := Vector3.ZERO, size := 1.0, parent: Node = self) -> MeshInstance3D:
+	var node := Toys.make(path, size)
+	node.position = at
+	parent.add_child(node)
+	return node
+
+
+func block(size: Vector3, at: Vector3, color: Color, parent: Node = self) -> MeshInstance3D:
+	var node := Toys.box(size, color)
+	node.position = at
+	parent.add_child(node)
+	return node
+
+
+# 아래는 기계마다 다르게 만든다.
+func _set_up() -> void: pass
+func _begin() -> void: pass
+func _play(_delta: float) -> void: pass
+func _show(_delta: float) -> void: pass

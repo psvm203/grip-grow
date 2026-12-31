@@ -14,7 +14,7 @@ signal impact(at: Vector3, power: float, color: Color)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
 signal won(doll: int, boxed: bool)
 
-const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
+const CABINETS := {"claw": "claw", "push": "pusher", "dart": "dart", "gun": "gun", "clip": "clip", "yut": "yut", "bowl": "bowl", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
 const COUNT_UPGRADE := {"claw": "claw_count", "push": "push_lines", "gun": "gun_lines"}
 const TRAY_AT := Vector3(-0.66, 0.24, 1.13)
@@ -92,13 +92,18 @@ var _sent := {}
 
 static func create(kind_name: String) -> Machine:
 	var machine: Machine
-	match kind_name:
-		"claw": machine = ClawMachine.new()
-		"push": machine = PushMachine.new()
-		"clip": machine = ClipMachine.new()
-		"gun": machine = GunMachine.new()
-		"yut": machine = YutMachine.new()
-		_: machine = HoopMachine.new()
+	if TrialMachine.INFO.has(kind_name):
+		machine = TrialMachine.make(kind_name)
+	else:
+		match kind_name:
+			"claw": machine = ClawMachine.new()
+			"push": machine = PushMachine.new()
+			"dart": machine = DartMachine.new()
+			"bowl": machine = BowlMachine.new()
+			"clip": machine = ClipMachine.new()
+			"gun": machine = GunMachine.new()
+			"yut": machine = YutMachine.new()
+			_: machine = HoopMachine.new()
 	machine.kind = kind_name
 	machine.key = kind_name
 	# 물리 주기(초당 60번)로 움직이는 부품을 화면 주사율에 맞춰 부드럽게 보여 준다.
@@ -106,13 +111,18 @@ static func create(kind_name: String) -> Machine:
 	return machine
 
 
+## 기계의 이름과 조작법, 색.
+static func info(kind_name: String) -> Dictionary:
+	return TrialMachine.INFO[kind_name] if TrialMachine.INFO.has(kind_name) else Data.MACHINES[kind_name]
+
+
 func _ready() -> void:
 	_read_levels()
-	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind])
+	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind] if CABINETS.has(kind) else "tests/cabinet")
 	cabinet.set_instance_shader_parameter("hue", hue)
 	add_child(cabinet)
 	_build_glass()
-	var sign_label := Toys.label(Data.MACHINES[kind].name, 0.24)
+	var sign_label := Toys.label(info(kind).name, 0.24)
 	sign_label.position = Vector3(0, 2.8, 1.04)
 	add_child(sign_label)
 	var lamp := OmniLight3D.new()
@@ -157,7 +167,7 @@ func _build_glass() -> void:
 		pane.rotation.y = PI / 2
 		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pane)
-	if kind == "gun":
+	if kind in ["gun", "mole"]:
 		return
 	var front := MeshInstance3D.new()
 	front.name = "FrontGlass"
@@ -362,17 +372,18 @@ func next_doll() -> int:
 	return Game.roll_doll(kind) if on_shift else Game.stock_doll(kind, dolls_inside().map(func(pair: Array) -> int: return pair[0]), target_count())
 
 
-## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다.
-func release(doll: int) -> void:
-	wins += 1
-	_attempt_wins += 1
+## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다. 윷놀이의 상품은 같은 인형이 count개일 수 있다.
+func release(doll: int, count := 1) -> void:
+	wins += count
+	_attempt_wins += count
 	var boxed := doll == Data.GIFT
 	if boxed:
 		doll = Game.open_gift(kind)
 		trick("gift")
 	won.emit(doll, boxed)
-	var copies := Game.doll_copies("" if on_shift else key)
-	Net.win(key, doll, on_shift)
+	var copies := Game.doll_copies("" if on_shift else key) * count
+	for i in count:
+		Net.win(key, doll, on_shift)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])

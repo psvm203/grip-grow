@@ -92,7 +92,7 @@ func rod_speed() -> float:
 
 ## 정중앙을 맞혔을 때 일반 인형이 밀리는 거리(m).
 func push_distance() -> float:
-	return 0.16 * boost("push_force") * boost("push_slick")
+	return 0.215 * boost("push_force") * boost("push_slick")
 
 
 func busy() -> bool:
@@ -187,7 +187,7 @@ func _reaches(toy: Toy) -> bool:
 
 func _first_contact() -> float:
 	var nearest := shelf_back
-	for toy in standing():
+	for toy in solid():
 		if _reaches(toy):
 			nearest = maxf(nearest, toy.z + radius)
 	return nearest
@@ -195,13 +195,13 @@ func _first_contact() -> float:
 
 func _touch_toys() -> bool:
 	var first := -INF
-	for toy in standing():
+	for toy in solid():
 		if _reaches(toy):
 			first = maxf(first, toy.z + radius)
 	if tip > first:
 		return false
 	var best := 0.0
-	for toy in standing():
+	for toy in solid():
 		# 굵은 봉은 비슷한 깊이에 있는 인형을 함께 민다.
 		if _reaches(toy) and toy.z + radius > first - 0.09:
 			best = maxf(best, 1.0 - absf(toy.x - rod.x) / (radius + thickness()))

@@ -11,6 +11,8 @@ const DOLL := 0.29
 const BODY := 0.135
 ## 이보다(m/s) 빠르게 내려오는 인형은 아직 떨어지는 중인 것으로 본다.
 const FALLING := -0.6
+## 새 인형이 천장에서 내려앉기까지 기다리는 가장 긴 시간(초).
+const FRESH_TIME := 1.5
 ## 우는 표정과 웃는 표정을 짓는 시간(초).
 const UPSET_TIME := 1.0
 const GLAD_TIME := 1.3
@@ -162,6 +164,11 @@ func _build_lights() -> void:
 		lamp.light_specular = 0.25
 		lamp.shadow_enabled = true
 		lamp.shadow_blur = 2.0
+		# 그림자는 가까이에서만 그린다. 멀리 있는 기계까지 그리면 느려진다.
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_shadow = 4.5
+		lamp.distance_fade_begin = 30.0
+		lamp.distance_fade_length = 1.5
 		add_child(lamp)
 
 
@@ -274,6 +281,7 @@ func target_count() -> int:
 
 
 func _step(delta: float) -> void:
+	_settle_new(delta)
 	_spawn_wait -= delta
 	# 집게가 내려가 집는 동안에는 새 인형을 떨어뜨리지 않는다.
 	if _spawn_wait <= 0.0 and state != State.DOWN and state != State.CLOSE:
@@ -358,11 +366,25 @@ func _flat(body: Node3D) -> Vector2:
 	return Vector2(body.position.x, body.position.z)
 
 
+## 새로 들어와 아직 떨어지는 중인 인형인지. 집게는 이런 인형을 없는 것처럼 지나친다.
+func _arriving(body: RigidBody3D) -> bool:
+	return body.get_meta("fresh", 0.0) > 0.0
+
+
+## 들어온 인형이 더미 위에 내려앉으면 그때부터 집을 수 있다.
+func _settle_new(delta: float) -> void:
+	for body in bodies:
+		var left: float = body.get_meta("fresh", 0.0)
+		if left > 0.0:
+			var landed := left < FRESH_TIME - 0.2 and body.linear_velocity.y > FALLING
+			body.set_meta("fresh", 0.0 if landed else left - delta)
+
+
 ## 집게 아래에 쌓인 인형의 높이. 위에서 떨어지는 중인 인형은 세지 않는다.
 func _top_doll_height() -> float:
 	var top := FLOOR
 	for body in bodies:
-		if body.linear_velocity.y < FALLING:
+		if _arriving(body) or body.linear_velocity.y < FALLING:
 			continue
 		if _flat(body).distance_to(claw_at) < maxf(0.13, grab_radius() * 0.75):
 			top = maxf(top, body.position.y)
@@ -396,7 +418,7 @@ func _grab() -> void:
 	var near: Array[Dictionary] = []
 	for body in bodies:
 		var flat := _flat(body).distance_to(claw_at)
-		if flat <= radius and absf(body.position.y - grip.y) < 0.22:
+		if not _arriving(body) and flat <= radius and absf(body.position.y - grip.y) < 0.22:
 			near.append({"body": body, "distance": flat})
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
 	near.resize(mini(near.size(), grab_limit()))
@@ -654,7 +676,7 @@ func refill(instant := false) -> void:
 	if missing <= 0:
 		return
 	if not instant:
-		_spawn(next_doll(), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55)))
+		_spawn(next_doll(), Vector3(randf_range(-0.3, 0.8), 2.25, randf_range(-0.7, 0.55))).set_meta("fresh", FRESH_TIME)
 		_spawn_wait = 0.25
 		return
 	# 첫 층은 자리를 섞어 인형이 골고루 놓이게 한다.

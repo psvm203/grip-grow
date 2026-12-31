@@ -173,7 +173,7 @@ func _press() -> void:
 	_arrow_kick = 1.0
 	var order: Array[Dictionary] = []
 	for slot in pins.size():
-		if pins[slot].doll >= 0 and not pins[slot].falling:
+		if pins[slot].doll >= 0 and not pins[slot].falling and pins[slot].pop >= 1.0:
 			order.append({"pin": pins[slot], "distance": absf(pin_angle(slot)) * RING})
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
 	if order.is_empty() or order[0].distance > near_half():

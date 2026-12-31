@@ -8,9 +8,14 @@ enum State { READY, THROW, MOVE, LOST, PRIZE }
 const SQUARES := 55
 const GROUP := 5
 const PRIZES := 10
-## 번호마다 놓이는 인형의 등급. 마지막 번호에는 그 가게에서 나오는 가장 높은 등급을 놓는다.
-const PRIZE_GRADES: Array[int] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 5]
-## '높은 등급 확률' 1단계마다 인형의 등급이 하나 오를 확률.
+## 상품의 사다리: [등급, 개수]를 값이 싼 것부터 늘어놓았다. 번호마다 서로 다른 칸을 골라, 같은 상품이 두 번 놓이지 않고 뒷 번호일수록 비싸다.
+const RUNGS: Array[Vector2i] = [
+	Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 1), Vector2i(0, 3), Vector2i(1, 2), Vector2i(2, 1), Vector2i(1, 3), Vector2i(2, 2), Vector2i(3, 1), Vector2i(2, 3),
+	Vector2i(3, 2), Vector2i(4, 1), Vector2i(3, 3), Vector2i(4, 2), Vector2i(5, 1), Vector2i(4, 3), Vector2i(5, 2), Vector2i(6, 1), Vector2i(5, 3), Vector2i(6, 2), Vector2i(6, 3),
+]
+## 번호마다 처음 고르는 사다리의 칸. 마지막 번호에는 그 가게에서 나오는 가장 높은 등급을 놓는다.
+const FIRST_RUNG: Array[int] = [1, 3, 4, 5, 7, 8, 9, 10, 11]
+## '높은 등급 확률' 1단계마다 상품이 사다리를 한 칸 오를 확률.
 const RAISE := 0.36
 const RESULTS: Array[String] = ["", "도", "개", "걸", "윷", "모"]
 const RESULT_COLORS: Array[Color] = [Color.WHITE, Color("ff9fb0"), Color("e0b98a"), Color("9fcf8f"), Color("ffb84f"), Color("ff7fa5")]
@@ -38,8 +43,9 @@ var state := State.READY
 ## 말이 서 있는 칸. 0이면 아직 출발하지 않았다.
 var at := 0
 var playing := false
-## 번호마다 놓인 인형. 비어 있으면 -1.
+## 번호마다 놓인 인형과 그 개수. 인형이 비어 있으면 -1.
 var prizes: Array[int] = []
+var counts: Array[int] = []
 ## 이번 판에 지워진 꽝의 번호(1~10).
 var cleared: Array[int] = []
 var shield := 0
@@ -56,6 +62,7 @@ var _holding := false
 var _time := 0.0
 var _tiles: Array[MeshInstance3D] = []
 var _dolls: Array[MeshInstance3D] = []
+var _many: Array[Label3D] = []
 var _pops: Array[float] = []
 var _sticks: Array[MeshInstance3D] = []
 var _horse: MeshInstance3D
@@ -72,6 +79,8 @@ var _painted := ""
 func _build() -> void:
 	prizes.resize(PRIZES)
 	prizes.fill(-1)
+	counts.resize(PRIZES)
+	counts.fill(1)
 	for square in range(1, SQUARES + 1):
 		var tile := Toys.make("machines/yut_tile")
 		tile.position = _tile_place(square)
@@ -91,6 +100,10 @@ func _build() -> void:
 		var sign_label := Toys.label(str(number), 0.1 + 0.004 * number, Color("fff8ea"), Color("d98a3a"))
 		sign_label.position = prize_place(number) + Vector3(-SIZES[number - 1] * 0.55 - 0.055, 0.07, 0.03)
 		add_child(sign_label)
+		var many := Toys.label("", 0.1 + 0.003 * number, Color("ff6f94"), Color("fffaf4"))
+		many.position = prize_place(number) + Vector3(SIZES[number - 1] * 0.5 + 0.035, 0.05, 0.06)
+		add_child(many)
+		_many.append(many)
 	for i in STICKS:
 		var stick := Toys.make("machines/yut_stick")
 		add_child(stick)
@@ -202,7 +215,7 @@ func _step(delta: float) -> void:
 				var doll := prizes[_taken - 1]
 				prizes[_taken - 1] = -1
 				_refill_wait = 0.5
-				release(doll)
+				release(doll, counts[_taken - 1])
 				_end_game()
 	_draw(delta)
 
@@ -268,54 +281,71 @@ func _reset_game() -> void:
 
 
 # ------------------------------------------------------------------ 상품
+## 번호에 놓인 상품이 사다리의 몇째 칸인지. 비어 있으면 -1.
+func rung(number: int) -> int:
+	return RUNGS.find(Vector2i(Data.DOLLS[prizes[number - 1]].grade, counts[number - 1])) if prizes[number - 1] >= 0 else -1
+
+
+## 번호에 놓인 상품의 가치. 등급의 값에 개수를 곱한다.
+func prize_worth(number: int) -> float:
+	return Data.worth(prizes[number - 1]) * counts[number - 1] if prizes[number - 1] >= 0 else 0.0
+
+
 func dolls_inside() -> Array:
 	return range(PRIZES).filter(func(i: int) -> bool: return prizes[i] >= 0).map(func(i: int) -> Array: return [prizes[i], _dolls[i]])
 
 
-func _roll_prize(number: int) -> int:
+## 번호에 놓을 상품을 앞뒤 번호의 사이에서 고른다. 빈 번호가 하나뿐일 때도 적어도 있던 칸은 비어 있다.
+func _place_prize(number: int) -> void:
 	var top := Data.top_grade(Game.level("shop"))
-	var grade := top if number == PRIZES else PRIZE_GRADES[number - 1]
-	for i in Game.level("luck"):
-		if randf() < RAISE:
-			grade += 1
-	# 뒷 번호의 인형이 앞 번호보다 낮은 등급이 되지 않게 맞춘다.
-	var low := 0
-	var high := top
+	var luck := range(Game.level("luck")).filter(func(_step: int) -> bool: return randf() < RAISE).size()
+	var goal := 0
+	if number == PRIZES:
+		goal = RUNGS.find(Vector2i(top, 1 + mini(2, luck / 2)))
+	else:
+		goal = FIRST_RUNG[number - 1] + luck
+	# 가장 귀한 등급은 마지막 번호에만 놓는다.
+	var low := RUNGS.find(Vector2i(top, 1)) if number == PRIZES else number - 1
+	var high := RUNGS.find(Vector2i(top, 3)) if number == PRIZES else RUNGS.find(Vector2i(top, 1)) - (PRIZES - number)
 	for i in PRIZES:
-		if prizes[i] < 0:
-			continue
-		var other: int = Data.DOLLS[prizes[i]].grade
 		if i < number - 1:
-			low = maxi(low, other)
-		elif i > number - 1:
-			high = mini(high, other)
-	return Game.maybe_shiny(Game.doll_of(kind, clampi(grade, low, maxi(low, high))))
+			low = maxi(low, rung(i + 1) + number - 1 - i)
+		elif i > number - 1 and prizes[i] >= 0:
+			high = mini(high, rung(i + 1) - (i - number + 1))
+	_put(number, clampi(goal, mini(low, high), high))
+
+
+func _put(number: int, step: int) -> void:
+	var picked := RUNGS[step]
+	var shiny := prizes[number - 1] >= 0 and Data.is_shiny(prizes[number - 1])
+	var doll := Game.doll_of(kind, picked.x)
+	prizes[number - 1] = Data.shiny(doll) if shiny else Game.maybe_shiny(doll)
+	counts[number - 1] = picked.y
 
 
 func refill(instant := false) -> void:
 	for i in PRIZES:
 		if prizes[i] >= 0:
 			continue
-		prizes[i] = _roll_prize(i + 1)
+		_place_prize(i + 1)
 		_pops[i] = 1.0 if instant else 0.0
 		if not instant:
 			_refill_wait = 0.15
 			return
 
 
-## 높은 등급 확률을 사면 이미 놓인 상품의 등급도 같은 확률로 오른다.
+## 높은 등급 확률을 사면 이미 놓인 상품도 같은 확률로 사다리를 한 칸 오른다. 뒷 번호부터 올려 자리를 비워 준다.
 func _raise_prizes() -> void:
 	var top := Data.top_grade(Game.level("shop"))
-	var low := 0
-	for i in PRIZES:
-		if prizes[i] < 0 or (state == State.PRIZE and i == _taken - 1):
+	for number in range(PRIZES, 0, -1):
+		var step := rung(number)
+		if step < 0 or state == State.PRIZE and number == _taken or randf() >= RAISE:
 			continue
-		var old: int = Data.DOLLS[prizes[i]].grade
-		var grade := clampi(old + (1 if randf() < RAISE else 0), low, top)
-		low = grade
-		if grade != old:
-			prizes[i] = Data.shiny(Game.doll_of(kind, grade)) if Data.is_shiny(prizes[i]) else Game.doll_of(kind, grade)
-			_pops[i] = 0.0
+		var next := RUNGS.find(Vector2i(top, mini(3, counts[number - 1] + 1))) if number == PRIZES else step + 1
+		if number < PRIZES and next >= (rung(number + 1) if prizes[number] >= 0 else RUNGS.find(Vector2i(top, 1))) or next == step:
+			continue
+		_put(number, next)
+		_pops[number - 1] = 0.0
 
 
 func _on_upgraded(id: String) -> void:
@@ -407,8 +437,11 @@ func _draw_dolls(delta: float) -> void:
 		var node := _dolls[i]
 		node.visible = prizes[i] >= 0
 		if not node.visible:
+			_many[i].visible = false
 			continue
 		Toys.set_doll(node, prizes[i])
+		_many[i].text = "×%d" % counts[i] if counts[i] > 1 else ""
+		_many[i].visible = not (state == State.PRIZE and i == _taken - 1)
 		_pops[i] = minf(1.0, _pops[i] + delta * 3.0)
 		var place := prize_place(i + 1)
 		var size := SIZES[i] * ease(_pops[i], 0.35)
@@ -498,7 +531,7 @@ func view() -> Transform3D:
 ## 움직이는 중이면 끝까지 움직인 결과를 적는다.
 func _save_state() -> Dictionary:
 	if on_shift:
-		var saved := {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
+		var saved := {"prizes": prizes.duplicate(), "counts": counts.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
 		saved.merge(_kept, true)
 		saved.erase("wins")
 		return saved
@@ -516,18 +549,27 @@ func _save_state() -> Dictionary:
 		place += 1 if place < SQUARES else -1
 		guard -= 1
 	if not on:
-		return {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
-	return {"prizes": prizes.duplicate(), "at": place, "playing": true, "cleared": cleared.duplicate(), "shield": guard, "faces": _faces}
+		return {"prizes": prizes.duplicate(), "counts": counts.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": level("yut_shield"), "faces": _faces}
+	return {"prizes": prizes.duplicate(), "counts": counts.duplicate(), "at": place, "playing": true, "cleared": cleared.duplicate(), "shield": guard, "faces": _faces}
 
 
 func _load_state(data: Dictionary) -> void:
 	var saved: Array = data.get("prizes", [])
+	var saved_counts: Array = data.get("counts", [])
+	var top := Data.top_grade(Game.level("shop"))
+	var before := -1
 	for i in mini(saved.size(), PRIZES):
 		var doll := int(saved[i])
-		prizes[i] = doll if doll >= 0 and doll < Data.DOLLS.size() and Data.DOLLS[doll].kind == kind else -1
-	# 가게를 옮겨 더 높은 등급이 열리면 마지막 상품을 새로 놓는다.
-	if prizes[-1] >= 0 and Data.DOLLS[prizes[-1]].grade < Data.top_grade(Game.level("shop")):
-		prizes[-1] = -1
+		prizes[i] = doll if doll >= 0 and doll < Data.GIFT and Data.DOLLS[doll].kind == kind else -1
+		counts[i] = clampi(int(saved_counts[i]), 1, 3) if i < saved_counts.size() else 1
+		if prizes[i] < 0:
+			continue
+		# 앞 번호와 겹치거나 순서가 어긋난 상품은 새로 놓는다. 가게를 옮겨 더 높은 등급이 열리면 마지막 상품도 새로 놓는다.
+		var step := rung(i + 1)
+		if step <= maxi(before, i - 1) or (int(Data.DOLLS[doll].grade) == top) != (i == PRIZES - 1):
+			prizes[i] = -1
+		else:
+			before = step
 	at = clampi(int(data.get("at", 0)), 0, SQUARES - 1)
 	playing = bool(data.get("playing", false)) and at > 0
 	if not playing:
@@ -560,7 +602,8 @@ func _resume(data: Dictionary) -> void:
 func _dropping() -> Array[int]:
 	var dolls: Array[int] = []
 	if state == State.PRIZE:
-		dolls.append(prizes[_taken - 1])
+		for i in counts[_taken - 1]:
+			dolls.append(prizes[_taken - 1])
 	return dolls
 
 
@@ -601,13 +644,14 @@ func write_net(_full: bool) -> PackedByteArray:
 	for number in cleared:
 		mask |= 1 << number
 	out.put_u16(mask)
-	for doll in prizes:
-		out.put_u8(doll if doll >= 0 else 255)
+	for i in PRIZES:
+		out.put_u8(prizes[i] if prizes[i] >= 0 else 255)
+		out.put_u8(counts[i])
 	return out.data_array
 
 
 func read_net(data: PackedByteArray) -> void:
-	if data.size() != 10 + PRIZES:
+	if data.size() != 10 + PRIZES * 2:
 		return
 	var feed := StreamPeerBuffer.new()
 	feed.data_array = data
@@ -637,6 +681,7 @@ func read_net(data: PackedByteArray) -> void:
 		if doll >= 0 and prizes[i] != doll:
 			_pops[i] = 0.0
 		prizes[i] = doll
+		counts[i] = clampi(feed.get_u8(), 1, 3)
 
 
 func _follow(delta: float) -> void:

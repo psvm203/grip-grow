@@ -71,7 +71,8 @@ func _build_shelf() -> void:
 		board.position = Vector3(0, tier_floor(tier) - 0.018, (SHELF_FRONT + shelf_back) / 2)
 		add_child(board)
 		_boards.append(board)
-		var edge := Toys.box(Vector3(2.04, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), 0.5)
+		# 옆면이 선반과 겹쳐 깜박이지 않게 조금 길게 만든다.
+		var edge := Toys.box(Vector3(2.05, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), 0.5)
 		edge.position = Vector3(0, tier_floor(tier) - 0.018, SHELF_FRONT)
 		add_child(edge)
 		_boards.append(edge)
@@ -119,6 +120,11 @@ func is_front(toy: Toy) -> bool:
 
 func standing(tier := -1) -> Array[Toy]:
 	return toys.filter(func(toy: Toy) -> bool: return not toy.falling and (tier < 0 or toy.tier == tier))
+
+
+## 부딪힐 수 있는 인형. 새로 들어와 내려앉는 중인 인형은 아직 없는 것으로 친다.
+func solid() -> Array[Toy]:
+	return toys.filter(func(toy: Toy) -> bool: return not toy.falling and toy.pop >= 1.0)
 
 
 func _step(delta: float) -> void:
@@ -173,7 +179,7 @@ func _push_neighbors(toy: Toy, depth: int) -> void:
 	if depth > 5:
 		return
 	for other in toys:
-		if other == toy or other.falling or other.tier != toy.tier:
+		if other == toy or other.falling or other.pop < 1.0 or other.tier != toy.tier:
 			continue
 		var gap := Vector2(other.x - toy.x, other.z - toy.z)
 		var distance := gap.length()
