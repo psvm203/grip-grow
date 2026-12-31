@@ -169,6 +169,13 @@ def clap():
     return echo(mix(1.7, *layers), 0.05, 0.18, 2)
 
 
+def coin_hit():
+    """던진 크레딧에 사람이 맞았을 때: 띵 하고 튕긴 뒤 뿅 하고 놀라는 소리."""
+    t = times(0.3)
+    boing = np.sin(2 * np.pi * np.cumsum(330 * (1 + 1.1 * t / 0.3) * (1 + 0.16 * np.sin(2 * np.pi * 21 * t))) / RATE) * np.exp(-t * 9) * np.minimum(1, t * 200)
+    return echo(mix(0.75, (0, bell(96, 0.5, 1.6), 0.7), (0, bell(103, 0.4, 1.4), 0.4), (0, noise(0.03, 120, 2), 0.35), (0.05, boing, 0.95)), 0.07, 0.16, 2)
+
+
 def rattle():
     """선물 상자가 덜컹거리는 소리."""
     layers = []
@@ -231,7 +238,7 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle,
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle, coin_hit,
           step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
 
 if __name__ == "__main__":

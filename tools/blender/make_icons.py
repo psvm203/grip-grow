@@ -87,12 +87,17 @@ def up_bag_5():
         prism(star_outline(0.09 * size, 0.045 * size), 0.06, "#ffe28a", pos=(x, y, z), bevel=0.012, gloss=True)
 
 
-def up_conveyor():
-    box((0, 0, 0.1), (1.3, 0.5, 0.2), "#9c94b8", 0.09)
-    for i in range(5):
-        cyl((-0.5 + i * 0.25, -0.24, 0.1), 0.07, 0.06, METAL, rot=(90, 0, 0), bevel=0.015)
-    _head((-0.15, 0, 0.42), 0.68, "#ffe3ea", "#ffb3c7")
-    straight_arrow((0.42, 0, 0.45), 90, "#7fcf9a", 0.8)
+def up_turtle():
+    """인형을 실은 수레를 끄는 거북이 직원."""
+    first = len(lib._parts)
+    part(P.turtle_cart, (0, 0.95, 0), scale=0.85)
+    for x in (-0.31, 0.31):
+        part(P.cart_wheel, (x, 0.95, 0.16), scale=0.85)
+    _head((0, 0.98, 0.62), 0.72, "#ffe3ea", "#ffb3c7")
+    part(P.turtle_clerk, scale=0.92)
+    matrix = lib._matrix((-0.2, 0, 0), (0, 0, 40))
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
 
 
 def up_atm():
@@ -322,6 +327,24 @@ def up_yut_wait():
 
 def up_hoop_wait():
     _clock("#ffab8a")
+
+
+def _stock(color, bear):
+    """다시 들어온 인형 상자. 인형이 고개를 내민다."""
+    mini_bear((0, 0.02, 0.62), bear, 1.35)
+    box((0, 0, 0.24), (0.86, 0.6, 0.48), "#eec08f", 0.05)
+    for side in (-1, 1):
+        box((side * 0.5, 0, 0.5), (0.3, 0.56, 0.05), "#f8d9b4", 0.02, rot=(0, side * 32, 0))
+    box((0, -0.29, 0.24), (0.88, 0.04, 0.14), color, 0.015)
+    prism(heart_outline(0.13), 0.05, WHITE, pos=(0, -0.32, 0.24), bevel=0.018, all_edges=True, gloss=True)
+
+
+def up_push_stock():
+    _stock("#5cc6a0", "#ffc2d4")
+
+
+def up_clip_stock():
+    _stock("#6fb4f0", "#ffd98f")
 
 
 def up_claw_aim():
@@ -555,6 +578,16 @@ def ui_album():
     box((0, -0.11, 0.45), (0.76, 0.05, 0.9), "#b18cf0", 0.024)
     prism(heart_outline(0.2), 0.06, "#ffc2d4", pos=(0.03, -0.14, 0.46), bevel=0.02)
     box((-0.31, -0.13, 0.45), (0.05, 0.04, 0.9), "#9c82ea", 0.015)
+
+
+def ui_looks():
+    """옷걸이에 걸린 옷."""
+    tube(smooth([(0, 0, 0.86), (0, 0, 0.95), (0.075, 0, 1.0), (0.06, 0, 1.09), (-0.03, 0, 1.1), (-0.07, 0, 1.05)]), 0.028, METAL, gloss=True)
+    tube([(-0.36, 0, 0.7), (0, 0, 0.87), (0.36, 0, 0.7)], 0.035, "#eec08f")
+    half = [(0.13, 0.8), (0.3, 0.76), (0.58, 0.48), (0.42, 0.31), (0.31, 0.42), (0.33, 0.0)]
+    outline = [*half, *[(-x, z) for x, z in reversed(half)], (0, 0.7)]
+    prism(outline, 0.22, "#ff9fbd", pos=(0, 0, 0), bevel=0.06, all_edges=True)
+    prism(heart_outline(0.17), 0.08, WHITE, pos=(0, -0.13, 0.36), bevel=0.028, all_edges=True, gloss=True)
 
 
 def ui_mission():

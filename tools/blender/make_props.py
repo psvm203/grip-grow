@@ -1,4 +1,4 @@
-"""주인공, 신발과 가방, 서랍장 꾸미기 소품, 가게별 장식을 만든다.
+"""신발과 가방, 서랍장 꾸미기 소품, 가게별 장식, 거북이 직원과 수레를 만든다.
 
 blender --background --factory-startup --python tools/blender/make_props.py [-- 확인용.png]
 """
@@ -8,49 +8,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *  # noqa: F403
 from faces import *  # noqa: F403
+import make_dolls as D
 
 WHITE = "#fffaf6"
 METAL = "#dfe4f2"
-SKIN = "#ffdcc6"
-HAIR = "#8a5f56"
 
 
-# ---------------------------------------------------------------- 주인공 (부위별로 따로 저장)
-def player_head():
-    skin = Skin((0, 0, 0.3), (0.34, 0.31, 0.3), egg(0.06)).build(SKIN, 28)
-    ball((0, 0.05, 0.36), (0.365, 0.325, 0.3), HAIR, seg=24)
-    for x, r, z in ((-0.2, 0.13, 0.5), (0.0, 0.14, 0.54), (0.19, 0.13, 0.5)):
-        ball((x, -0.21, z), (r, 0.11, 0.09), HAIR, rot=(0, x * 80, 0), seg=12)
-    for side in (-1, 1):
-        ball((side * 0.33, 0.02, 0.27), (0.07, 0.12, 0.17), HAIR, seg=12)
-    face(skin, spread=0.13, height=-0.055, eye=0.03, mouth="smile", mouth_drop=0.075)
-    # 집게 모양 모자
-    ball((0, 0.03, 0.55), (0.3, 0.29, 0.14), "#ff9fbd", seg=20)
-    ball((0, -0.2, 0.52), (0.24, 0.2, 0.035), "#ff86ac", rot=(8, 0, 0), seg=16)
-    ball((0, 0.03, 0.7), (0.05,) * 3, WHITE, seg=10)
-
-
-def player_body():
-    ball((0, 0, 0.24), (0.225, 0.19, 0.27), "#fff3c9", seg=20)
-    ball((0, 0, 0.14), (0.24, 0.205, 0.19), "#8fc1f0", seg=20)
-    box((0, -0.16, 0.26), (0.24, 0.07, 0.2), "#8fc1f0", 0.05)
-    for side in (-1, 1):
-        tube([(side * 0.1, -0.17, 0.34), (side * 0.13, -0.09, 0.47), (side * 0.12, 0.08, 0.46), (side * 0.09, 0.17, 0.3)], 0.03, "#8fc1f0")
-        ball((side * 0.1, -0.2, 0.33), (0.026, 0.014, 0.026), "#ffd35c", gloss=True, seg=8)
-    prism(heart_outline(0.05), 0.02, "#ff9fbd", pos=(0, -0.2, 0.25), bevel=0.006)
-
-
-def player_arm():
-    tube([(0, 0, 0), (0, -0.02, -0.14)], 0.075, "#fff3c9", sides=12)
-    ball((0, -0.03, -0.24), (0.07, 0.07, 0.075), SKIN, seg=12)
-
-
-def player_leg():
-    tube([(0, 0, 0), (0, 0, -0.13)], 0.092, "#8fc1f0", sides=12)
-    ball((0, -0.04, -0.22), (0.082, 0.12, 0.06), SKIN, seg=14)
-
-
-# 신발은 player_leg와 같은 원점을 쓴다
+# ---------------------------------------------------------------- 신발과 가방 (몸은 make_looks.py에서 만든다)
+# 신발은 다리(skin_foot)와 같은 원점을 쓴다
 def shoe_1():
     ball((0, -0.045, -0.265), (0.105, 0.155, 0.025), "#ffb35c", seg=14)
     tube([(-0.09, -0.08, -0.25), (0, -0.09, -0.15), (0.09, -0.08, -0.25)], 0.022, "#ff8f5c")
@@ -477,12 +442,42 @@ def bench():
         box((x, 0.32, 0.65), (0.08, 0.07, 0.6), "#a99fc4", 0.03, rot=(-8, 0, 0))
 
 
-PLAYER = [player_head, player_body, player_arm, player_leg, shoe_1, shoe_2, shoe_3, shoe_4, shoe_5, kickboard,
+# ---------------------------------------------------------------- 거북이 직원
+def turtle_clerk():
+    """앞을 똑바로 보고 걷는 거북이. 인형 거북이는 몸을 비스듬히 튼 자세라 걷기에 어울리지 않는다."""
+    D.made(lambda: D.turtle(0))
+
+
+def turtle_cart():
+    """거북이가 끄는 수레. 원점은 바퀴 축 아래의 바닥이고, 끌채는 앞(-Y)으로 뻗는다."""
+    wood, pale, rim = "#eec08f", "#f8d9b4", "#ff9fbd"
+    box((0, 0, 0.27), (0.62, 0.78, 0.07), wood, 0.03)
+    for side in (-1, 1):
+        box((side * 0.31, 0, 0.4), (0.06, 0.8, 0.24), pale, 0.028)
+        box((side * 0.31, 0, 0.53), (0.085, 0.84, 0.055), rim, 0.026)
+        tube(smooth([(side * 0.26, -0.36, 0.27), (side * 0.27, -0.62, 0.26), (side * 0.25, -0.98, 0.3)]), 0.027, wood)
+    for y in (-0.38, 0.38):
+        box((0, y, 0.4), (0.62, 0.06, 0.24), pale, 0.028)
+        box((0, y, 0.53), (0.7, 0.085, 0.055), rim, 0.026)
+    cyl((0, 0, 0.19), 0.03, 0.74, "#a99fc4", rot=(0, 90, 0), seg=12)
+    prism(star_outline(0.085, 0.05), 0.03, "#ffd35c", pos=(0, 0.415, 0.4), bevel=0.012, gloss=True)
+
+
+def cart_wheel():
+    """수레바퀴. X축으로 돈다."""
+    ring((0, 0, 0), 0.155, 0.036, "#b98ff0", rot=(0, 90, 0), seg=28, sides=10)
+    cyl((0, 0, 0), 0.045, 0.075, "#ffd35c", rot=(0, 90, 0), bevel=0.016, gloss=True, seg=16)
+    for i in range(3):
+        box((0, 0, 0), (0.035, 0.045, 0.3), "#fffaf6", 0.014, rot=(i * 60, 0, 0))
+
+
+PLAYER = [shoe_1, shoe_2, shoe_3, shoe_4, shoe_5, kickboard,
           bag_1, bag_2, bag_3, bag_4, bag_5]
 DECOR = [wear_ribbon, wear_scarf, wear_cape, wear_tutu, wear_crown, wear_party_hat, wear_glasses,
          prop_flower, prop_balloon, prop_books, prop_teacup, prop_lamp, prop_star, prop_gift]
 PROPS = [lamp_post, trash_cans, crates, vending, notebooks_shelf, pencils, gumball, arcade, dance_machine, mannequin,
-         planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench]
+         planter, fountain, ferris_wheel, carousel, balloon_cart, rocket, planet_ring, planet_moon, moon_rock, bench,
+         turtle_clerk, turtle_cart, cart_wheel]
 
 if __name__ == "__main__":
     reset()

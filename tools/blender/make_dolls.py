@@ -637,10 +637,10 @@ def jellyfish():
     neck_at(0.5, 0.38, 0.36)
 
 
-def turtle():
+def turtle(turn=52):
     """천천히 웃는 거북이. 동그란 등딱지를 업고 아장아장 걷는다."""
     skin, shell, rim, spot = "#9ccf6a", "#4f9a78", "#f6dfa4", "#74bd97"
-    at = rump(52)
+    at = rump(turn)
     body = dough(skin)
     body.egg(at(0.2, 0, 0.23), (0.34, 0.33, 0.13), power=2.3)
     for side in (-1, 1):
