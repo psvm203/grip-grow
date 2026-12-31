@@ -5,8 +5,8 @@ extends Node3D
 
 ## 기계마다 다른 점원의 [인형, 모자 색, 모자를 정수리에서 내려 쓰고 앞으로 당겨 쓰는 길이(인형의 크기를 1로 본 값)].
 const LOOKS := {
-	"claw": ["rabbit", Color("ff9fbd"), Vector2(0.06, 0.09)], "push": ["pudding", Color("8fe0c0"), Vector2(0.21, 0)],
-	"clip": ["penguin", Color("9fd0ff"), Vector2(0.07, 0)], "gun": ["frog", Color("c4b0ff"), Vector2(-0.075, -0.05)],
+	"claw": ["rabbit", Color("ff9fbd"), Vector2(0.06, 0.09)], "push": ["pudding", Color("8fe0c0"), Vector2(0.13, 0)],
+	"clip": ["penguin", Color("9fd0ff"), Vector2(0.07, 0)], "gun": ["frog", Color("c4b0ff"), Vector2(-0.035, -0.02)],
 	"yut": ["sapsal", Color("ffcf7a"), Vector2(0.08, 0)], "hoop": ["soccer", Color("ffab8a"), Vector2(0.07, 0)],
 }
 const CAP := 1.16

@@ -192,7 +192,7 @@ def claw_hub(mood=""):
     for side in (-1, 1):
         # 볼은 통통하고 두 귀는 높이가 조금 다르다.
         head.egg((side * 0.25, -0.2, 0.52), (0.22, 0.2, 0.17))
-        head.limb([(side * 0.33, 0.04, 0.95), (side * 0.375, 0.03, 1.045 + side * 0.012)], [0.12, 0.135], blend=0.05, flat=(1, 0.6, 1), sew=0.0)
+        head.limb([(side * 0.33, 0.04, 0.95), (side * 0.375, 0.03, 1.045 + side * 0.012)], [0.12, 0.135], blend=0.05, flat=(1, 0.6, 1))
         head.egg((side * 0.375, -0.055, 1.045 + side * 0.012), (0.075, 0.03, 0.075), cream, blend=0.01)
     head.egg((0, -0.37, 0.535), (0.17, 0.11, 0.115), cream, blend=0.02)
     head.build()
@@ -538,92 +538,6 @@ def star():
     star_at((0, 0, 0))
 
 
-def crown(metal, shade, gem):
-    """인형을 여러 종류 모은 기계가 쓰는 왕관."""
-    cyl((0, 0, 0.07), 0.3, 0.14, metal, top=0.31, bevel=0.03, gloss=True, seg=28)
-    ring((0, 0, 0.02), 0.3, 0.028, shade, gloss=True)
-    ring((0, 0, 0.145), 0.31, 0.022, shade, gloss=True)
-    for i in range(6):
-        a = i / 6 * math.tau + math.tau / 12
-        x, y = math.sin(a), -math.cos(a)
-        cyl((x * 0.3, y * 0.3, 0.25), 0.115, 0.26, metal, rot=(math.degrees(0.16) * -y, math.degrees(0.16) * x, 0), top=0.02, bevel=0.01, gloss=True, seg=14)
-        ball((x * 0.33, y * 0.33, 0.4), (0.045,) * 3, WHITE, gloss=True, seg=12)
-    ball((0, 0, 0.16), (0.27, 0.27, 0.13), gem, seg=20)
-    prism(heart_outline(0.1), 0.05, gem, pos=(0, -0.31, 0.075), bevel=0.018, gloss=True)
-
-
-def crown_silver():
-    crown("#c9d5f2", "#a3b1d8", "#8fc2f5")
-
-
-def crown_gold():
-    crown("#ffd04f", "#f2ae3c", "#ff8fa8")
-
-
-def contest_bell():
-    """뽑기 대회를 여는 판매대의 종."""
-    cyl((0, 0, 0.035), 0.2, 0.07, "#ff8fae", top=0.185, bevel=0.02, seg=28)
-    ring((0, 0, 0.08), 0.165, 0.02, WHITE)
-    ball((0, 0, 0.13), (0.158, 0.158, 0.13), "#ffd04f", gloss=True, seg=26)
-    cyl((0, 0, 0.27), 0.022, 0.05, "#f2ae3c", gloss=True, seg=12)
-    ball((0, 0, 0.305), (0.045, 0.045, 0.032), "#ff8fae", gloss=True, seg=14)
-    face((0, 0, 0.13), (0.158, 0.158, 0.13), spread=0.055, height=0.034, eye=0.015, mouth="laugh", mouth_drop=0.026)
-
-
-# 돌림판의 칸: [폭(못 사이의 칸 수), 색]. scripts/core/data.gd의 WHEEL과 순서와 폭이 같아야 한다.
-WHEEL = [(4, "#ffe59c"), (3, "#ffb3cb"), (2, "#fffaf3"), (3, "#ffa58f"), (4, "#ffe59c"), (3, "#aee8c8"), (3, "#ffc545"), (2, "#c6b2ff")]
-WHEEL_RADIUS = 0.86
-
-
-def wheel_disc():
-    """행운의 돌림판에서 도는 판. 가운데가 원점이고, 첫 칸은 맨 위에서 시계 방향으로 놓인다."""
-    pegs = sum(width for width, _ in WHEEL)
-    start = 0
-    for width, color in WHEEL:
-        outline = [(0, 0)]
-        for i in range(width * 3 + 1):
-            a = (start + i / 3) / pegs * math.tau
-            outline.append((math.sin(a) * WHEEL_RADIUS, math.cos(a) * WHEEL_RADIUS))
-        prism(outline, 0.08, color, bevel=0.0)
-        a = start / pegs * math.tau
-        box((math.sin(a) * WHEEL_RADIUS / 2, -0.045, math.cos(a) * WHEEL_RADIUS / 2), (0.022, 0.02, WHEEL_RADIUS), WHITE, 0.008, rot=(0, math.degrees(a), 0))
-        start += width
-    ring((0, 0, 0), WHEEL_RADIUS, 0.062, "#ff8fae", rot=(90, 0, 0), seg=48, gloss=True)
-    for i in range(pegs):
-        a = i / pegs * math.tau
-        ball((math.sin(a) * WHEEL_RADIUS, -0.075, math.cos(a) * WHEEL_RADIUS), (0.026, 0.035, 0.026), "#fff4c9", gloss=True, seg=10)
-
-
-def wheel_stand():
-    """돌림판을 받치는 틀. 판의 가운데는 높이 1.42, 앞으로 0.08이다. 위쪽 간판에 전구 세 개를 끼운다."""
-    box((0, 0.12, 0.12), (1.5, 0.72, 0.24), "#ff9db8", 0.08, seg=4)
-    box((0, 0.12, 0.26), (1.36, 0.6, 0.08), WHITE, 0.035)
-    for x in (-1, 1):
-        tube([(x * 0.62, 0.2, 0.2), (x * 0.36, 0.2, 1.3), (x * 0.42, 0.2, 2.5)], 0.06, "#c6b2ff")
-    cyl((0, 0.12, 1.42), 0.07, 0.3, WHITE, rot=(90, 0, 0))
-    box((0, 0.12, 2.6), (1.26, 0.24, 0.36), "#ff8fae", 0.11, seg=4)
-    box((0, 0.0, 2.6), (1.1, 0.05, 0.24), WHITE, 0.024)
-    for x in (-1, 0, 1):
-        ring((x * 0.34, -0.035, 2.6), 0.098, 0.02, "#ffd04f", rot=(90, 0, 0), gloss=True)
-    prism(heart_outline(0.13), 0.09, "#ffd04f", pos=(0, 0.1, 2.86), bevel=0.03, gloss=True)
-    ball((0, -0.2, 1.42), (0.19, 0.1, 0.19), "#ffd04f", gloss=True, seg=26)
-    face((0, -0.2, 1.42), (0.19, 0.1, 0.19), spread=0.07, height=0.02, eye=0.02, mouth="smile", mouth_drop=0.045)
-
-
-def wheel_pointer():
-    """칸을 가리키는 바늘. 원점에 매달려 못에 부딪힐 때마다 까딱인다."""
-    prism([(-0.085, 0.03), (0.085, 0.03), (0.0, -0.27)], 0.07, "#ff5f86", bevel=0.022, gloss=True)
-    ball((0, -0.03, 0), (0.05, 0.04, 0.05), WHITE, gloss=True, seg=12)
-
-
-def prize_wheel():
-    """아이콘에 쓰는 돌림판 전체."""
-    wheel_disc()
-    ball((0, -0.08, 0), (0.19, 0.1, 0.19), "#ffd04f", gloss=True, seg=26)
-    face((0, -0.08, 0), (0.19, 0.1, 0.19), spread=0.07, height=0.02, eye=0.02, mouth="smile", mouth_drop=0.045)
-    prism([(-0.17, 1.12), (0.17, 1.12), (0.0, 0.7)], 0.12, "#ff5f86", pos=(0, -0.12, 0), bevel=0.03, gloss=True)
-
-
 def counter():
     box((0, 0, 0.45), (2.6, 1.0, 0.9), "#ffc7a8", 0.14, seg=4)
     box((0, 0, 0.93), (2.8, 1.2, 0.12), WHITE, 0.05)
@@ -658,8 +572,7 @@ def drawer():
 
 
 JOBS = [
-    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold, contest_bell,
-    wheel_disc, wheel_stand, wheel_pointer,
+    claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star,
     claw_hub, claw_hub_sad, claw_hub_glad, claw_collar, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, clerk_stool, clerk_cap,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,

@@ -1,8 +1,8 @@
 """덩어리를 이어 붙여 솜인형의 몸을 빚는 도구.
 
-덩어리(Clay)는 만나는 곳이 부드럽게 이어지고, 팔다리(limb)의 이음매에는 꿰맨 자리처럼 골이 파인다.
+덩어리(Clay)는 만나는 곳이 부드럽게 이어진다.
 얼굴은 Clay.face가 돌려주는 겉면(Gaze)에 그리며(faces.py), 고개를 돌리거나 기울인 얼굴에도 눈, 코, 입을 앞에서 본 (x, z)로 놓을 수 있다.
-다 빚은 인형은 settle로 솜이 눌린 듯 살짝 흐트러뜨리고 shade로 맞닿은 곳에 그늘을 넣는다.
+다 빚은 인형은 settle로 고개를 살짝 기울이고 shade로 맞닿은 곳에 그늘을 넣는다.
 """
 import math
 import random
@@ -21,21 +21,16 @@ def _turn(rot):
     return Euler([math.radians(a) for a in rot]).to_matrix()
 
 
-# 꿰맨 골의 폭
-SEAM = 0.019
-
-
 class Clay:
-    """부드럽게 이어지는 덩어리들. blend는 이음매가 번지는 폭, cell은 겉면을 나누는 간격, sew는 팔다리의 이음매에 파이는 골의 깊이다."""
+    """부드럽게 이어지는 덩어리들. blend는 이음매가 번지는 폭, cell은 겉면을 나누는 간격이다."""
 
-    def __init__(self, color, blend=0.06, cell=0.021, sew=0.007):
-        self.color, self.blend, self.cell, self.sew = color, blend, cell, sew
+    def __init__(self, color, blend=0.06, cell=0.021):
+        self.color, self.blend, self.cell = color, blend, cell
         self._lumps = []
         self._cuts = []
-        self._bump = None
         self._low, self._high = np.full(3, 9.0), np.full(3, -9.0)
 
-    def _put(self, distance, low, high, color, blend, carve=False, sew=0.0):
+    def _put(self, distance, low, high, color, blend, carve=False):
         blend = self.blend if blend is None else blend
         low, high = np.array(low, dtype=float), np.array(high, dtype=float)
         margin = blend + 0.07
@@ -49,7 +44,7 @@ class Clay:
                 result[close] = distance(p[close])
             return result
 
-        self._lumps.append((near, color or self.color, blend, carve, sew))
+        self._lumps.append((near, color or self.color, blend, carve))
         if not carve:
             self._low, self._high = np.minimum(self._low, low), np.maximum(self._high, high)
         return self
@@ -75,9 +70,8 @@ class Clay:
         reach = max(radii) * (1 + abs(taper))
         return self._put(distance, center - reach, center + reach, color, blend, carve)
 
-    def limb(self, points, radii, color=None, blend=None, steps=7, flat=None, sew=None):
-        """점들을 잇는 팔, 다리, 꼬리. radii는 점마다의 굵기(하나면 모두 같게)다. flat(x, y, z)은 납작하게 누르는 배율이다.
-        sew는 이음매에 파이는 골의 깊이로, 비우면 덩어리의 값을 쓴다."""
+    def limb(self, points, radii, color=None, blend=None, steps=7, flat=None):
+        """점들을 잇는 팔, 다리, 꼬리. radii는 점마다의 굵기(하나면 모두 같게)다. flat(x, y, z)은 납작하게 누르는 배율이다."""
         radii = [radii] * len(points) if isinstance(radii, (int, float)) else list(radii)
         line = [np.array(p) for p in (smooth(points, steps) if len(points) > 2 else points)]
         sizes = np.interp(np.linspace(0, len(radii) - 1, len(line)), range(len(radii)), radii)
@@ -99,7 +93,7 @@ class Clay:
             # 같은 천의 팔다리는 몸에서 자라난 듯 넓게 이어진다.
             blend = (self.blend if blend is None else blend) * 1.4
         reach = max(radii) * max(1.0, press.max())
-        return self._put(distance, np.min(line, axis=0) - reach, np.max(line, axis=0) + reach, color, blend, sew=self.sew if sew is None else sew)
+        return self._put(distance, np.min(line, axis=0) - reach, np.max(line, axis=0) + reach, color, blend)
 
     def box(self, pos, size, color=None, radius=0.08, rot=(0, 0, 0), blend=None, taper=0.0, carve=False):
         """모서리가 둥근 상자. size는 전체 길이다."""
@@ -130,10 +124,6 @@ class Clay:
         reach = np.abs(turn) @ (size * max(1.0, table.max()))
         return self._put(distance, center - reach, center + reach, color, blend)
 
-    def shape(self, distance, low, high, color=None, blend=None, carve=False):
-        """거리 함수를 직접 준 덩어리"""
-        return self._put(distance, np.array(low), np.array(high), color, blend, carve)
-
     def donut(self, pos, radius, thick, color=None, blend=None, carve=False):
         """구멍이 앞을 보는 도넛"""
         center = np.array(pos)
@@ -145,18 +135,10 @@ class Clay:
         reach = np.array([radius + thick, thick, radius + thick])
         return self._put(distance, center - reach, center + reach, color, blend, carve)
 
-    def bump(self, function):
-        """겉면을 밀어내는 정도. function(점들)은 바깥으로 나오는 거리의 배열이다."""
-        self._bump = function
-        return self
-
     def distance(self, p):
-        return self._measure(p)[0]
-
-    def _measure(self, p):
-        """[겉면까지의 거리, 꿰맨 자리의 진하기(0~1)]"""
-        total, seam = None, np.zeros(len(p))
-        for part, _, blend, carve, sew in self._lumps:
+        """겉면까지의 거리"""
+        total = None
+        for part, _, blend, carve in self._lumps:
             d = part(p)
             if total is None:
                 total = d
@@ -165,22 +147,15 @@ class Clay:
             else:
                 gap = np.abs(total - d)
                 total = np.minimum(total, d) - np.maximum(blend - gap, 0) ** 2 / (4 * max(blend, 1e-6))
-                if sew:
-                    groove = np.exp(-(gap / SEAM) ** 2)
-                    # 넓게 번진 이음매 한가운데만 다시 조여 실로 당긴 골을 만든다.
-                    total = total + (blend * 0.2 + sew) * groove
-                    seam = np.maximum(seam, groove * np.exp(-(total / 0.03) ** 2))
-        if self._bump:
-            total = total - self._bump(p)
         for function in self._cuts:
-            # 잘린 가장자리는 말아 박은 천처럼 둥글다.
+            # 잘린 가장자리는 둥글다.
             other = function(p)
             total = np.maximum(total, other) + np.maximum(0.024 - np.abs(total - other), 0) ** 2 / 0.096
-        return total, seam
+        return total
 
     def gaps(self, points):
         """점마다 덩어리들까지의 거리"""
-        return np.stack([part(points) for part, _, _, carve, _ in self._lumps if not carve], axis=1)
+        return np.stack([part(points) for part, _, _, carve in self._lumps if not carve], axis=1)
 
     def _slope(self, p, step=0.004):
         result = np.stack([self.distance(p + np.eye(3)[i] * step) - self.distance(p - np.eye(3)[i] * step) for i in range(3)], axis=1)
@@ -195,12 +170,10 @@ class Clay:
             points = points - slope * np.clip(self.distance(points) / size, -self.cell, self.cell)[:, None]
         gaps = self.gaps(points)
         weights = np.exp(-(gaps - gaps.min(axis=1, keepdims=True)) / soft)
-        shades = np.array([lib.linear(color) for _, color, _, carve, _ in self._lumps if not carve])
+        shades = np.array([lib.linear(color) for _, color, _, carve in self._lumps if not carve])
         colors = (weights[:, :, None] * shades[None]).sum(axis=1) / weights.sum(axis=1, keepdims=True)
         if paint:
             colors = np.array([lib.linear(color) for color in paint(points)])
-        # 꿰맨 골은 같은 색으로 조금 짙다.
-        colors = colors * (1 - 0.3 * self._measure(points)[1][:, None] * (1 - colors * 0.6))
         bm = bmesh.new()
         verts = [bm.verts.new(p) for p in points]
         for face in faces:
@@ -275,13 +248,11 @@ def _smoothstep(t):
     return t * t * (3 - 2 * t)
 
 
-def settle(parts, name, tilt=None, lump=0.007, sag=1.0):
-    """반듯한 모양을 손으로 빚은 솜인형처럼 흐트러뜨린다. 붙어 있는 눈과 옷도 함께 움직인다.
-    tilt는 고개를 옆으로 기울이는 각도(비우면 이름마다 3~5도), lump는 솜이 뭉친 정도, sag는 무게로 바닥에 눌리는 정도다."""
+def settle(parts, name, sag=0.6):
+    """이름마다 다른 쪽으로 고개를 3~5도 기울이고, 바닥에 닿는 곳을 무게로 누른다. 붙어 있는 눈과 옷도 함께 움직인다.
+    sag는 눌리는 정도다."""
     dice = random.Random(name)
-    tilt = dice.choice((-1, 1)) * dice.uniform(3, 5) if tilt is None else tilt
-    waves = [(np.array([dice.uniform(-1, 1) for _ in range(3)]), dice.uniform(0, math.tau), np.array([dice.uniform(-1, 1) for _ in range(3)])) for _ in range(5)]
-    waves = [(way / np.linalg.norm(way) * dice.uniform(7, 12), start, push / np.linalg.norm(push)) for way, start, push in waves]
+    tilt = dice.choice((-1, 1)) * dice.uniform(3, 5)
     clouds = [np.empty(len(part.data.vertices) * 3, dtype=np.float32) for part in parts]
     for part, cloud in zip(parts, clouds):
         part.data.vertices.foreach_get("co", cloud)
@@ -291,7 +262,6 @@ def settle(parts, name, tilt=None, lump=0.007, sag=1.0):
     top = np.array([[*head, lib.crown([part.data for part in parts], *head)]])
 
     def move(p):
-        p = p + sum(push * (lump * 0.6 * np.sin(p @ way + start))[:, None] for way, start, push in waves)
         # 목에서부터 고개를 기울인다. 목이 없는 인형은 몸이 통째로 기운다.
         angle = math.radians(tilt) * _smoothstep((p[:, 2] - z + 0.08) / 0.24)
         away = p - neck

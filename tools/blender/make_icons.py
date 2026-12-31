@@ -258,7 +258,7 @@ def short_rod():
 
 
 def up_push_clerk():
-    _clerk(D.pudding, "#8fe0c0", 0.18, lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
+    _clerk(D.pudding, "#8fe0c0", 0.11, lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
 
 
 def up_clip_clerk():
@@ -266,7 +266,7 @@ def up_clip_clerk():
 
 
 def up_gun_clerk():
-    _clerk(D.frog, "#c4b0ff", -0.075, lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85), -0.05)
+    _clerk(D.frog, "#c4b0ff", -0.03, lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85), -0.02)
 
 
 def up_yut_clerk():
@@ -584,28 +584,12 @@ def ui_goal():
     prism(heart_outline(0.13), 0.06, "#ff8fa8", pos=(0, -0.27, 0.66), rot=(-10, 0, 0), bevel=0.02, gloss=True)
 
 
-def ui_crown_1():
-    part(M.crown_silver)
-
-
-def ui_crown_2():
-    part(M.crown_gold)
-
-
-def ui_bell():
-    part(M.contest_bell)
-
-
 def ui_lock():
     ring((0, 0, 0.6), 0.2, 0.055, "#cfc6e6", rot=(90, 0, 0), gloss=True)
     for s in (-1, 1):
         cyl((s * 0.2, 0, 0.5), 0.055, 0.22, "#cfc6e6", gloss=True)
     box((0, 0, 0.27), (0.66, 0.36, 0.5), "#ffb3cb", 0.12)
     prism(heart_outline(0.13), 0.05, "#ffe28a", pos=(0, -0.185, 0.28), bevel=0.018, gloss=True)
-
-
-def ui_wheel():
-    part(M.prize_wheel)
 
 
 def ui_drawer():
