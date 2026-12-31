@@ -22,6 +22,33 @@ static func soft() -> ShaderMaterial:
 	return _soft
 
 
+## 인형을 따로 보여 주는 방(도감, 아이콘)의 빛. 정면이 밋밋하지 않게 앞 왼쪽 위에서 비추고, 뒤쪽 대각선에서 테두리를 밝힌다.
+static func light_room(room: Node) -> Environment:
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	world.environment.background_mode = Environment.BG_COLOR
+	world.environment.background_color = Color(0, 0, 0, 0)
+	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment.ambient_light_color = Color("f2ebff")
+	world.environment.ambient_light_energy = 0.44
+	room.add_child(world)
+	for lamp: Array in [[Vector3(-44, -42, 0), 0.96, "fff6ec"], [Vector3(-26, 146, 0), 0.62, "ffeef8"]]:
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = lamp[0]
+		light.light_energy = lamp[1]
+		light.light_color = Color(lamp[2] as String)
+		light.light_specular = 0.6
+		light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		light.directional_shadow_max_distance = 12.0
+		light.shadow_enabled = true
+		light.shadow_blur = 2.5
+		light.shadow_bias = 0.03
+		light.shadow_normal_bias = 1.5
+		light.shadow_opacity = 0.7
+		room.add_child(light)
+	return world.environment
+
+
 static func glass() -> StandardMaterial3D:
 	if _glass == null:
 		_glass = StandardMaterial3D.new()

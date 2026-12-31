@@ -45,8 +45,8 @@ def linear(color):
 
 
 def mix(a, b, t):
-    """두 색(#rrggbb)을 t만큼 섞는다."""
-    first, second = ([int(c.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)] for c in (a, b))
+    """두 색(#rrggbb 또는 섞은 색)을 t만큼 섞는다."""
+    first, second = ([int(c.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)] if isinstance(c, str) else c for c in (a, b))
     return tuple(x + (y - x) * min(1.0, max(0.0, t)) for x, y in zip(first, second))
 
 
@@ -281,6 +281,13 @@ class Skin:
         out = right.cross(self.at(angle, z + 0.01) - self.at(angle, z - 0.01)).normalized()
         return right, out.cross(right), out
 
+    def dent(self, spots):
+        """빚은 겉면(Gaze)만 누를 수 있다."""
+
+    def dye(self, x, z, wide, high, color, much=1.0):
+        """빚은 겉면(Gaze)만 물들일 수 있다. 물들이지 못하면 False를 돌려준다."""
+        return False
+
     def on(self, x, z, out=0.0):
         """앞면의 (x, z)에서 out만큼 떨어진 점."""
         way = self.front(x, z)
@@ -353,9 +360,36 @@ def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rin
     return _add(bm, color, gloss)
 
 
-def stroke(skin, points, thickness, color=INK, out=0.002, gloss=True, sides=6):
-    """겉면을 따라 그은 선. points는 앞면의 (x, z)다."""
-    return tube([skin.on(x, z, out) for x, z in points], thickness, color, gloss=gloss, sides=sides)
+def stroke(skin, points, thickness, color=INK, out=0.001, gloss=False, high=0.6):
+    """겉면에 수놓은 선. points는 앞면의 (x, z)이고, (x, y, z)를 주면 그 자리에서 가까운 겉면에 놓는다.
+    가장자리는 겉면 아래로 파묻히고 가운데만 thickness의 high배만큼 도톰하다."""
+    placed = len(points[0]) == 3
+    points = [Vector(p) if placed else Vector((p[0], 0, p[1])) for p in points]
+    longest = max((b - a).length for a, b in zip(points, points[1:]))
+    steps = max(1, math.ceil(longest / 0.018))
+    if len(points) > 2 or steps > 1:
+        points = smooth(points, steps)
+    line = [Vector(skin.at(*(skin.wrap(p) if placed else skin.front(p.x, p.z)))) for p in points]
+    ways = [(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]).normalized() for i in range(len(line))]
+    # 양끝은 둥글게 오므린다.
+    rows = [(line[0] - ways[0] * thickness * far, ways[0], size) for far, size in ((1.0, 0.12), (0.8, 0.6), (0.45, 0.89))]
+    rows += [(p, way, 1.0) for p, way in zip(line, ways)]
+    rows += [(line[-1] + ways[-1] * thickness * far, ways[-1], size) for far, size in ((0.45, 0.89), (0.8, 0.6), (1.0, 0.12))]
+    bm = bmesh.new()
+    loops = []
+    for middle, way, size in rows:
+        normal = skin.frame(*skin.wrap(middle))[2]
+        side = way.cross(normal).normalized()
+        loop = []
+        for k in (-1.0, -0.72, 0.0, 0.72, 1.0):
+            spot = skin.wrap(middle + side * thickness * size * k * 1.12)
+            lift = -0.004 if abs(k) == 1 else out + thickness * high * size * math.sqrt(1 - k * k)
+            loop.append(bm.verts.new(skin.at(*spot) + skin.frame(*spot)[2] * lift))
+        loops.append(loop)
+    for a, b in zip(loops, loops[1:]):
+        for k in range(4):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    return _add(bm, color, gloss)
 
 
 def neck_at(z, wide, deep=None, y=0.0, x=0.0, head=None):

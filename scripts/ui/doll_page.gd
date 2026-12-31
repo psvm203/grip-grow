@@ -54,18 +54,7 @@ func _make_room() -> SubViewport:
 	room.msaa_3d = Viewport.MSAA_4X
 	room.handle_input_locally = false
 	room.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	var world := WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color(0, 0, 0, 0)
-	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color("fff2f6")
-	world.environment.ambient_light_energy = 0.55
-	room.add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -30, 0)
-	sun.light_energy = 0.75
-	room.add_child(sun)
+	Toys.light_room(room)
 	var camera := Camera3D.new()
 	camera.fov = 28.0
 	camera.position = Vector3(0, HEIGHT * 0.72, 3.0)

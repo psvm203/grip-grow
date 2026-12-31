@@ -14,27 +14,24 @@ func _ready() -> void:
 	viewport.msaa_3d = Viewport.MSAA_8X
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
-	var environment := WorldEnvironment.new()
-	environment.environment = Environment.new()
-	environment.environment.background_mode = Environment.BG_COLOR
-	environment.environment.background_color = Color(0, 0, 0, 0)
-	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.environment.ambient_light_color = Color("fff2f6")
-	environment.environment.ambient_light_energy = 0.55
-	viewport.add_child(environment)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -30, 0)
-	sun.light_energy = 0.75
-	viewport.add_child(sun)
+	var environment := Toys.light_room(viewport)
+	# 별이나 화살표처럼 앞이 납작한 그림은 칙칙해지지 않게 앞에서도 비춘다.
+	var front := DirectionalLight3D.new()
+	front.rotation_degrees = Vector3(-10, -8, 0)
+	front.light_energy = 0.3
+	front.light_specular = 0.0
+	front.visible = false
+	viewport.add_child(front)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	viewport.add_child(camera)
 	var only := OS.get_cmdline_user_args()
 	if not only.is_empty() and only[0].begins_with("look="):
-		await _look(viewport, camera, only[0].get_slice("=", 1), only.slice(1))
+		await _look(viewport, camera, environment, only[0].get_slice("=", 1), only.slice(1))
 		return
 	var saved := 0
 	for folder: Array in [["dolls", "doll_"], ["icons", ""], ["decor", ""]]:
+		front.visible = folder[0] != "dolls"
 		for file in DirAccess.get_files_at("res://assets/models/" + folder[0]):
 			if not file.ends_with(".glb"):
 				continue
@@ -77,10 +74,10 @@ func _ready() -> void:
 
 
 ## 모델 하나를 세 방향에서 나란히 그린다. 이름을 주지 않으면 인형을 모두 그린다.
-func _look(viewport: SubViewport, camera: Camera3D, folder: String, names: PackedStringArray) -> void:
+func _look(viewport: SubViewport, camera: Camera3D, environment: Environment, folder: String, names: PackedStringArray) -> void:
 	viewport.size = Vector2i(SIZE * 6, SIZE * 2)
 	viewport.transparent_bg = false
-	((viewport.find_children("*", "WorldEnvironment", false, false)[0]) as WorldEnvironment).environment.background_color = Color("f3ecf6")
+	environment.background_color = Color("f3ecf6")
 	DirAccess.make_dir_recursive_absolute(folder)
 	if names.is_empty():
 		for file in DirAccess.get_files_at("res://assets/models/dolls"):

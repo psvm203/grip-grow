@@ -57,8 +57,19 @@ void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float detail = noise(local_position * 70.0) * 0.6 + noise(local_position * 160.0) * 0.4;
 	base *= 1.0 + (detail - 0.5) * 0.22 * grain * cloth;
-	// 가장자리의 보송한 털
-	float rim = pow(1.0 - facing, 2.6) * fuzz * cloth;
+	// 짧은 털의 결. 멀어서 결이 화소보다 작아지면 자글거리지 않게 지운다.
+	vec3 step_x = dFdx(VERTEX);
+	vec3 step_y = dFdy(VERTEX);
+	vec3 print = fwidth(local_position) * 110.0;
+	float near = 1.0 - smoothstep(0.35, 1.3, max(print.x, max(print.y, print.z)));
+	float size = length(step_x) / max(0.000001, length(dFdx(local_position)));
+	float nap = detail * size * 0.0034 * grain * cloth * near;
+	vec3 across = cross(step_y, NORMAL);
+	vec3 along = cross(NORMAL, step_x);
+	float area = dot(step_x, across);
+	NORMAL = normalize(abs(area) * NORMAL - sign(area) * (dFdx(nap) * across + dFdy(nap) * along));
+	// 가장자리의 보송한 털. 위쪽 가장자리가 더 환해 뒤에서 빛이 드는 듯하다.
+	float rim = pow(1.0 - facing, 2.6) * fuzz * cloth * mix(0.4, 1.1, smoothstep(-0.5, 0.6, NORMAL.y));
 	ROUGHNESS = mix(0.22, 0.92, cloth);
 	SPECULAR = mix(0.6, 0.15, cloth);
 	vec3 sheen = vec3(0.0);

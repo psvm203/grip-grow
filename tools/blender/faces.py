@@ -1,13 +1,14 @@
 """인형마다 다른 눈, 코, 입, 볼을 겉면(Skin)을 따라 그리는 도구.
 
-눈의 반짝임은 단추 눈에만 작게 하나 넣는다. x와 z는 얼굴 가운데에서 잰 거리다.
+스티커처럼 뜨지 않게, 눈과 코는 겉면을 눌러 만든 자리에 들어앉히고 입은 수를 놓고 볼은 물들인다.
+눈의 반짝임은 눈동자마다 작게 하나만 넣는다. x와 z는 얼굴 가운데에서 잰 거리다.
 """
 import math
 
 from mathutils import Vector
 
 import lib
-from lib import BLUSH, INK, Skin, patch, prism, star_outline, stroke
+from lib import BLUSH, INK, Skin, patch, prism, smooth, star_outline, stroke, tube
 
 
 # ---------------------------------------------------------------- 눈
@@ -26,8 +27,10 @@ def _ring(cx, cz, size, start, end, count=9, tall=1.0, turn=0.0):
     return result
 
 
-def bead(skin, x, z, size, ink=INK, shine=0.24, wide=1.0, turn=0.0, puff=0.42, base=0.0, mark=True):
-    """단추 눈. 작은 반짝임을 하나만 넣고, shine이 0이면 넣지 않는다."""
+def bead(skin, x, z, size, ink=INK, shine=0.24, wide=1.0, turn=0.0, puff=0.55, base=0.0, mark=True, sink=True):
+    """실로 당겨 단 단추 눈. 작은 반짝임을 하나만 넣고, shine이 0이면 넣지 않는다."""
+    if sink:
+        skin.dent([(x, z, size * 2.5, size * 0.62)])
     if mark:
         _mark(skin, x, z, base + size * puff)
     patch(skin, x, z, size * wide, size, ink, lift=size * puff, turn=turn, gloss=True, seg=18, rings=4, base=base)
@@ -43,18 +46,21 @@ def beads(skin, spread, z, size, **more):
 
 
 def felt(skin, spread, z, size, ink=INK, wide=1.0, turn=0.0, base=0.0):
-    """펠트를 오려 붙인 듯 반짝임이 없는 점 눈."""
+    """흰 반짝임 없이 은은하게 윤만 나는 점 눈."""
+    skin.dent([(side * spread, z, size * 2.4, size * 0.5) for side in (-1, 1)])
     for side in (-1, 1):
         _mark(skin, side * spread, z)
-        patch(skin, side * spread, z, size * wide, size, ink, lift=0.006, turn=turn * side, seg=18, rings=2, base=base)
+        patch(skin, side * spread, z, size * wide, size, ink, lift=size * 0.4, turn=turn * side, seg=18, rings=4, base=base, gloss=True)
 
 
 def drowsy(skin, spread, z, size, lid, ink=INK, close=0.5, slant=0.0, base=0.0, line=0.15):
     """눈꺼풀이 반쯤 내려온 눈. close가 클수록 더 감긴다. slant가 양수면 바깥쪽이 처진다."""
+    skin.dent([(side * spread, z, size * 1.9, size * 0.34) for side in (-1, 1)])
     for side in (-1, 1):
         x = side * spread
         _mark(skin, x, z)
         patch(skin, x, z, size, size, ink, lift=size * 0.12, seg=22, rings=3, base=base, gloss=True)
+        patch(skin, x, z, size * 0.17, size * 0.17, "#ffffff", lift=size * 0.03, seg=8, rings=2, at=(-0.3 * size, -0.22 * size), base=base + size * 0.115, floating=True, gloss=True)
         # 눈꺼풀: 아래쪽이 곧은 반원
         level = 1 - 2 * close
         rim = 1.1
@@ -74,14 +80,15 @@ def drowsy(skin, spread, z, size, lid, ink=INK, close=0.5, slant=0.0, base=0.0, 
         middle = (rim + level) / 2
         tilt = math.radians(-slant * side)
         lift_at = (-math.sin(tilt) * middle * size, math.cos(tilt) * middle * size)
-        patch(skin, x + lift_at[0], z + lift_at[1], size, size, lid, lift=size * 0.1, turn=-slant * side, seg=26, rings=3, outline=half, base=base + size * 0.17, floating=True)
+        patch(skin, x + lift_at[0], z + lift_at[1], size, size, lid, lift=size * 0.2, turn=-slant * side, seg=26, rings=4, outline=half, base=base + size * 0.14, floating=True)
         wide = math.sqrt(max(0.05, 1 - level * level)) * size * 1.12
         ends = [(x + t * wide * math.cos(tilt) - (level * size - size * 0.02 * (1 - t * t)) * math.sin(tilt), z + t * wide * math.sin(tilt) + (level * size - size * 0.05 * (1 - t * t)) * math.cos(tilt)) for t in (-1, -0.5, 0, 0.5, 1)]
-        stroke(skin, ends, size * line, ink, out=base + size * 0.24)
+        stroke(skin, ends, size * line, ink, out=base + size * 0.17)
 
 
-def shut(skin, spread, z, size, kind="down", ink=INK, line=0.2, base=0.002, turn=0.0, sides=(-1, 1), lash=0):
-    """선으로 그린 눈. down은 잠든 눈, up은 웃는 눈, flat은 지그시 감은 눈, squeeze는 꼭 감은 눈이다."""
+def shut(skin, spread, z, size, kind="down", ink=INK, line=0.2, base=0.001, turn=0.0, sides=(-1, 1), lash=0):
+    """수놓은 눈. down은 잠든 눈, up은 웃는 눈, flat은 지그시 감은 눈, squeeze는 꼭 감은 눈이다."""
+    skin.dent([(side * spread, z, size * 1.8, size * 0.2) for side in sides])
     for side in sides:
         x = side * spread
         _mark(skin, x, z)
@@ -103,6 +110,7 @@ def shut(skin, spread, z, size, kind="down", ink=INK, line=0.2, base=0.002, turn
 
 def goggle(skin, x, z, size, white="#ffffff", look=(0, 0), pupil=0.4, ink=INK, base=0.0, rim=None, puff=0.3, wide=1.0):
     """흰자가 보이는 동그란 눈. look은 눈동자가 보는 쪽(-0.5~0.5)이다."""
+    skin.dent([(x, z, size * 1.75, size * 0.3)])
     _mark(skin, x, z, base + size * puff)
     if rim:
         patch(skin, x, z, size * wide * 1.16, size * 1.16, rim, lift=size * 0.1, seg=24, rings=3, base=base)
@@ -110,17 +118,20 @@ def goggle(skin, x, z, size, white="#ffffff", look=(0, 0), pupil=0.4, ink=INK, b
     spot = (look[0] * size * wide, look[1] * size)
     dome = lambda a, b: base + (size * 0.07 if rim else 0) + size * puff * math.sqrt(max(0.0, 1 - (a / size / wide) ** 2 - (b / size) ** 2))
     patch(skin, x, z, size * pupil, size * pupil, ink, lift=size * 0.05, seg=16, rings=3, at=spot, base=dome, floating=True, gloss=True)
+    glint = (spot[0] - size * pupil * 0.32, spot[1] + size * pupil * 0.36)
+    patch(skin, x, z, size * pupil * 0.24, size * pupil * 0.24, "#ffffff", lift=size * 0.02, seg=8, rings=2, at=glint, base=lambda a, b: dome(a, b) + size * 0.045, floating=True, gloss=True)
 
 
 def swirl(skin, spread, z, size, ink=INK, turns=2.1):
     """어질어질한 눈"""
+    skin.dent([(side * spread, z, size * 1.6, size * 0.16) for side in (-1, 1)])
     for side in (-1, 1):
         _mark(skin, side * spread, z)
         points = [(side * spread + math.cos(t * side) * size * (0.1 + 0.9 * t / (turns * math.tau)), z + math.sin(t * side) * size * (0.1 + 0.9 * t / (turns * math.tau))) for t in (i * 0.42 for i in range(int(turns * math.tau / 0.42) + 1))]
-        stroke(skin, points, size * 0.11, ink, 0.003)
+        stroke(skin, points, size * 0.11, ink)
 
 
-def brow(skin, x, z, length, tilt, thick=0.014, color=INK, bend=0.12, out=0.004):
+def brow(skin, x, z, length, tilt, thick=0.014, color=INK, bend=0.12, out=0.001):
     """눈썹. tilt가 양수면 안쪽이 내려간 화난 눈썹, 음수면 시무룩한 눈썹이다."""
     for side in (-1, 1):
         a = math.radians(tilt)
@@ -131,13 +142,24 @@ def brow(skin, x, z, length, tilt, thick=0.014, color=INK, bend=0.12, out=0.004)
 # ---------------------------------------------------------------- 코, 입, 볼
 def nose(skin, z, size, color=INK, shape="oval", x=0.0, puff=0.5):
     """코. oval은 동글납작, heart는 아래가 뾰족한 코다."""
+    skin.dent([(x, z, size * 1.9, size * 0.22)])
     outline = (lambda a: (math.cos(a) * (1 + 0.28 * math.sin(a)), math.sin(a) * (0.82 if math.sin(a) > 0 else 1.0))) if shape == "heart" else None
     patch(skin, x, z, size, size * 0.72, color, lift=size * puff, gloss=True, seg=20, rings=4, outline=outline)
 
 
-def lips(skin, z, size, kind, x=0.0, ink=INK, line=0.13, out=0.002, tongue="#ff8fa3"):
+def lips(skin, z, size, kind, x=0.0, ink=INK, line=0.13, out=0.001, tongue="#ff8fa3"):
     """입. size는 입의 폭의 절반이다."""
     thick = size * line
+    # 입꼬리는 실을 당긴 듯 옴폭하고, 벌린 입은 안으로 들어간다.
+    corner = {"smile": 0.72, "wide": 1.0, "w": 0.98, "cat": 0.98, "smirk": 1.0}.get(kind)
+    if corner:
+        height = {"smile": 0.02, "wide": 0.23, "smirk": 0.42}.get(kind, 0.0)
+        ends = (1,) if kind == "smirk" else (-1, 1)
+        skin.dent([(x + side * size * corner, z + size * height, max(0.034, size * 0.42), max(0.006, size * 0.1)) for side in ends])
+    elif kind == "o":
+        skin.dent([(x, z, max(0.04, size * 1.5), size * 0.45)])
+    elif kind in ("laugh", "grin", "roar"):
+        skin.dent([(x, z - size * (0.1 if kind == "roar" else 0.36), size * 1.35, size * 0.3)])
     draw = lambda points, width=thick: stroke(skin, points, width, ink, out)
     if kind == "smile":
         draw(_ring(x, z + size * 0.75, size * 1.18, 218, 322))
@@ -185,21 +207,41 @@ def fang(skin, x, z, size, base=0.004, color="#ffffff"):
 
 
 def blush(skin, spread, z, size, color=BLUSH, kind="round", base=0.0):
-    """볼. hatch는 빗금을 그은 부끄러운 볼이다."""
+    """물들인 볼. hatch는 빗금을 그은 부끄러운 볼이다."""
+    if kind == "round" and not base:
+        # 볼은 살짝 부푼다.
+        skin.dent([(side * spread, z, size * 2.2, -size * 0.14) for side in (-1, 1)])
     for side in (-1, 1):
+        if kind == "round" and not base and skin.dye(side * spread, z, size * 1.3, size * 1.05, color, 0.85):
+            continue
         if kind == "round":
             patch(skin, side * spread, z, size, size * 0.72, color, lift=0.004, seg=18, rings=2, base=base)
         else:
             for i in (-1, 0, 1):
                 x = side * spread + i * size * 0.55
-                stroke(skin, [(x - size * 0.16, z - size * 0.42), (x, z), (x + size * 0.16, z + size * 0.42)], size * 0.13, color, base + 0.002, gloss=False)
+                stroke(skin, [(x - size * 0.16, z - size * 0.42), (x, z), (x + size * 0.16, z + size * 0.42)], size * 0.13, color, base)
 
 
-def whiskers(skin, spread, z, length, color="#ffffff", thick=0.007, rows=2, gap=0.045):
+def whiskers(skin, spread, z, length, color="#ffffff", thick=0.006, rows=2, gap=0.045):
+    """볼에서 옆으로 뻗어 나온 수염"""
     for side in (-1, 1):
         for i in range(rows):
             dz = (rows - 1) / 2 - i
-            stroke(skin, [(side * spread, z + dz * gap), (side * (spread + length * 0.5), z + dz * gap * 1.35), (side * (spread + length), z + dz * gap * 1.9)], thick, color, 0.003)
+            root = Vector(skin.on(side * spread, z + dz * gap, -0.006))
+            right, up, out = skin.frame(*skin.front(side * spread, z + dz * gap))
+            way = (right * side + out * 0.35).normalized()
+            points = [root + way * length * t + up * (dz * gap * 0.9 * t - 0.03 * t * t) for t in (0, 0.35, 0.7, 1.0)]
+            tube(smooth(points, 3), thick, color, sides=6, taper=lambda t: 1 - 0.65 * t)
+
+
+def stitch(skin, points, color, much=0.35):
+    """천 조각 둘을 이은 바느질선. 선을 따라 겉면이 옴폭하고 조금 짙어진다."""
+    line = [Vector((x, 0, z)) for x, z in points]
+    line = [(p.x, p.z) for p in (smooth(line, 6) if len(line) > 2 else [line[0].lerp(line[1], i / 6) for i in range(7)])]
+    skin.dent([(x, z, 0.045, 0.0045) for x, z in line])
+    for x, z in line[::2]:
+        skin.dye(x, z, 0.03, 0.03, color, much * 0.5)
+    stroke(skin, line, 0.0042, color, 0.0, high=0.5)
 
 
 # ---------------------------------------------------------------- 물건의 얼굴

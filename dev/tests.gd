@@ -1032,12 +1032,13 @@ func _check_hoop() -> void:
 	main.hud.close_windows()
 	hold.call(false)
 	await wait(0.1)
-	# 골대가 올 자리에 알맞은 힘으로 던지면 들어간다.
+	# 골대가 올 자리에 알맞은 힘으로 던지면 들어간다. 빗나가게 던질 때는 조준 한계에 걸리지 않게 가운데 쪽으로 벗어난다.
 	var throw_at := func(offset: float, power: float) -> void:
 		await until(hoop.can_throw, 4.0)
 		hold.call(true)
 		await until(func() -> bool:
-			hoop.aim = hoop.hoop_x(HoopMachine.flight_time()) + offset
+			var there := hoop.hoop_x(HoopMachine.flight_time())
+			hoop.aim = there + (offset if there < 0.0 else -offset)
 			return hoop.charge >= power, 2.0)
 		hold.call(false)
 		await wait(0.05)
