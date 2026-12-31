@@ -95,25 +95,54 @@ func _peek(item: Dictionary) -> void:
 		_next())
 
 
+static func _make_rays(color: Color, shiny: bool, size: float) -> MeshInstance3D:
+	var rays := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	rays.mesh = quad
+	var glow := ShaderMaterial.new()
+	glow.shader = load("res://shaders/rays.gdshader")
+	glow.set_shader_parameter("color", color)
+	glow.set_shader_parameter("rainbow", 1.0 if shiny else 0.0)
+	glow.set_shader_parameter("power", 0.6 if shiny else 0.85)
+	glow.render_priority = 9
+	rays.material_override = glow
+	rays.position.z = -0.12
+	rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return rays
+
+
+## 연출에 쓰는 재질을 제목 화면에서 눈에 안 보일 만큼 작게 한 번씩 그려 둔다. 처음 쓰는 순간에 셰이더를 만드느라 멈칫하지 않는다.
+static func warm_up(camera: Camera3D) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var stand := Node3D.new()
+	stand.scale = Vector3.ONE * 0.002
+	stand.position.z = -1.5
+	camera.add_child(stand)
+	stand.add_child(_make_rays(Color.WHITE, true, 1.0))
+	for value: int in Data.COIN_VALUE:
+		stand.add_child(Credit.create(value))
+	var toy := Toys.doll(Data.shiny(0), SIZE)
+	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stand.add_child(toy)
+	var label := Effects.big_text(stand, stand.global_position, 0.1, Color.WHITE, "+0123456789")
+	Effects.set_icon(label, "ui_star")
+	var word := Toys.label("0", 0.05, Color.WHITE, Color.BLACK)
+	word.no_depth_test = true
+	stand.add_child(word)
+	for sprite: String in Effects.SPRITES:
+		Effects.burst(stand, stand.global_position, Color(1, 1, 1, 0), 2, sprite, 0.0, 0.01)
+	Effects.confetti(stand, stand.global_position, 2, 0.02)
+	stand.create_tween().tween_callback(stand.queue_free).set_delay(1.0)
+
+
 func _present(item: Dictionary) -> void:
 	var color: Color = Color("ffd45c") if item.shiny else Data.GRADE_COLORS[item.grade]
 	var stand := Node3D.new()
 	stand.position = PLACE
 	add_child(stand)
-	var rays := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * (0.8 if item.shiny or item.grade >= RARE else 0.6)
-	rays.mesh = quad
-	var glow := ShaderMaterial.new()
-	glow.shader = load("res://shaders/rays.gdshader")
-	glow.set_shader_parameter("color", color)
-	glow.set_shader_parameter("rainbow", 1.0 if item.shiny else 0.0)
-	glow.set_shader_parameter("power", 0.6 if item.shiny else 0.85)
-	glow.render_priority = 9
-	rays.material_override = glow
-	rays.position.z = -0.12
-	rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	stand.add_child(rays)
+	stand.add_child(_make_rays(color, item.shiny, 0.8 if item.shiny or item.grade >= RARE else 0.6))
 	var spin := Node3D.new()
 	stand.add_child(spin)
 	var words := "%s %s" % [Data.GRADES[item.grade], Data.DOLLS[item.doll].name]

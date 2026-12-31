@@ -11,8 +11,13 @@ const SKY := Color("9ccbf7")
 const GOLD := Color("ffcf66")
 const GRAY := Color("ddd4e2")
 const LILAC := Color("c9b7f5")
+const PICTURE := "res://assets/icons/%s.png"
 
 static var _theme: Theme
+## 한번 만든 모양과 불러온 그림. 창을 열 때마다 새로 만들면 화면이 멈칫한다.
+static var _boxes := {}
+static var _pictures := {}
+static var _waiting: Array[String] = []
 
 
 static func theme() -> Theme:
@@ -53,7 +58,15 @@ static func _circle(color: Color, pixels: int) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
+## 같은 모양은 하나만 만들어 나누어 쓴다. 나중에 고칠 모양은 own_box로 만든다.
 static func box(color: Color, radius := 20, margin := 14, border := 0, border_color := Color.WHITE, shadow := 0) -> StyleBoxFlat:
+	var key := [color, radius, margin, border, border_color, shadow]
+	if not _boxes.has(key):
+		_boxes[key] = own_box(color, radius, margin, border, border_color, shadow)
+	return _boxes[key]
+
+
+static func own_box(color: Color, radius := 20, margin := 14, border := 0, border_color := Color.WHITE, shadow := 0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(radius)
@@ -70,7 +83,14 @@ static func box(color: Color, radius := 20, margin := 14, border := 0, border_co
 
 ## 아래쪽이 도톰한 버튼 모양.
 static func button_box(color: Color, state: String) -> StyleBoxFlat:
-	var style := box(color, 18, 10)
+	var key := [color, state]
+	if not _boxes.has(key):
+		_boxes[key] = _make_button_box(color, state)
+	return _boxes[key]
+
+
+static func _make_button_box(color: Color, state: String) -> StyleBoxFlat:
+	var style := own_box(color, 18, 10)
 	style.content_margin_left = 20
 	style.content_margin_right = 20
 	style.border_width_bottom = 6
@@ -99,6 +119,8 @@ static func button(text: String, color := PINK, size := 24) -> Button:
 
 
 static func paint_button(node: Button, color: Color) -> void:
+	if node.has_theme_stylebox_override("normal") and node.get_theme_stylebox("normal") == button_box(color, "normal"):
+		return
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		node.add_theme_stylebox_override(state, button_box(color, state))
 
@@ -116,7 +138,7 @@ static func field(hint: String, limit: int, size := 24) -> LineEdit:
 	node.add_theme_color_override("caret_color", Color("ff86ac"))
 	node.add_theme_color_override("selection_color", Color("ffd3e2"))
 	for state in ["normal", "focus"]:
-		var style := box(Color.WHITE, 16, 8, 3, PINK if state == "focus" else Color("eee4f0"))
+		var style := own_box(Color.WHITE, 16, 8, 3, PINK if state == "focus" else Color("eee4f0"))
 		style.content_margin_left = 16
 		node.add_theme_stylebox_override(state, style)
 	return node
@@ -168,7 +190,28 @@ static func icon(name: String, size: float) -> TextureRect:
 
 
 static func texture(name: String) -> Texture2D:
-	return load("res://assets/icons/%s.png" % name)
+	if not _pictures.has(name):
+		_pictures[name] = load(PICTURE % name)
+	return _pictures[name]
+
+
+## 그림을 모두 뒤에서 미리 불러 둔다. 처음 여는 창이 멈칫하지 않는다.
+static func preload_pictures() -> void:
+	for file in ResourceLoader.list_directory(PICTURE.get_base_dir()):
+		if file.ends_with(".png"):
+			ResourceLoader.load_threaded_request(PICTURE.get_base_dir().path_join(file))
+			_waiting.append(file.get_basename())
+
+
+## 뒤에서 불러온 그림을 몇 장씩 받아 둔다. 다 받으면 true이다.
+static func collect_pictures() -> bool:
+	for i in range(_waiting.size() - 1, -1, -1):
+		var path := PICTURE % _waiting[i]
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		_pictures[_waiting[i]] = ResourceLoader.load_threaded_get(path)
+		_waiting.remove_at(i)
+	return _waiting.is_empty()
 
 
 static func panel(color := PAPER, radius := 24, margin := 16, shadow := 10) -> PanelContainer:
@@ -200,7 +243,7 @@ static func bar(color: Color, height := 14.0) -> ProgressBar:
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.add_theme_stylebox_override("background", box(Color("eee4f0"), int(height / 2), 0))
 	# 아주 조금 찼을 때도 둥근 테두리 밖으로 삐져나오지 않게, 채운 부분의 폭을 높이보다 좁히지 않는다.
-	var fill := box(color, int(height / 2), 0)
+	var fill := own_box(color, int(height / 2), 0)
 	fill.content_margin_left = height / 2
 	fill.content_margin_right = height / 2
 	node.add_theme_stylebox_override("fill", fill)
