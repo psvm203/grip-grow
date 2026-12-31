@@ -181,14 +181,15 @@ def claw_hub(face=None):
     cyl((0, 0, 0.17), 0.13, 0.2, "#ff9fbd", bevel=0.05)
     cyl((0, 0, 0.05), 0.105, 0.08, METAL, bevel=0.03, gloss=True)
     cyl((0, 0, 0.31), 0.045, 0.1, METAL, bevel=0.015, gloss=True)
-    ring((0, 0, 0.17), 0.13, 0.014, WHITE, sides=6)
+    ring((0, 0, 0.108), 0.128, 0.014, WHITE, sides=6)
     if face:
         face()
         return
+    skin = Skin((0, 0, 0.17), (0.131, 0.131, 0.1), puffy(6))
     for side in (-1, 1):
-        ball((side * 0.045, -0.125, 0.19), (0.015, 0.01, 0.02), INK, gloss=True, seg=8)
-        ball((side * 0.08, -0.108, 0.155), (0.02, 0.01, 0.012), "#ff6f94", seg=8)
-    arc((0, -0.13, 0.17), 0.02, 0.004, INK, 205, 335)
+        eye_on(skin, side * 0.048, 0.028, 0.029)
+        cheek_on(skin, side * 0.085, -0.014, 0.019, "#ff7fa0")
+    mouth_on(skin, -0.012, 0.012, "w")
 
 
 def _sad_face():
@@ -327,25 +328,24 @@ def _horse(sad):
     """윷판의 말. 발밑이 원점이고 키가 1이다."""
     body, mane, base = "#8fc4f7", "#5f8fd8", "#ffd35c"
     cyl((0, 0, 0.07), 0.3, 0.14, base, top=0.27, bevel=0.04, gloss=True, seg=26)
-    ball((0, 0, 0.3), (0.25, 0.23, 0.24), body, seg=20)
-    center, radii = (0, -0.03, 0.62), (0.3, 0.28, 0.27)
-    ball(center, radii, body, seg=22)
-    ball((0, -0.24, 0.53), (0.15, 0.12, 0.11), "#d9ecff", seg=16)
+    ball((0, 0, 0.3), (0.23, 0.21, 0.22), body, seg=20)
+    skin = Skin((0, -0.03, 0.62), (0.32, 0.285, 0.275), egg(0.08)).build(body, 26)
+    x, y, z = skin.on(0, -0.1)
+    snout = Skin((0, y + 0.03, z), (0.145, 0.08, 0.085)).build("#d9ecff", 20)
     for side in (-1, 1):
-        cyl((side * 0.15, 0, 0.89), 0.06, 0.16, body, rot=(0, side * 10, 0), top=0.015, bevel=0.015, seg=12)
-        ball((side * 0.05, -0.35, 0.555), (0.014, 0.01, 0.018), "#7f9ec4", gloss=True, seg=8)
+        Skin((side * 0.15, 0, 0.89), (0.06, 0.04, 0.1), drop(0.6), (0, side * 12, 0)).build(body, 14)
+        patch(snout, side * 0.045, 0.03, 0.012, 0.017, "#7f9ec4", lift=0.003, gloss=True, seg=10, rings=2)
     for i in range(5):
         a = math.radians(-5 + i * 30)
         ball((0, 0.02 + math.sin(a) * 0.27, 0.64 + math.cos(a) * 0.27), (0.07, 0.08, 0.08), mane, seg=10)
     if not sad:
-        face(center, radii, spread=0.14, height=0.05, eye=0.042, mouth=None)
-        arc((0, -0.36, 0.5), 0.04, 0.008, INK, 205, 335)
+        face(skin, spread=0.15, height=0.015, eye=0.045, mouth=None)
+        mouth_on(snout, -0.03, 0.026, "smile")
         return
     for side in (-1, 1):
-        x, y, z = surface(center, radii, side * 0.14, 0.05, 0.01)
-        tube([(x + side * 0.045, y + 0.02, z + 0.045), (x - side * 0.035, y - 0.012, z), (x + side * 0.045, y + 0.02, z - 0.045)], 0.013, INK, gloss=True, sides=6)
-        ball((x + side * 0.05, y, z - 0.11), (0.035, 0.022, 0.05), "#7cc8ff", gloss=True, seg=10)
-    ball((0, -0.355, 0.49), (0.045, 0.02, 0.035), "#b8405e", gloss=True, seg=12)
+        stroke(skin, [(side * 0.2, 0.065), (side * 0.115, 0.015), (side * 0.2, -0.035)], 0.013, out=0.006)
+        patch(skin, side * 0.205, -0.085, 0.032, 0.046, "#7cc8ff", lift=0.018, gloss=True, seg=14, rings=3)
+    patch(snout, 0, -0.03, 0.04, 0.03, "#b5405e", lift=0.004, gloss=True, seg=16)
 
 
 def yut_horse():
@@ -517,7 +517,7 @@ def contest_bell():
     ball((0, 0, 0.13), (0.158, 0.158, 0.13), "#ffd04f", gloss=True, seg=26)
     cyl((0, 0, 0.27), 0.022, 0.05, "#f2ae3c", gloss=True, seg=12)
     ball((0, 0, 0.305), (0.045, 0.045, 0.032), "#ff8fae", gloss=True, seg=14)
-    face((0, 0, 0.14), (0.158, 0.158, 0.14), spread=0.055, height=0.02, eye=0.02, mouth="w", mouth_drop=0.035)
+    face((0, 0, 0.13), (0.158, 0.158, 0.13), spread=0.06, height=0.038, eye=0.022, mouth="w", mouth_drop=0.036)
 
 
 # 돌림판의 칸: [폭(못 사이의 칸 수), 색]. scripts/core/data.gd의 WHEEL과 순서와 폭이 같아야 한다.
@@ -557,7 +557,7 @@ def wheel_stand():
         ring((x * 0.34, -0.035, 2.6), 0.098, 0.02, "#ffd04f", rot=(90, 0, 0), gloss=True)
     prism(heart_outline(0.13), 0.09, "#ffd04f", pos=(0, 0.1, 2.86), bevel=0.03, gloss=True)
     ball((0, -0.2, 1.42), (0.19, 0.1, 0.19), "#ffd04f", gloss=True, seg=26)
-    face((0, -0.2, 1.42), (0.19, 0.1, 0.19), spread=0.066, height=0.025, eye=0.024, mouth="w", mouth_drop=0.045)
+    face((0, -0.2, 1.42), (0.19, 0.1, 0.19), spread=0.076, height=0.012, eye=0.027, mouth="w", mouth_drop=0.045)
 
 
 def wheel_pointer():
@@ -570,7 +570,7 @@ def prize_wheel():
     """아이콘에 쓰는 돌림판 전체."""
     wheel_disc()
     ball((0, -0.08, 0), (0.19, 0.1, 0.19), "#ffd04f", gloss=True, seg=26)
-    face((0, -0.08, 0), (0.19, 0.1, 0.19), spread=0.066, height=0.025, eye=0.024, mouth="w", mouth_drop=0.045)
+    face((0, -0.08, 0), (0.19, 0.1, 0.19), spread=0.076, height=0.012, eye=0.027, mouth="w", mouth_drop=0.045)
     prism([(-0.17, 1.12), (0.17, 1.12), (0.0, 0.7)], 0.12, "#ff5f86", pos=(0, -0.12, 0), bevel=0.03, gloss=True)
 
 

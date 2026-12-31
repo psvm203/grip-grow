@@ -340,13 +340,13 @@ const SET_CROWNS: Array[String] = ["machines/crown_silver", "machines/crown_gold
 const WALLPAPERS: Array[String] = ["민무늬", "줄무늬", "물방울", "체크", "하트", "별"]
 const WEARS: Array[Dictionary] = [
 	{"id": "", "name": "없음"},
-	{"id": "wear_ribbon", "name": "리본", "at": Vector3(0.0, 0.93, 0.12), "scale": 0.9},
-	{"id": "wear_scarf", "name": "목도리", "at": Vector3(0.0, 0.4, 0.02), "scale": 1.05},
-	{"id": "wear_cape", "name": "망토", "at": Vector3(0.0, 0.42, 0.0), "scale": 1.1},
-	{"id": "wear_tutu", "name": "발레 치마", "at": Vector3(0.0, 0.2, 0.0), "scale": 1.15},
-	{"id": "wear_crown", "name": "왕관", "at": Vector3(0.0, 0.98, 0.0), "scale": 0.9},
-	{"id": "wear_party_hat", "name": "고깔모자", "at": Vector3(0.0, 0.95, 0.0), "scale": 1.0},
-	{"id": "wear_glasses", "name": "안경", "at": Vector3(0.0, 0.62, 0.38), "scale": 1.1},
+	{"id": "wear_ribbon", "name": "리본"},
+	{"id": "wear_scarf", "name": "목도리"},
+	{"id": "wear_cape", "name": "망토"},
+	{"id": "wear_tutu", "name": "발레 치마"},
+	{"id": "wear_crown", "name": "왕관"},
+	{"id": "wear_party_hat", "name": "고깔모자"},
+	{"id": "wear_glasses", "name": "안경"},
 ]
 const PROPS: Array[Dictionary] = [
 	{"id": "", "name": "없음"},

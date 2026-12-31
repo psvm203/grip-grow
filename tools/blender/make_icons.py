@@ -90,10 +90,7 @@ def up_conveyor():
     box((0, 0, 0.1), (1.3, 0.5, 0.2), "#9c94b8", 0.09)
     for i in range(5):
         cyl((-0.5 + i * 0.25, -0.24, 0.1), 0.07, 0.06, METAL, rot=(90, 0, 0), bevel=0.015)
-    ball((-0.15, 0, 0.42), (0.24, 0.22, 0.23), "#ffe3ea")
-    for s in (-1, 1):
-        ball((-0.15 + s * 0.1, 0, 0.7), (0.06, 0.05, 0.16), "#ffe3ea", rot=(0, s * 10, 0))
-    face((-0.15, 0, 0.42), (0.24, 0.22, 0.23), spread=0.09, eye=0.03, mouth_drop=0.06)
+    _head((-0.15, 0, 0.42), 0.68, "#ffe3ea", "#ffb3c7")
     straight_arrow((0.42, 0, 0.45), 90, "#7fcf9a", 0.8)
 
 
@@ -116,11 +113,10 @@ def _head(pos, size, color, inner="#ffc2d4"):
     """토끼 인형의 머리."""
     x, y, z = pos
     for side in (-1, 1):
-        ball((x + side * 0.15 * size, y + 0.02, z + 0.42 * size), (0.09 * size, 0.07 * size, 0.24 * size), color, rot=(0, side * 9, 0))
-        ball((x + side * 0.155 * size, y - 0.04 * size, z + 0.43 * size), (0.045 * size, 0.04 * size, 0.16 * size), inner, rot=(0, side * 9, 0))
-    radii = (0.36 * size, 0.31 * size, 0.31 * size)
-    ball(pos, radii, color, seg=24)
-    face(pos, radii, spread=0.14 * size, eye=0.042 * size, mouth_drop=0.09 * size)
+        ear = Skin((x + side * 0.15 * size, y + 0.02, z + 0.42 * size), (0.09 * size, 0.07 * size, 0.24 * size), egg(0.12, 0.3, 0.6), (0, side * 9, 0)).build(color, 18)
+        patch(ear, 0, 0, 0.05 * size, 0.17 * size, inner, lift=0.012 * size, seg=18)
+    skin = Skin(pos, (0.37 * size, 0.32 * size, 0.31 * size), egg(0.08)).build(color, 28)
+    face(skin, spread=0.165 * size, height=-0.03 * size, eye=0.049 * size, mouth_drop=0.082 * size, nose="#ff8fab")
 
 
 def _glint(pos, size, color="#fffdf0"):
@@ -136,10 +132,7 @@ def up_shiny():
 
 def up_order():
     """인형이 그려진 말풍선을 띄운 손님."""
-    ball((-0.12, 0, 0.12), (0.3, 0.25, 0.27), "#ffd6b0", seg=24)
-    for side in (-1, 1):
-        ball((-0.12 + side * 0.22, 0, 0.35), (0.1, 0.08, 0.1), "#ffd6b0")
-    face((-0.12, 0, 0.12), (0.3, 0.25, 0.27), spread=0.11, eye=0.036, mouth_drop=0.075)
+    mini_bear((-0.12, 0, 0.12), "#ffd6b0", 1.2)
     box((0.16, -0.08, 0.76), (0.72, 0.2, 0.52), WHITE, 0.14)
     prism([(-0.1, 0.1), (0.1, 0.1), (-0.05, -0.14)], 0.14, WHITE, pos=(0.02, -0.08, 0.46), bevel=0.02, all_edges=True)
     prism(heart_outline(0.2), 0.1, "#ff86ac", pos=(0.16, -0.2, 0.77), bevel=0.03, all_edges=True, gloss=True)
@@ -203,12 +196,15 @@ def up_card():
     prism(heart_outline(0.1), 0.03, "#ff9fbd", pos=(0.33, -0.04, 0.17), rot=(0, -10, 0), bevel=0.008, gloss=True)
 
 
-def mini_bear(pos, color):
+def mini_bear(pos, color, size=1.0):
+    """곰 인형의 머리"""
     x, y, z = pos
-    ball((x, y, z), (0.26, 0.24, 0.23), color)
-    for s in (-1, 1):
-        ball((x + s * 0.18, y, z + 0.18), (0.09, 0.06, 0.09), color)
-    face(pos, (0.26, 0.24, 0.23), spread=0.1, eye=0.032, mouth_drop=0.07)
+    for side in (-1, 1):
+        ear = Skin((x + side * 0.185 * size, y, z + 0.18 * size), (0.09 * size, 0.055 * size, 0.09 * size)).build(color, 16)
+        patch(ear, 0, 0, 0.052 * size, 0.052 * size, WHITE, lift=0.008 * size, seg=14)
+    skin = Skin(pos, (0.265 * size, 0.24 * size, 0.225 * size), egg(0.08)).build(color, 24)
+    D.muzzle(WHITE, -0.075 * size, (0.095 * size, 0.055 * size, 0.066 * size), size=0.032 * size, skin=skin)
+    face(skin, spread=0.12 * size, height=-0.02 * size, eye=0.036 * size, mouth=None)
 
 
 def up_claw_count():
@@ -241,7 +237,7 @@ def _clerk(maker, color, top, extra):
 
 
 def up_claw_clerk():
-    _clerk(D.rabbit, "#ff9fbd", 0.7, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
+    _clerk(D.rabbit, "#ff9fbd", 0.79, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
                    [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]))
 
 
@@ -263,7 +259,7 @@ def up_gun_clerk():
 
 
 def up_yut_clerk():
-    _clerk(D.sapsal, "#ffcf7a", 0.74, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
+    _clerk(D.sapsal, "#ffcf7a", 0.86, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
 
 
 def up_hoop_clerk():

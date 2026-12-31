@@ -14,6 +14,7 @@ import make_dolls as D
 OUT = os.path.join(ROOT, "tools", "money")
 FONT = os.path.join(ROOT, "assets", "fonts", "Jua-Regular.ttf")
 BLACK = "#3b3644"
+D.LIMBS = False
 HAIR = "#413848"
 
 
@@ -37,9 +38,10 @@ def beard(color, long=0.2, y=-0.36, z=0.55):
              taper=lambda t: 1.0 - 0.75 * t * t)
 
 
-def brows(color, y=-0.345, z=0.755, x=0.15):
+def brows(color, z=0.095, x=0.185):
+    """머리 겉면을 따라 그린 눈썹"""
     for side in (-1, 1):
-        tube([(side * (x - 0.05), y, z), (side * x, y + 0.005, z + 0.014), (side * (x + 0.055), y + 0.03, z - 0.004)], 0.013, color, sides=6)
+        stroke(D.HEAD_SKIN, [(side * (x - 0.06), z - 0.006), (side * x, z + 0.012), (side * (x + 0.06), z - 0.008)], 0.014, color, out=0.006)
 
 
 # ---------------------------------------------------------------- 지폐
@@ -47,13 +49,13 @@ def toegye():
     """천 원: 복건을 쓴 퇴계 이황 → 토끼 이황."""
     D.rabbit()
     robe("#f4f1ea", BLACK, "#f4f1ea")
-    ball((0, 0.09, 0.71), (0.42, 0.35, 0.345), BLACK, seg=30)
+    ball((0, 0.1, 0.72), (0.465, 0.36, 0.37), BLACK, seg=30)
     for side in (-1, 1):
-        ball((side * 0.33, 0.06, 0.5), (0.1, 0.2, 0.27), BLACK, rot=(0, side * -8, 0), seg=18)
-        ball((side * 0.142, 0.0, 1.12), (0.09, 0.066, 0.25), "#ffe3ea", rot=(0, side * 10, 0))
-        ball((side * 0.144, -0.05, 1.12), (0.052, 0.035, 0.19), "#ffb3c7", rot=(0, side * 10, 0), seg=12)
+        ball((side * 0.37, 0.07, 0.48), (0.1, 0.2, 0.27), BLACK, rot=(0, side * -8, 0), seg=18)
+        ear = Skin((side * 0.15, 0.02, 1.16), (0.095, 0.06, 0.25), egg(0.12, 0.3, 0.6), (0, side * 9, 0)).build("#ffe3ea", 20)
+        patch(ear, 0, 0.0, 0.052, 0.18, "#ffb3c7", lift=0.012, seg=20)
     brows("#ffffff")
-    beard("#ffffff", 0.3)
+    beard("#ffffff", 0.27, y=-0.385, z=0.53)
 
 
 def yulgok():
@@ -63,11 +65,11 @@ def yulgok():
     # 정자관: 봉우리가 셋인 관을 두 겹으로 쌓는다.
     low = [(-0.3, 0), (0.3, 0), (0.34, 0.27), (0.2, 0.17), (0.0, 0.3), (-0.2, 0.17), (-0.34, 0.27)]
     high = [(-0.2, 0), (0.2, 0), (0.25, 0.25), (0.13, 0.15), (0.0, 0.29), (-0.13, 0.15), (-0.25, 0.25)]
-    ball((0, 0.02, 0.86), (0.3, 0.27, 0.13), BLACK, seg=22)
-    prism(low, 0.34, "#4a4454", pos=(0, 0.0, 0.88), bevel=0.02, all_edges=True)
-    prism(high, 0.26, BLACK, pos=(0, 0.02, 1.08), bevel=0.02, all_edges=True)
-    brows(BLACK, y=-0.335, z=0.77)
-    beard(BLACK, 0.2, y=-0.43, z=0.53)
+    ball((0, 0.02, 0.88), (0.31, 0.28, 0.13), BLACK, seg=22)
+    prism(low, 0.34, "#4a4454", pos=(0, 0.0, 0.92), bevel=0.02, all_edges=True)
+    prism(high, 0.26, BLACK, pos=(0, 0.02, 1.12), bevel=0.02, all_edges=True)
+    brows(BLACK)
+    beard(BLACK, 0.18, y=-0.42, z=0.49)
 
 
 def saimdang():
@@ -76,18 +78,18 @@ def saimdang():
     robe("#ffeeb0", "#b5476b", "#ffffff")
     for side in (-1, 1):
         # 앞가르마를 탄 머리
-        ball((side * 0.19, 0.0, 0.84), (0.24, 0.31, 0.19), HAIR, rot=(0, side * 24, 0), seg=24)
-        ball((side * 0.33, 0.05, 0.66), (0.09, 0.26, 0.22), HAIR, seg=18)
-        cyl((side * 0.27, 0.05, 1.03), 0.12, 0.24, "#c9c4dc", rot=(0, side * 20, 0), top=0.03, bevel=0.025, seg=16)
-        cyl((side * 0.27, 0.0, 1.02), 0.075, 0.18, "#ffb3c7", rot=(4, side * 20, 0), top=0.02, bevel=0.015, seg=14)
-    ball((0, 0.12, 0.74), (0.38, 0.3, 0.32), HAIR, seg=24)
+        ball((side * 0.215, 0.0, 0.87), (0.265, 0.34, 0.185), HAIR, rot=(0, side * 26, 0), seg=26)
+        ball((side * 0.385, 0.06, 0.66), (0.085, 0.27, 0.23), HAIR, seg=18)
+        ear = Skin((side * 0.3, 0.03, 1.06), (0.13, 0.07, 0.17), drop(0.6), (0, side * 22, 0)).build("#cbc5e0", 20)
+        patch(ear, 0, 0.01, 0.065, 0.1, "#ffb3c7", lift=0.012, seg=18, outline=lambda a: (math.cos(a) * (1 - 0.35 * math.sin(a)), math.sin(a)))
+    ball((0, 0.13, 0.74), (0.43, 0.32, 0.34), HAIR, seg=24)
     # 땋아서 둘러 얹은 머리
     for i in range(18):
         angle = i / 18 * math.tau
-        ball((math.cos(angle) * 0.23, 0.03 + math.sin(angle) * 0.2, 1.03 - math.sin(angle) * 0.03), (0.082, 0.062, 0.07), HAIR if i % 2 else "#544a60",
+        ball((math.cos(angle) * 0.23, 0.03 + math.sin(angle) * 0.2, 1.06 - math.sin(angle) * 0.03), (0.082, 0.062, 0.07), HAIR if i % 2 else "#544a60",
              rot=(0, 28, math.degrees(angle) + 90), seg=12)
-    ball((0, -0.2, 1.04), (0.06, 0.035, 0.05), "#ff7f94", gloss=True, seg=14)
-    ball((0, -0.235, 1.04), (0.024,) * 3, "#ffd35c", gloss=True, seg=10)
+    ball((0, -0.2, 1.07), (0.06, 0.035, 0.05), "#ff7f94", gloss=True, seg=14)
+    ball((0, -0.235, 1.07), (0.024,) * 3, "#ffd35c", gloss=True, seg=10)
     # 고름
     for x, z, turn in ((0.05, 0.12, 8), (0.13, 0.15, -12)):
         box((x, -0.34, z), (0.055, 0.03, 0.26), "#b5476b", 0.012, rot=(6, turn, 0))
@@ -110,15 +112,15 @@ def yi_sunsin():
     official_robe("#e88b8b")
     box((0, -0.29, 0.17), (0.24, 0.04, 0.22), "#ffe9b0", 0.015)
     prism(star_outline(0.075, 0.035), 0.05, "#e8b04f", pos=(0, -0.32, 0.17), bevel=0.008)
-    ball(D.HEAD, D.HEAD_R, skin, seg=28)
-    face(D.HEAD, D.HEAD_R, eye=0.05, mouth=None)
+    D.HEAD_SKIN.build(skin, 32)
+    D.look(eye=0.052)
     # 사모: 앞은 낮고 뒤는 높으며 양옆에 뿔이 달렸다.
-    cyl((0, 0.0, 0.91), 0.315, 0.13, BLACK, bevel=0.04, seg=30)
-    ball((0, 0.06, 1.02), (0.24, 0.2, 0.2), BLACK, seg=24)
+    cyl((0, 0.0, 0.93), 0.335, 0.14, BLACK, bevel=0.04, seg=30)
+    ball((0, 0.06, 1.04), (0.26, 0.2, 0.2), BLACK, seg=24)
     for side in (-1, 1):
-        ball((side * 0.44, 0.06, 0.98), (0.2, 0.03, 0.085), BLACK, rot=(0, side * -6, 0), seg=16)
-    brows(BLACK, z=0.765)
-    beard("#5d5568", 0.24)
+        ball((side * 0.46, 0.06, 1.0), (0.2, 0.03, 0.085), BLACK, rot=(0, side * -6, 0), seg=16)
+    brows(BLACK)
+    beard("#5d5568", 0.22, y=-0.385, z=0.53)
 
 
 def sejong():
@@ -127,19 +129,17 @@ def sejong():
     official_robe("#f08a7c")
     cyl((0, -0.29, 0.17), 0.13, 0.04, "#ffd76e", rot=(90, 0, 0), bevel=0.012, seg=28)
     prism(star_outline(0.085, 0.045), 0.05, "#fff6d8", pos=(0, -0.32, 0.17), bevel=0.008)
-    ball(D.HEAD, D.HEAD_R, navy, seg=28)
+    head = D.HEAD_SKIN.build(navy, 32)
     for side in (-1, 1):
-        ball((side * 0.13, -0.14, 0.66), (0.185, 0.225, 0.22), "#ffffff", seg=22)
-        ball((side * 0.14, -0.35, 0.69), (0.046, 0.025, 0.055), INK, gloss=True, seg=12)
-        ball((side * 0.127, -0.375, 0.715), (0.015,) * 3, "#ffffff", gloss=True, seg=6)
-        ball((side * 0.23, -0.31, 0.6), (0.05, 0.02, 0.034), BLUSH, rot=(0, 0, side * 40), seg=10)
-    ball((0, -0.385, 0.615), (0.075, 0.07, 0.036), "#ffb648", seg=14)
+        patch(head, side * 0.155, -0.03, 0.175, 0.175, "#ffffff", lift=0.014, seg=28, rings=4)
+    D.look(spread=0.17, height=-0.01, eye=0.054, base=0.014)
+    Skin(head.on(0, -0.085, 0.02), (0.075, 0.07, 0.04)).build("#ffb648", 18)
     # 익선관: 매미 날개 모양의 뿔 두 개가 위로 솟는다.
-    cyl((0, 0.0, 0.92), 0.31, 0.13, BLACK, bevel=0.04, seg=30)
-    ball((0, 0.05, 1.03), (0.26, 0.2, 0.18), BLACK, seg=24)
+    cyl((0, 0.0, 0.94), 0.33, 0.14, BLACK, bevel=0.04, seg=30)
+    ball((0, 0.05, 1.05), (0.27, 0.2, 0.18), BLACK, seg=24)
     for side in (-1, 1):
-        ball((side * 0.13, 0.1, 1.24), (0.085, 0.025, 0.17), "#544d60", rot=(0, side * 12, 0), seg=16)
-    beard("#5d5568", 0.22, y=-0.37, z=0.56)
+        ball((side * 0.13, 0.1, 1.26), (0.085, 0.025, 0.17), "#544d60", rot=(0, side * 12, 0), seg=16)
+    beard("#5d5568", 0.2, y=-0.385, z=0.505)
 
 
 def crane():
@@ -166,7 +166,7 @@ def crane():
     head, radii = (-0.27, -0.2, 0.82), (0.25, 0.22, 0.215)
     ball(head, radii, white, seg=28)
     ball((-0.27, -0.22, 1.0), (0.14, 0.15, 0.06), "#ff6f7f", seg=18)
-    face(head, radii, spread=0.105, height=0.01, eye=0.042, mouth=None)
+    face(head, radii, spread=0.115, height=0.0, eye=0.045, mouth=None)
     # 부리는 아래를 향해 앞에서도 보이게 한다.
     cyl((-0.27, -0.43, 0.72), 0.045, 0.2, "#e8a03f", rot=(150, 0, 0), top=0.008, bevel=0.004, seg=14)
 

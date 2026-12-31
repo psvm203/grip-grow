@@ -6,6 +6,8 @@ extends RefCounted
 const AURA_GRADE := 3
 
 static var _meshes := {}
+## 인형마다 옷을 맞출 자리. 모델 파일에 적힌 값이다(tools/blender/lib.py의 _write_fit).
+static var _fits := {}
 static var _soft: ShaderMaterial
 static var _glass: StandardMaterial3D
 static var _pastel := {}
@@ -38,8 +40,16 @@ static func mesh(path: String) -> Mesh:
 		var scene: Node = (load("res://assets/models/%s.glb" % path) as PackedScene).instantiate()
 		var found: Array[Node] = scene.find_children("*", "MeshInstance3D", true, false)
 		_meshes[path] = (found[0] as MeshInstance3D).mesh
+		_fits[path] = found[0].get_meta("extras", {})
 		scene.free()
 	return _meshes[path]
+
+
+## 인형의 [eyes: 눈 사이의 절반, 높이, 앞], [neck: 높이, 가로와 앞뒤 반지름, 앞뒤 자리], [top: 정수리 높이, 앞뒤 자리]
+static func fit(index: int) -> Dictionary:
+	var path := "dolls/" + Data.shape(index)
+	mesh(path)
+	return _fits[path]
 
 
 static func make(path: String, scale := 1.0) -> MeshInstance3D:

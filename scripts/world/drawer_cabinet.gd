@@ -76,18 +76,44 @@ func refresh(index: int) -> void:
 		cell.add_child(prop)
 
 
+## 옷을 인형의 눈, 목, 정수리 자리에 맞춘다.
+static func _fit_wear(wear: Node3D, id: String, fit: Dictionary) -> void:
+	var eyes: Array = fit.eyes
+	var neck: Array = fit.neck
+	var top: Array = fit.top
+	var wide: float = neck[1]
+	var deep: float = neck[2]
+	match id:
+		"wear_glasses":
+			wear.scale = Vector3.ONE * clampf(eyes[0] / 0.14, 0.8, 1.5)
+			wear.position = Vector3(0, eyes[1], eyes[2] + 0.015)
+		"wear_scarf":
+			wear.scale = Vector3((wide + 0.03) / 0.3, minf(1.0, neck[0] / 0.28), (deep + 0.03) / 0.285)
+			wear.position = Vector3(0, neck[0], neck[3])
+		"wear_cape":
+			# 바닥에 끌리지 않을 만큼만 길게 한다.
+			var long := clampf(neck[0] / 0.6, 0.2, 1.1)
+			wear.scale = Vector3((wide + 0.02) / 0.25, long, (deep + 0.02) / 0.25)
+			wear.position = Vector3(0, neck[0] - 0.17 * long, neck[3])
+		"wear_tutu":
+			wear.scale = Vector3(0.41 + wide * 2.15, 1.0, 0.41 + deep * 2.25)
+			wear.position = Vector3(0, maxf(0.12, neck[0] - 0.1), neck[3])
+		"wear_ribbon":
+			wear.scale = Vector3.ONE * 0.9
+			wear.position = Vector3(0, top[0] + 0.03, top[1] + 0.05)
+		_:
+			wear.scale = Vector3.ONE * 0.95
+			wear.position = Vector3(0, top[0] - 0.02, top[1])
+
+
 static func dressed_doll(data: Dictionary, size: float, at: Vector3) -> Node3D:
 	var toy := Toys.doll(data.doll, size)
 	Toys.no_halo(toy)
 	toy.position = at
 	if data.wear > 0:
 		var info: Dictionary = Data.WEARS[data.wear]
-		var wear := Toys.make("decor/" + info.id, info.scale)
-		# 인형마다 키가 달라 실제 높이에 맞춰 옮긴다.
-		var box := toy.mesh.get_aabb()
-		wear.position = Vector3(box.get_center().x, info.at.y * box.size.y, info.at.z * box.size.z)
-		if info.id == "wear_glasses":
-			wear.position.z = box.end.z * 0.92
+		var wear := Toys.make("decor/" + info.id)
+		_fit_wear(wear, info.id, Toys.fit(data.doll))
 		wear.set_instance_shader_parameter("tint", Data.PALETTE[data.wear_color])
 		toy.add_child(wear)
 	return toy

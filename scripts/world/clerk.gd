@@ -5,8 +5,8 @@ extends Node3D
 
 ## 기계마다 다른 점원의 [인형, 모자 색, 모자를 얹는 높이(인형의 크기를 1로 본 값)].
 const LOOKS := {
-	"claw": ["rabbit", Color("ff9fbd"), 0.81], "push": ["pudding", Color("8fe0c0"), 0.81], "clip": ["penguin", Color("9fd0ff"), 0.8],
-	"gun": ["frog", Color("c4b0ff"), 0.97], "yut": ["sapsal", Color("ffcf7a"), 0.92], "hoop": ["soccer", Color("ffab8a"), 0.86],
+	"claw": ["rabbit", Color("ff9fbd"), 0.81], "push": ["pudding", Color("8fe0c0"), 0.79], "clip": ["penguin", Color("9fd0ff"), 0.8],
+	"gun": ["frog", Color("c4b0ff"), 0.905], "yut": ["sapsal", Color("ffcf7a"), 0.88], "hoop": ["soccer", Color("ffab8a"), 0.825],
 }
 const CAP := 1.16
 ## 발판의 자리와 높이, 비켜 주러 뛰어내리는 자리.

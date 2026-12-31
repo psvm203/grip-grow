@@ -11,10 +11,14 @@ import sys
 import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
 _parts = []
+# 옷을 입힐 자리: 눈의 점들과 목 [높이, 가로 반지름, 앞뒤 반지름, 앞뒤 자리]. finish가 모델에 적어 둔다.
+_eyes = []
+_neck = []
 _material = None
 
 
@@ -40,7 +44,14 @@ def linear(color):
     return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in color)
 
 
-def _add(bm, color, gloss=False, matrix=None, flat=False):
+def mix(a, b, t):
+    """두 색(#rrggbb)을 t만큼 섞는다."""
+    first, second = ([int(c.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)] for c in (a, b))
+    return tuple(x + (y - x) * min(1.0, max(0.0, t)) for x, y in zip(first, second))
+
+
+def _add(bm, color, gloss=False, matrix=None, flat=False, colors=None):
+    """colors를 주면 점마다 다른 색을 칠한다."""
     if matrix is not None:
         bm.transform(matrix)
         if matrix.determinant() < 0:
@@ -51,9 +62,14 @@ def _add(bm, color, gloss=False, matrix=None, flat=False):
     bm.to_mesh(mesh)
     bm.free()
     attribute = mesh.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-    rgba = (*linear(color), 0.0 if gloss else 1.0)
-    for item in attribute.data:
-        item.color = rgba
+    alpha = 0.0 if gloss else 1.0
+    if colors:
+        for item, one in zip(attribute.data, colors):
+            item.color = (*linear(one), alpha)
+    else:
+        rgba = (*linear(color), alpha)
+        for item in attribute.data:
+            item.color = rgba
     mesh.materials.append(_material)
     obj = bpy.data.objects.new("part", mesh)
     bpy.context.scene.collection.objects.link(obj)
@@ -138,13 +154,34 @@ def tube(points, thickness, color, closed=False, matrix=None, gloss=False, sides
         for k in range(sides):
             bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
     if not closed:
+        # 끝을 반구로 둥글게 막는다.
         for loop, tip, outward in ((rings[0], points[0], points[0] - points[1]), (rings[-1], points[-1], points[-1] - points[-2])):
             size = thickness * (taper(0 if loop is rings[0] else 1) if taper else 1.0)
-            center = bm.verts.new(tip + outward.normalized() * size * 0.7)
+            outward = outward.normalized()
+            arms = [vert.co - tip for vert in loop]
+            for bend in (35, 65) if sides > 6 else (45,):
+                angle = math.radians(bend)
+                inner = [bm.verts.new(tip + arm * math.cos(angle) + outward * size * math.sin(angle)) for arm in arms]
+                for k in range(sides):
+                    bm.faces.new((loop[k], loop[(k + 1) % sides], inner[(k + 1) % sides], inner[k]))
+                loop = inner
+            center = bm.verts.new(tip + outward * size)
             for k in range(sides):
                 bm.faces.new((loop[k], loop[(k + 1) % sides], center))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return _add(bm, color, gloss, matrix)
+
+
+def smooth(points, steps=5):
+    """점들을 부드러운 곡선으로 잇는다."""
+    points = [Vector(p) for p in points]
+    result = []
+    for i in range(len(points) - 1):
+        a, b, c, d = points[max(0, i - 1)], points[i], points[i + 1], points[min(len(points) - 1, i + 2)]
+        for k in range(steps):
+            t = k / steps
+            result.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return result + [points[-1]]
 
 
 def prism(outline, depth, color, pos=(0, 0, 0), rot=(0, 0, 0), scale=1.0, bevel=0.02, gloss=False, all_edges=False):
@@ -188,39 +225,276 @@ def arc(pos, radius, thickness, color, start=200, end=340, rot=(0, 0, 0), count=
     return tube(points, thickness, color, matrix=_matrix(pos, rot), gloss=True, sides=5)
 
 
-def surface(center, radii, x, z, out=0.0):
-    """타원체 앞면에서 (x, z)에 해당하는 점. x와 z는 중심에서 잰 거리."""
-    inside = max(0.0, 1 - (x / radii[0]) ** 2 - (z / radii[2]) ** 2)
-    return (center[0] + x, center[1] - radii[1] * math.sqrt(inside) - out, center[2] + z)
-
-
 INK = "#3a2f3d"
 BLUSH = "#ff9fb2"
+# 눈 아래쪽에 어리는 빛.
+EYE_GLOW = "#9a6a80"
 
 
-def face(center, radii, spread=0.15, height=0.0, eye=0.045, mouth="w", blush=True, mouth_drop=0.1, nose=None,
-         ink=INK, blush_color=BLUSH, tilt=0):
+# ---------------------------------------------------------------- 그림을 붙이는 겉면
+def egg(cheek=0.08, low=-0.35, wide=0.5):
+    """아래쪽 볼이 통통한 공."""
+    return lambda z: math.sqrt(max(0.0, 1 - z * z)) * (1 + cheek * math.exp(-((z - low) / wide) ** 2))
+
+
+def puffy(power=3.0):
+    """네모에 가까운 공. power가 클수록 원기둥에 가깝다."""
+    return lambda z: max(0.0, 1 - abs(z) ** power) ** (1 / power)
+
+
+def cone(bottom, top, power=8.0):
+    """모서리가 둥근 원뿔대. bottom과 top은 아래와 위의 굵기다."""
+    return lambda z: (bottom + (top - bottom) * (z + 1) / 2) * max(0.0, 1 - abs(z) ** power) ** (1 / power)
+
+
+def drop(tip=0.55):
+    """위로 갈수록 가늘어지는 물방울. 귀나 꼬리 끝에 쓴다."""
+    return lambda z: math.sqrt(max(0.0, 1 - z * z)) * (1 - tip * (z + 1) / 2)
+
+
+class Skin:
+    """세로축을 돌려 만든 둥근 겉면. 눈, 볼, 배 무늬를 곡면에 꼭 맞게 붙일 수 있다.
+    profile(z)은 높이(-1~1)마다의 굵기이고, 비우면 타원체다. x와 z는 가운데에서 잰 거리다."""
+
+    def __init__(self, center, radii, profile=None, rot=(0, 0, 0)):
+        self.center, self.radii = Vector(center), radii
+        self.profile = profile or egg(0.0)
+        self.turn = Euler([math.radians(a) for a in rot]).to_matrix()
+
+    def at(self, angle, z):
+        z = max(-1.0, min(1.0, z))
+        size = self.profile(z)
+        return self.center + self.turn @ Vector((math.cos(angle) * size * self.radii[0], math.sin(angle) * size * self.radii[1], z * self.radii[2]))
+
+    def front(self, x, z):
+        """앞면의 (x, z)에 해당하는 [각도, 높이]."""
+        z = max(-0.985, min(0.985, z / self.radii[2]))
+        return -math.acos(max(-0.99, min(0.99, x / max(1e-4, self.profile(z) * self.radii[0])))), z
+
+    def wrap(self, point):
+        """가까운 점을 겉면으로 끌어당긴 [각도, 높이]."""
+        local = self.turn.transposed() @ (point - self.center)
+        return math.atan2(local.y / self.radii[1], local.x / self.radii[0]), max(-0.99, min(0.99, local.z / self.radii[2]))
+
+    def frame(self, angle, z):
+        """그 자리의 [오른쪽, 위, 바깥] 방향."""
+        z = max(-0.98, min(0.98, z))
+        right = (self.at(angle + 0.01, z) - self.at(angle - 0.01, z)).normalized()
+        out = right.cross(self.at(angle, z + 0.01) - self.at(angle, z - 0.01)).normalized()
+        return right, out.cross(right), out
+
+    def on(self, x, z, out=0.0):
+        """앞면의 (x, z)에서 out만큼 떨어진 점."""
+        way = self.front(x, z)
+        return tuple(self.at(*way) + self.frame(*way)[2] * out)
+
+    def build(self, color, seg=26, gloss=False):
+        bm = bmesh.new()
+        count = max(8, int(seg * 0.62))
+        rings = [[bm.verts.new(self.at(k / seg * math.tau, -math.cos(i / count * math.pi))) for k in range(seg)] for i in range(1, count)]
+        for low, high in zip(rings, rings[1:]):
+            for k in range(seg):
+                bm.faces.new((low[k], low[(k + 1) % seg], high[(k + 1) % seg], high[k]))
+        for loop, z in ((rings[0], -1), (rings[-1], 1)):
+            tip = bm.verts.new(self.at(0, z))
+            for k in range(seg):
+                bm.faces.new((loop[k], loop[(k + 1) % seg], tip))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        _add(bm, color, gloss)
+        return self
+
+
+class Relief(Skin):
+    """앞에서 본 (x, z)마다 튀어나온 정도 height(x, z)로 정한 겉면. 별이나 도넛처럼 돌려 만들 수 없는 모양에 쓴다."""
+
+    def __init__(self, center, height):
+        super().__init__(center, (1, 1, 1))
+        self.height = height
+
+    def at(self, x, z):
+        return self.center + Vector((x, -self.height(x, z), z))
+
+    def front(self, x, z):
+        return x, z
+
+    def wrap(self, point):
+        return point.x - self.center.x, point.z - self.center.z
+
+    def frame(self, x, z):
+        right = (self.at(x + 0.01, z) - self.at(x - 0.01, z)).normalized()
+        out = right.cross(self.at(x, z + 0.01) - self.at(x, z - 0.01)).normalized()
+        return right, out.cross(right), out
+
+
+def soft_star(center, outer, inner, depth, color, gloss=False, seg=60, rings=9):
+    """솜을 채운 듯 통통한 별. 얼굴을 붙일 수 있게 겉면을 돌려준다."""
+    reach = lambda angle: inner + (outer - inner) * ((1 + math.cos(angle * 5)) / 2) ** 1.15
+    skin = Relief(center, lambda x, z: depth * math.sqrt(max(0.0, 1 - (math.hypot(x, z) / reach(math.atan2(x, z))) ** 2)))
+    bm = bmesh.new()
+    loops = []
+    for i in range(1, rings * 2):
+        slant = i / (rings * 2) * math.pi
+        loops.append([bm.verts.new(skin.center + Vector((math.sin(a) * reach(a) * math.sin(slant), -math.cos(slant) * depth, math.cos(a) * reach(a) * math.sin(slant))))
+                      for a in (k / seg * math.tau for k in range(seg))])
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
+    for loop, y in ((loops[0], -depth), (loops[-1], depth)):
+        tip = bm.verts.new(skin.center + Vector((0, y, 0)))
+        for k in range(seg):
+            bm.faces.new((loop[k], loop[(k + 1) % seg], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    _add(bm, color, gloss)
+    return skin
+
+
+def belt(skin, z, height, color, lift=0.02, gloss=False, seg=36, rows=6):
+    """겉면을 한 바퀴 두르는 도톰한 띠. z는 가운데에서 잰 높이, height는 띠 폭의 절반이다."""
+    bm = bmesh.new()
+    loops = []
+    for i in range(rows + 1):
+        t = -math.cos(i / rows * math.pi)
+        level = (z + t * height) / skin.radii[2]
+        out = lift * math.sqrt(max(0.0, 1 - t * t)) if 0 < i < rows else -0.006
+        loops.append([bm.verts.new(skin.at(a, level) + skin.frame(a, level)[2] * out) for a in (k / seg * math.tau for k in range(seg))])
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
+    return _add(bm, color, gloss)
+
+
+def cap(skin, hem, color, lift=0.04, locks=9, seg=72, rows=12):
+    """겉면의 위쪽을 덮는 머리털. hem(각도)은 아랫단의 높이(-1~1)이고, locks는 한 바퀴에 있는 털 뭉치의 수다."""
+    bm = bmesh.new()
+    loops = []
+    for i in range(1, rows + 1):
+        t = i / rows
+        loop = []
+        for k in range(seg):
+            a = k / seg * math.tau - math.pi / 2
+            lock = abs(math.cos(a * locks / 2 + math.pi * locks / 4))
+            level = 1 + (hem(a) - 0.13 * lock - 1) * (1 - math.cos(t * math.pi / 2)) ** 0.6
+            out = lift * (1 - 0.45 * (1 - lock) * t) * math.sqrt(max(0.0, 1 - t ** 5)) if i < rows else -0.006
+            loop.append(bm.verts.new(skin.at(a, level) + skin.frame(a, level)[2] * out))
+        loops.append(loop)
+    tip = bm.verts.new(skin.at(0, 1) + skin.turn @ Vector((0, 0, lift)))
+    for k in range(seg):
+        bm.faces.new((loops[0][k], loops[0][(k + 1) % seg], tip))
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return _add(bm, color)
+
+
+def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rings=3, shade=None, outline=None, at=(0, 0), base=0.0, floating=False, way=None):
+    """겉면을 따라 휘는 둥근 조각. w와 h는 반지름이고 lift만큼 가운데가 도톰하다.
+    outline(각도)은 다른 모양의 테두리, at은 조각 안에서 옮긴 거리, base는 다른 조각 위에 얹을 때의 높이다.
+    way로 [각도, 높이(-1~1)]를 주면 앞면이 아닌 곳에도 붙인다."""
+    middle = way or skin.front(x, z)
+    origin = skin.at(*middle)
+    right, up, _ = skin.frame(*middle)
+    tilt = math.radians(turn)
+    right, up = right * math.cos(tilt) + up * math.sin(tilt), up * math.cos(tilt) - right * math.sin(tilt)
+    bm = bmesh.new()
+    colors = []
+
+    def vert(u, v, t):
+        a, b = at[0] + u * w * t, at[1] + v * h * t
+        way = skin.wrap(origin + right * a + up * b)
+        height = (base(a, b) if callable(base) else base) + lift * math.sqrt(max(0.0, 1 - t * t))
+        if t >= 1.0 and not floating:
+            height = -0.006
+        colors.append(shade(u * t, v * t) if shade else color)
+        return bm.verts.new(skin.at(*way) + skin.frame(*way)[2] * height)
+
+    center = vert(0, 0, 0)
+    loops = []
+    for ring_index in range(1, rings + 1):
+        t = math.sin(ring_index / rings * math.pi / 2)
+        loop = []
+        for k in range(seg):
+            angle = k / seg * math.tau
+            u, v = outline(angle) if outline else (math.cos(angle), math.sin(angle))
+            loop.append(vert(u, v, 1.0 if ring_index == rings else t))
+        loops.append(loop)
+    for k in range(seg):
+        bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+    bm.verts.index_update()
+    return _add(bm, color, gloss, colors=colors)
+
+
+def stroke(skin, points, thickness, color=INK, out=0.002, gloss=True, sides=6):
+    """겉면을 따라 그은 선. points는 앞면의 (x, z)다."""
+    return tube([skin.on(x, z, out) for x, z in points], thickness, color, gloss=gloss, sides=sides)
+
+
+def neck_at(z, wide, deep=None, y=0.0):
+    """목도리를 두를 자리를 정한다. 정하지 않으면 얼굴 바로 아래에 두른다."""
+    _neck[:] = [z, wide, deep or wide * 0.95, y]
+
+
+def eye_on(skin, x, z, size, ink=INK, glow=EYE_GLOW, base=0.0, turn=0.0, wide=0.86, lash=0):
+    """반짝이는 큰 눈. size는 세로 반지름이다. lash가 -1이나 1이면 그쪽에 속눈썹을 단다."""
+    w, h, lift = size * wide, size, size * 0.14
+    _eyes.append(Vector(skin.on(x, z, base + lift)))
+
+    def dome(a, b):
+        return base + 0.003 + lift * math.sqrt(max(0.0, 1 - (a / w) ** 2 - (b / h) ** 2))
+
+    patch(skin, x, z, w, h, ink, lift=lift, turn=turn, gloss=True, seg=24, rings=5, base=base,
+          shade=lambda u, v: mix(ink, glow, max(0.0, -v - 0.25) * 0.95))
+    for spot, r in (((-0.27, 0.36), 0.33), ((0.32, -0.4), 0.16)):
+        patch(skin, x, z, r * size * 0.95, r * size * 1.05, "#ffffff", lift=size * 0.035, turn=turn, gloss=True, seg=14, rings=2,
+              at=(spot[0] * size, spot[1] * size), base=dome, floating=True)
+    if lash:
+        for angle, reach in ((28, 0.42), (55, 0.36)):
+            a = math.radians(angle)
+            stroke(skin, [(x + lash * math.cos(a) * w * 0.9, z + math.sin(a) * h * 0.9), (x + lash * math.cos(a - 0.12) * (w + size * reach), z + math.sin(a) * h + size * reach * 0.62)],
+                   size * 0.075, ink)
+
+
+def cheek_on(skin, x, z, size, color=BLUSH, base=0.0):
+    patch(skin, x, z, size, size * 0.64, color, lift=0.006, seg=18, rings=2, base=base)
+
+
+def mouth_on(skin, z, size, kind="w", ink=INK, x=0.0, out=0.002, line=0.24):
+    """입. size는 고양이 입의 한쪽 반원 반지름이다."""
+    thick = size * line
+    if kind == "w":
+        points = [(x - size + math.cos(math.radians(a)) * size, z + math.sin(math.radians(a)) * size * 0.9) for a in range(190, 361, 17)]
+        points += [(x + size + math.cos(math.radians(a)) * size, z + math.sin(math.radians(a)) * size * 0.9) for a in range(180, 351, 17)]
+        stroke(skin, points, thick, ink, out)
+    elif kind == "smile":
+        stroke(skin, [(x + math.cos(math.radians(a)) * size * 1.7, z + size * 0.95 + math.sin(math.radians(a)) * size * 1.7) for a in range(212, 329, 12)], thick, ink, out)
+    elif kind == "open":
+        # 활짝 웃는 입과 혀
+        half = lambda a: (math.cos(a), math.sin(a) if math.sin(a) < 0 else math.sin(a) * 0.16)
+        w, h = size * 1.45, size * 1.7
+        patch(skin, x, z + size * 0.35, w, h, "#b5405e", lift=0.004, seg=24, outline=half, base=out, gloss=True)
+        patch(skin, x, z + size * 0.35, w * 0.6, h * 0.36, "#ff8fa3", lift=0.004, seg=16, rings=2, at=(0, -h * 0.6), base=out + 0.005, floating=True, gloss=True)
+
+
+def face(center, radii=None, spread=0.15, height=0.0, eye=0.045, mouth="w", blush=True, mouth_drop=0.1, nose=None,
+         ink=INK, blush_color=BLUSH, base=0.0, lash=False, glow=EYE_GLOW):
+    """겉면에 얼굴을 그린다. center에는 Skin을 넣거나, 타원체의 가운데와 반지름을 따로 넣는다. eye는 눈의 크기다."""
+    skin = center if isinstance(center, Skin) else Skin(center, radii)
+    size = eye * 1.5
     for side in (-1, 1):
-        x, y, z = surface(center, radii, side * spread, height)
-        ball((x, y, z), (eye, eye * 0.55, eye * 1.2), ink, gloss=True, seg=12)
-        ball((x - eye * 0.3, y - eye * 0.48, z + eye * 0.5), (eye * 0.32,) * 3, "#ffffff", gloss=True, seg=8)
+        eye_on(skin, side * spread, height, size, ink, glow, base, lash=side if lash else 0)
         if blush:
-            px, py, pz = surface(center, radii, side * (spread + eye * 1.9), height - eye * 1.9)
-            yaw = math.degrees(math.atan2(px - center[0], center[1] - py))
-            ball((px, py, pz), (eye * 1.05, eye * 0.3, eye * 0.7), blush_color, rot=(0, 0, yaw), seg=10)
-    x, y, z = surface(center, radii, 0, height - mouth_drop, 0.004)
+            cheek_on(skin, side * (spread + size * 1.1), height - size * 1.42, size * 0.7, blush_color, base)
+    if not _neck and max(skin.radii) < 1:
+        low = max(-0.8 * skin.radii[2], height - max(mouth_drop, 0.07) - 0.1)
+        wide = skin.profile(low / skin.radii[2])
+        neck_at(skin.center.z + low, wide * skin.radii[0], wide * skin.radii[1], skin.center.y)
     if nose:
-        ball((0, y, z + eye * 0.9), (eye * 0.75, eye * 0.5, eye * 0.5), nose, gloss=True, seg=10)
-    width = eye * 0.62
-    if mouth == "w":
-        for side in (-1, 1):
-            arc((side * width, y, z), width, eye * 0.16, ink, 190, 350)
-    elif mouth == "smile":
-        arc((0, y, z + width), width * 1.6, eye * 0.17, ink, 205, 335)
-    elif mouth == "open":
-        ball((0, y, z), (eye * 0.7, eye * 0.35, eye * 0.85), "#c4506a", gloss=True, seg=12)
-    elif mouth == "line":
-        tube([(-width, y, z), (width, y, z)], eye * 0.16, ink, gloss=True, sides=5)
+        patch(skin, 0, height - mouth_drop + size * 0.42, size * 0.4, size * 0.27, nose, lift=size * 0.18, gloss=True, seg=16, rings=3)
+    if mouth:
+        mouth_on(skin, height - mouth_drop, size * 0.36, mouth, ink)
 
 
 def star_at(pos, size=1.0, smile=True, color="#ffd04f"):
@@ -228,7 +502,8 @@ def star_at(pos, size=1.0, smile=True, color="#ffd04f"):
     x, y, z = pos
     prism(star_outline(0.55 * size, 0.33 * size), 0.26 * size, color, pos=pos, bevel=0.085 * size, all_edges=True, gloss=True)
     if smile:
-        face((x, y, z), (0.6 * size, 0.135 * size, 0.6 * size), spread=0.12 * size, height=0.0, eye=0.042 * size, mouth="smile", mouth_drop=0.1 * size)
+        # 별의 앞면은 납작하다.
+        face(Skin((x, y + size, z), (9 * size, 1.131 * size, 9 * size)), spread=0.135 * size, height=0.01 * size, eye=0.05 * size, mouth="smile", mouth_drop=0.095 * size)
 
 
 def finish(name, folder, normalize=None):
@@ -244,8 +519,25 @@ def finish(name, folder, normalize=None):
         middle = Vector(((low.x + high.x) / 2, (low.y + high.y) / 2, low.z))
         for vertex in vertices:
             vertex.co = (vertex.co - middle) * scale
+        if folder == "dolls" and _eyes and _neck:
+            _write_fit(obj, middle, scale)
+    _eyes.clear()
+    _neck.clear()
     export([obj], name, folder)
     return obj
+
+
+def _write_fit(obj, middle, scale):
+    """안경, 목도리, 모자를 맞출 자리를 게임의 좌표(Y가 위, +Z가 정면)로 적는다."""
+    z, wide, deep, y = _neck
+    eyes = [(eye - middle) * scale for eye in _eyes]
+    obj["eyes"] = [max(abs(eye.x) for eye in eyes), sum(eye.z for eye in eyes) / len(eyes), -sum(eye.y for eye in eyes) / len(eyes)]
+    obj["neck"] = [(z - middle.z) * scale, wide * scale, deep * scale, (middle.y - y) * scale]
+    mesh = obj.data
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], [tuple(p.vertices) for p in mesh.polygons])
+    at = ((-middle.x) * scale, (y - middle.y) * scale)
+    hit = tree.ray_cast(Vector((*at, 9.0)), Vector((0, 0, -1)))[0]
+    obj["top"] = [hit.z, -at[1]]
 
 
 def join(name):
@@ -271,7 +563,7 @@ def export(objects, name, folder):
     bpy.ops.export_scene.gltf(filepath=os.path.join(path, name + ".glb"), export_format="GLB", use_selection=True,
                               export_yup=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
                               export_active_vertex_color_when_no_material=True, export_texcoords=False,
-                              export_animations=False, export_apply=False)
+                              export_animations=False, export_apply=False, export_extras=True)
     print("saved", folder, name, sum(len(o.data.polygons) for o in objects))
 
 

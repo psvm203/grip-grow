@@ -745,6 +745,12 @@ func _test_machines() -> void:
 	await press("back")
 	same(main.mode, main.Mode.WALK, "서랍장 닫기")
 	same(Game.drawer[0].doll, 0, "서랍장에 놓은 인형")
+	# 옷은 모델에 적힌 자리에 맞춘다. 모든 인형에 눈, 목, 정수리의 자리가 있어야 한다.
+	for i in Data.PLAIN_DOLLS.size():
+		var fit := Toys.fit(i)
+		var tall := Toys.mesh("dolls/" + Data.shape(i)).get_aabb().end.y
+		check(fit.has("eyes") and fit.has("neck") and fit.has("top") and fit.neck[0] > 0.1 and fit.neck[0] < fit.eyes[1] and fit.eyes[1] < fit.top[0] + 0.05 and fit.top[0] <= tall + 0.01,
+				"%s에 옷을 맞출 자리: %s" % [Data.DOLLS[i].name, fit])
 
 	# 놓치면 우는 표정을 짓고, 다시 조작할 수 있게 되면 돌아온다.
 	var claw: ClawMachine = main.machines.claw
