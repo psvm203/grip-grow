@@ -3,6 +3,8 @@ extends Node
 
 const A := "res://assets/audio/"
 const K := "res://assets/kenney/sounds/"
+## 음악 묶음 Urban Dreams에서 고른 곡(tools/make_bgm.py). 저장소에는 올리지 않으므로 없을 수 있다.
+const BGM := "res://assets/urban_dreams/%s.ogg"
 ## 이름: [파일, 음높이, 음높이 흔들림, 음량(dB)]
 const SOUNDS := {
 	"coin": [K + "coin.ogg", 1.0, 0.06, -8.0],
@@ -107,6 +109,11 @@ func play(sound: String, gain := 0.0, pitch := 1.0) -> void:
 	player.play()
 
 
+## 곡의 파일. Urban Dreams의 곡이 없으면 tools/make_music.py로 만든 음악을 튼다.
+static func tune_path(tune: String) -> String:
+	return BGM % tune if ResourceLoader.exists(BGM % tune) else A + "music_%s.ogg" % tune
+
+
 ## 곡을 부드럽게 바꾼다. 가게 음악은 멈춘 데서 이어 가고, 피버 타임의 음악은 늘 처음부터 튼다.
 func play_music(tune: String) -> void:
 	if tune == _tune:
@@ -117,7 +124,7 @@ func play_music(tune: String) -> void:
 	if not _tunes.has(tune):
 		var made := AudioStreamPlayer.new()
 		made.bus = &"Music"
-		made.stream = load("res://assets/audio/music_%s.ogg" % tune)
+		made.stream = load(tune_path(tune))
 		(made.stream as AudioStreamOggVorbis).loop = true
 		made.volume_linear = 0.0
 		made.pitch_scale = _speed

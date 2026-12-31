@@ -196,7 +196,7 @@ const TROPHY_DOLLS := 8.0
 const TROPHY_SECONDS := 100.0
 
 const SHOPS: Array[String] = ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]
-## 가게마다 흐르는 배경음악(assets/audio/music_<이름>.ogg).
+## 가게마다 흐르는 배경음악(Sfx.tune_path).
 const SHOP_MUSIC: Array[String] = ["alley", "stationery", "arcade", "mall", "park", "space"]
 
 const CATEGORIES: Array[Dictionary] = [

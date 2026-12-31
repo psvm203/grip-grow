@@ -2398,6 +2398,11 @@ func _check_fever_shop() -> void:
 	await wait(0.6)
 	check(not main.hud._fever.visible and not Game.in_fever(), "피버 타임이 끝난다")
 	same(Sfx._tune, "alley", "가게 음악으로 돌아온다")
+	# Urban Dreams의 곡은 저장소에 없을 수 있지만, 있다면 피버 타임까지 모두 있어야 한다.
+	var tunes: Array[String] = Data.SHOP_MUSIC + (["fever"] as Array[String])
+	var bought := tunes.filter(func(tune: String) -> bool: return Sfx.tune_path(tune) == Sfx.BGM % tune)
+	check(bought.is_empty() or bought.size() == tunes.size(), "배경음악은 한 묶음으로 맞춘다 %s" % [bought])
+	check(tunes.all(func(tune: String) -> bool: return ResourceLoader.exists(Sfx.A + "music_%s.ogg" % tune)), "곡이 없을 때 틀 음악이 있다")
 	for shop in Data.SHOPS.size():
 		Sfx.play_music(Data.SHOP_MUSIC[shop])
 		var stream: AudioStreamOggVorbis = Sfx._tunes[Data.SHOP_MUSIC[shop]].stream
