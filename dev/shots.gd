@@ -142,8 +142,9 @@ func _ready() -> void:
 		if kind == "gun" and _wants("gun_load"):
 			var gun: GunMachine = main.current
 			main.set_physics_process(true)
-			while gun.loading() < 0.6:
-				gun.input_fire = gun.loading() < 0.0
+			gun.input_fire = true
+			while not gun.is_loading():
+				gun.input_fire = true
 				await get_tree().physics_frame
 			await _shot("gun_load")
 		if kind == "yut" and _wants("yut_scenes"):
@@ -277,6 +278,11 @@ func _ready() -> void:
 		await _wait(0.5)
 		await _shot("run_side", "run")
 		Input.action_release("left")
+		main.turn_view(-PI / 2, -1.35)
+		Input.action_press("up")
+		await _wait(0.6)
+		await _shot("run_down", "run")
+		Input.action_release("up")
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()
@@ -375,6 +381,65 @@ func _ready() -> void:
 				await _wait(0.1)
 			await _shot(item[0], "page")
 			main.hud.album.close()
+	if _wants("looks"):
+		for i in LooksWindow.TABS.size():
+			Net.set_style(Looks.clean([{}, {"hair": 4, "hat": 0, "clothes": 2, "clothes_color": 0}, {"face": 1, "hat": 5}, {"glasses": 3, "hat": 6, "hair": 5}, {"clothes": 1, "clothes_color": 4, "hat": 2, "hat_color": 3, "hair": 2}][i]))
+			main.hud.looks._tab = i
+			main.hud.looks.open()
+			await _wait(0.5)
+			await _shot("looks_%d" % i, "looks")
+			main.hud.looks.close()
+	if _wants("third"):
+		Game.settings.third = true
+		main._update_frozen()
+		Net.set_style(Looks.clean({"hat": 5, "clothes": 1, "clothes_color": 3}))
+		main.player.global_position = Vector3(-8, 0, 1.5)
+		main.player.reset_physics_interpolation()
+		main.turn_view(-PI / 2, -0.1)
+		await _wait(0.8)
+		await _shot("third_still", "third")
+		Input.action_press("up")
+		await _wait(0.9)
+		await _shot("third_run", "third")
+		main.turn_view(0.4, -0.1)
+		await _wait(0.5)
+		await _shot("third_turn", "third")
+		Input.action_release("up")
+		main.player.global_position = main.stations.claw.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, -0.1)
+		await _wait(0.8)
+		await _shot("third_machine", "third")
+		main.player.global_position = main.stations.counter.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations.counter.global_rotation.y, -0.1)
+		await _wait(0.8)
+		await _shot("third_counter", "third")
+		Game.settings.third = false
+		main._update_frozen()
+	if _wants("throw"):
+		main.player.global_position = Vector3(0, 0, 0.8)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, 0.0)
+		await _wait(0.3)
+		main._throw()
+		for i in 5:
+			await _wait(0.12)
+			await _shot("throw_%d" % i, "throw")
+	if _wants("turtle"):
+		Game.levels.turtle = maxi(1, Game.level("turtle"))
+		Game.upgraded.emit("turtle")
+		await _wait(0.5)
+		for i in 3:
+			Game.add_to_tray("claw", Data.dolls_of("claw")[i])
+		for i in 10:
+			var way: Vector3 = main.turtle.global_position - main.player.global_position
+			main.player.global_position = Vector3(main.turtle.global_position.x + 1.6, 0, main.turtle.global_position.z + 3.0)
+			main.player.reset_physics_interpolation()
+			way = main.turtle.global_position + Vector3(0, 0.4, 0) - main.player.global_position - Vector3(0, 1.6, 0)
+			main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			await _wait(0.7)
+			await _shot("turtle_%d" % i, "turtle")
 	for item: Array in [["upgrade", main.hud.upgrades], ["album", main.hud.album], ["settings", main.hud.settings]]:
 		if _wants(item[0]):
 			item[1].open()
@@ -597,6 +662,9 @@ func _hoop_scenes(hoop: HoopMachine) -> void:
 ## 연결하지 않고 함께하는 사람이 있는 것처럼 꾸며 찍는다.
 func _show_friends() -> void:
 	Net.people = {1: {"name": "나나", "color": 0, "won": 12}, 2: {"name": "곰돌이", "color": 1, "won": 31}, 3: {"name": "토끼", "color": 2, "won": 0}, 4: {"name": "펭귄", "color": 3, "won": 8}}
+	var styles: Array[Dictionary] = [{}, {"hat": 4, "hat_color": 7, "hair": 2, "hair_color": 3, "clothes": 1, "clothes_color": 4}, {"hat": 5, "hat_color": 8, "hair": 3, "hair_color": 1, "clothes": 2, "clothes_color": 0, "face": 1}, {"hat": 2, "hat_color": 3, "hair": 1, "clothes": 3, "clothes_color": 1, "glasses": 1}]
+	for id: int in Net.people:
+		Net.people[id].style = Looks.clean(styles[id - 1])
 	Net.role = Net.Role.HOST
 	Game.players = 4
 	Net.room_changed.emit()
@@ -634,7 +702,7 @@ func _twins() -> void:
 		if not main.machines.has(kind) or not (kinds.is_empty() or kinds.has(kind)):
 			continue
 		for id: String in ["_clerk", "_add"]:
-			Game.levels[kind + id] = 1
+			Game.levels[kind + id] = Data.upgrade(kind + id).max
 			Game.upgraded.emit(kind + id)
 		main.machines[kind].set_played(true)
 	main.player.global_position = Vector3(1.0, 0, -1.6)
@@ -647,6 +715,13 @@ func _twins() -> void:
 	main.turn_view(PI + 0.45, -0.18)
 	await _wait(1.5)
 	await _shot("twin_near", "twin")
+	for i in 5:
+		main.player.global_position = [Vector3(-11, 0, -0.8), Vector3(-3, 0, 0), Vector3(5, 0, 0), Vector3(13, 0, 0), Vector3(22, 0, 0)][i]
+		main.player.reset_physics_interpolation()
+		for side in 2:
+			main.turn_view(PI * side, -0.12)
+			await _wait(0.4)
+			await _shot("twin_%d_%d" % [i, side], "twin")
 	for kind in Data.KINDS:
 		if main.machines.has(kind):
 			main.machines[kind].set_played(false)

@@ -307,7 +307,8 @@ func _lead() -> void:
 		await _check_sharing()
 		await _check_selling()
 		await _check_fun()
-		await _check_belt()
+		await _check_turtle()
+		await _check_looks_together()
 		await _check_leaving()
 		return
 	for number in friends:
@@ -401,12 +402,12 @@ func _check_sharing() -> void:
 	same(await see(1, "Game.bill"), 1000, "손님이 ATM에서 인출한다")
 	same(Game.bill, 0, "방 주인의 지폐는 그대로다")
 	await wait(0.2)
-	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend._bill.visible), "손님이 든 지폐가 보인다")
+	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend.avatar._bill.visible), "손님이 든 지폐가 보인다")
 	await ask(1, "go", ["exchange"])
 	await wait(8.0)
 	var coins: int = await see(1, "Game.coins")
 	check(coins >= 10, "손님이 바꾼 크레딧은 손님이 갖는다(%d)" % coins)
-	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend._credit.visible and not friend._bill.visible), "손님이 든 크레딧이 보인다")
+	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend.avatar._credit.visible and not friend.avatar._bill.visible), "손님이 든 크레딧이 보인다")
 	same(Game.coins, 5, "방 주인의 크레딧은 늘지 않는다")
 	# 추가 설치
 	same(Game.is_locked("claw_add"), false, "여럿이면 추가 설치를 살 수 있다")
@@ -552,20 +553,57 @@ func _check_selling() -> void:
 	same(Game.money, money, "없는 인형은 팔리지 않는다")
 
 
-## 컨베이어는 방 주인만 판다.
-func _check_belt() -> void:
-	Game.levels["conveyor"] = 1
-	Game.upgraded.emit("conveyor")
+## 거북이 직원은 방 주인의 게임에서 움직이고, 손님은 같은 자리에서 본다.
+func _check_turtle() -> void:
+	Game.levels["turtle"] = 5
+	Game.upgraded.emit("turtle")
 	await wait(0.3)
+	same(await see(1, "main.turtle != null and main.turtle.follows"), true, "손님에게도 거북이가 온다")
 	var sold := Game.total_sold
 	await ask(2, "pop_out", ["claw", 2])
-	await wait(0.3)
-	var moving: int = (await see(2, "main.conveyor.items()")).size() + (await see(1, "main.conveyor.items()")).size()
-	check(moving >= 1, "벨트 위의 인형이 손님에게도 보인다")
-	check(await until(func() -> bool: return Game.total_sold > sold, 9.0), "컨베이어가 판다")
+	check(await until(func() -> bool: return Game.tray(Turtle.TRAY) == [2], 9.0), "거북이가 손님이 뽑은 인형을 싣는다")
+	await wait(0.15)
+	same(await see(1, "Game.tray('turtle')"), [2], "수레의 인형이 손님에게도 보인다")
+	var here: Vector3 = main.turtle.global_position
+	var there: Vector3 = await see(2, "main.turtle.global_position")
+	check(here.distance_to(there) < 1.2, "거북이가 같은 길을 걷는다(%.2fm)" % here.distance_to(there))
+	check(await until(func() -> bool: return Game.total_sold > sold, 9.0), "거북이가 판다")
 	await wait(0.6)
 	same(Game.total_sold, sold + 1, "한 번만 팔린다")
-	same((await see(2, "main.conveyor.items()")).size(), 0, "손님의 벨트도 비었다")
+	same(await see(2, "Game.tray('turtle')"), [], "손님의 수레도 비었다")
+
+
+## 꾸민 모습과 던진 크레딧이 모두에게 보인다.
+func _check_looks_together() -> void:
+	var style := {"hat": 3, "hat_color": 4, "face": 2, "glasses": 1, "clothes": 2, "clothes_color": 5, "hair": 99}
+	var clean := Looks.clean(style)
+	await see(1, "Net.set_style(%s)" % JSON.stringify(style))
+	await wait(0.3)
+	var one := _net_id("하나")
+	same([Net.people[one].style, (await see(2, "Net.people"))[one].style], [clean, clean], "손님이 꾸민 모습이 모두에게 전해진다")
+	same(main.together.friends[one].avatar.style, clean, "친구의 모습이 바뀐다")
+	Net.set_style(style)
+	await wait(0.3)
+	same((await see(1, "Net.people"))[1].style, clean, "방 주인의 모습도 전해진다")
+
+	# 손님이 던진 크레딧은 모두에게 보이고, 맞은 사람은 움찔한다.
+	await stand_at("drawer")
+	await ask(1, "set_game", ["coins", 2])
+	await see(1, "Net.throw_credit(Vector3(0, 1.4, 2), Vector3(0, 3, 0))")
+	await wait(0.15)
+	var flying: int = main.world.get_children().filter(func(node: Node) -> bool: return node is ThrownCredit).size()
+	same(flying, 1, "친구가 던진 크레딧이 날아간다")
+	main._punch = 0.0
+	await see(1, "Net.hit('1', 0)")
+	await wait(0.02)
+	check(await until(func() -> bool: return main._punch > 0.5, 1.0), "크레딧에 맞으면 화면이 움찔한다")
+	await see(1, "Net.hit('keeper', 1)")
+	await wait(0.2)
+	var said: String = main.counter_show._said
+	check((KeeperTalk.LINES[0][6] as Array).has(said), "점원이 맞으면 방 주인에게도 대사가 보인다")
+	same(await see(2, "main.counter_show._said"), said, "모두에게 같은 대사가 보인다")
+	await see(1, "Net.hit('nothing', 0)")
+	await see(1, "Net.hit('999', 0)")
 
 
 ## 피버 타임, 손님의 주문, 숨은 인형, 솜씨 미션을 함께 나눈다.
@@ -657,7 +695,7 @@ func _check_fun() -> void:
 	var king := Net.champion()
 	same([Net.people[king].won, king in ids and king != Net.my_id()], [2, true], "많이 뽑은 사람이 뽑기왕이 된다")
 	same(await see(1, "Net.champion()"), king, "모두에게 같은 사람이 뽑기왕이다")
-	same([await see(2, "Net.champion() == Net.my_id()"), main.together.friends[king]._crown.visible], [true, true], "뽑기왕은 왕관을 쓴다")
+	same([await see(2, "Net.champion() == Net.my_id()"), main.together.friends[king].avatar._crown.visible], [true, true], "뽑기왕은 왕관을 쓴다")
 	Game.tray("claw").clear()
 	Game.tray_changed.emit("claw")
 
@@ -805,7 +843,7 @@ func _check_leaving() -> void:
 	check(not Net.occupants.has("claw_2") and not main.machines.claw_2.mirror, "끊긴 친구의 기계를 이어받는다")
 	same(Game.guests.values().filter(func(guest: Dictionary) -> bool: return guest.name == "셋")[0].coins, 7, "끊긴 친구의 크레딧이 남아 있다")
 	# 나갔다가 다시 오면 크레딧과 가방이 그대로다.
-	Game.levels["conveyor"] = 0
+	Game.levels["turtle"] = 0
 	await ask(1, "set_game", ["coins", 21])
 	Game.guests[Net._members[_net_id("하나")]].bag = [6, 2]
 	await wait(0.7)

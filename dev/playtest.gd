@@ -146,7 +146,7 @@ func _physics_process(delta: float) -> void:
 			main.set_physics_process(false)
 		bot.drive(delta)
 		_measure(machine.kind, delta)
-		var full := main.conveyor == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
+		var full := main.turtle == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
 		if not machine.busy() and (_leave_now or full or not Game.can_play() or Game.can_buy(_cheapest())):
 			_leave_now = false
 			machine.clear_input()
@@ -202,7 +202,7 @@ func _done() -> bool:
 		"counter": return Game.bag.is_empty()
 	if _errand:
 		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()
-	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.conveyor == null:
+	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.turtle == null:
 		return false
 	if Game.bag.size() >= Game.bag_size() or not Game.can_play():
 		return true

@@ -7,7 +7,7 @@ const UPGRADE_SECONDS := 5.0
 ## 사람이 헤매거나 쉬는 시간을 반영한 효율.
 const FOCUS := 0.85
 ## 인형 수(줄 수) 단계에 따른 [배율, 포화]. 인형이 적으면 업그레이드를 해도 한 번에 뽑을 수 있는 수가 막힌다.
-const DENSITY := {"claw": [[1.0, 0.16], [1.08, 0.08], [1.2, 0.0], [1.3, 0.0]], "push": [[1.0, 0.48], [1.2, 0.2], [1.4, 0.08], [1.7, 0.0]], "gun": [[1.0, 0.0], [1.33, 0.0], [1.45, 0.0], [1.6, 0.0]]}
+const DENSITY := {"claw": [[1.0, 0.16], [1.08, 0.08], [1.2, 0.0], [1.3, 0.0]], "push": [[1.0, 0.48], [1.2, 0.1], [1.4, 0.15], [1.7, 0.2]], "gun": [[1.0, 0.0], [1.33, 0.0], [1.45, 0.0], [1.6, 0.0]]}
 ## 기계 앞에서 [ATM, 교환기, 판매대]까지의 거리(m).
 const FAR := {"claw": [15.3, 12.9, 16.9], "push": [20.8, 19.1, 11.8], "clip": [10.2, 6.8, 22.5], "gun": [26.7, 25.3, 8.4], "yut": [33.7, 31.7, 21.2], "hoop": [39.8, 37.8, 16.0]}
 ## 윷놀이는 인형을 적게 주는 대신 귀한 인형을 준다. 수입은 값어치로, 인형 수는 1회에 받는 개수로 따로 센다.
@@ -50,11 +50,13 @@ func machine_rate(kind: String, clerk: bool) -> Array[float]:
 			time = 1.4 + 3.3 / Game.boost("claw_h") + 2.9 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
 			time += 0.15 if clerk else 3.4
 		"push":
-			wins = 0.33 * pow(1.193, l("push_force")) * pow(1.177, l("push_slick")) * pow(1.059, l("push_head"))
+			wins = 0.29 * pow(1.193, l("push_force")) * pow(1.177, l("push_slick")) * pow(1.059, l("push_head"))
 			time = 0.2 + 2.3 / Game.boost("push_speed") + (0.15 if clerk else 5.4)
 		"clip":
 			wins = 0.23 * pow(1.2, l("clip_arrow")) * pow(1.12, l("clip_loose")) * pow(1.34, l("clip_multi"))
-			time = 1.1 + (0.15 if clerk else 3.9)
+			# 빈 빨래집게는 천천히 다시 차므로 한꺼번에 많이 벌려도 다 떨어지지는 않는다.
+			wins /= 1.0 + 0.1 * wins
+			time = 1.1 + (0.15 if clerk else 4.6)
 		"gun":
 			var corks := Data.CORK_COUNT[l("gun_count")]
 			wins = 0.37 * corks / 3.0 * pow(1.1, l("gun_power")) * pow(1.09, l("gun_size")) * pow(1.07, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
@@ -87,7 +89,7 @@ func manual_dolls(kind: String) -> float:
 		var plays := float(credits) / Game.play_cost()
 		var trip: float = (far[0] + ATM_TO_EXCHANGE + far[1]) / speed + 1.2 + credits / float(Data.COIN_VALUE[l("coin")]) / Data.EXCHANGE_RATE[l("exchange")]
 		seconds += trip / plays
-	if l("conveyor") == 0:
+	if l("turtle") == 0:
 		# 가게가 넓어지면 판매대도 멀어진다.
 		var counter: float = far[2] + (11.0 if l("shop") >= Shop.WIDE_LEVEL and Data.MACHINES[kind].shop < Shop.WIDE_LEVEL else 0.0)
 		seconds += (counter * 2.0 / speed + 1.0) * rate[1] / Data.BAG_SIZE[l("bag")]
@@ -99,7 +101,7 @@ func clerk_dolls(kind: String) -> float:
 		return 0.0
 	var rate := machine_rate(kind, true)
 	var dolls := 60.0 * rate[1] / rate[0]
-	if l("conveyor") == 0:
+	if l("turtle") == 0:
 		# 직접 옮겨야 하므로 가방 크기만큼만 얹어 간다.
 		dolls = minf(dolls, 1.2 * Data.BAG_SIZE[l("bag")]) * 0.6
 	return dolls
