@@ -29,10 +29,10 @@ static func light_room(room: Node) -> Environment:
 	world.environment.background_mode = Environment.BG_COLOR
 	world.environment.background_color = Color(0, 0, 0, 0)
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color("f2ebff")
-	world.environment.ambient_light_energy = 0.44
+	world.environment.ambient_light_color = Color("fbeef0")
+	world.environment.ambient_light_energy = 0.47
 	room.add_child(world)
-	for lamp: Array in [[Vector3(-44, -42, 0), 0.96, "fff6ec"], [Vector3(-26, 146, 0), 0.62, "ffeef8"]]:
+	for lamp: Array in [[Vector3(-42, -38, 0), 0.7, "fff4e6"], [Vector3(-26, 146, 0), 0.42, "ffeee6"]]:
 		var light := DirectionalLight3D.new()
 		light.rotation_degrees = lamp[0]
 		light.light_energy = lamp[1]

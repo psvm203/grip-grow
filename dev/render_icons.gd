@@ -18,7 +18,7 @@ func _ready() -> void:
 	# 별이나 화살표처럼 앞이 납작한 그림은 칙칙해지지 않게 앞에서도 비춘다.
 	var front := DirectionalLight3D.new()
 	front.rotation_degrees = Vector3(-10, -8, 0)
-	front.light_energy = 0.3
+	front.light_energy = 0.42
 	front.light_specular = 0.0
 	front.visible = false
 	viewport.add_child(front)

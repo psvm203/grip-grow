@@ -1,7 +1,7 @@
 """Grip & Grow 모델 생성용 공용 도형 모음.
 
 좌표는 Blender 기준(Z가 위, -Y가 정면)이며 glTF로 내보내면 Godot에서 +Z를 바라본다.
-모든 색은 정점 색으로 저장한다. 알파 값은 재질을 뜻한다(1 = 보송한 천, 0 = 반짝이는 플라스틱).
+모든 색은 정점 색으로 저장한다. 알파 값은 재질을 뜻한다(1 = 보송한 천, 0.5 = 매끈하고 은은한 비닐, 0 = 반짝이는 플라스틱).
 """
 import math
 import os
@@ -51,7 +51,7 @@ def mix(a, b, t):
 
 
 def _add(bm, color, gloss=False, matrix=None, flat=False, colors=None):
-    """colors(linear로 바꾼 색들)를 주면 점마다 다른 색을 칠한다."""
+    """colors(linear로 바꾼 색들)를 주면 면마다 다른 색을 칠한다. 색은 면의 모서리마다 따로 적어 색의 경계가 번지지 않는다."""
     if matrix is not None:
         bm.transform(matrix)
         if matrix.determinant() < 0:
@@ -61,15 +61,13 @@ def _add(bm, color, gloss=False, matrix=None, flat=False, colors=None):
         face.smooth = not flat
     bm.to_mesh(mesh)
     bm.free()
-    attribute = mesh.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    attribute = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     alpha = 0.0 if gloss else 1.0
     if colors:
-        for item, one in zip(attribute.data, colors):
-            item.color = (*one, alpha)
+        values = [value for polygon in mesh.polygons for value in (*colors[polygon.index], alpha) * polygon.loop_total]
     else:
-        rgba = (*linear(color), alpha)
-        for item in attribute.data:
-            item.color = rgba
+        values = (*linear(color), alpha) * len(mesh.loops)
+    attribute.data.foreach_set("color", values)
     mesh.materials.append(_material)
     obj = bpy.data.objects.new("part", mesh)
     bpy.context.scene.collection.objects.link(obj)
@@ -362,9 +360,40 @@ def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rin
     return _add(bm, color, gloss)
 
 
+def plate(skin, x, z, wide, high, color, lift=0.012, turn=0.0, power=2.0, gloss=False, seg=48, rings=7, outline=None):
+    """앞에서 본 모양 그대로 겉면에 얹은 도톰한 판. 배, 주둥이, 귓속처럼 넓은 무늬에 쓴다. patch와 달리 가운데가 평평하고 테두리만 둥글다.
+    power가 2보다 크면 네모에 가깝고, outline(각도)으로 다른 모양을 정할 수 있다."""
+    tilt = math.radians(turn)
+    bm = bmesh.new()
+
+    def vert(u, v, lifted):
+        a, b = u * wide, v * high
+        way = skin.front(x + a * math.cos(tilt) - b * math.sin(tilt), z + a * math.sin(tilt) + b * math.cos(tilt))
+        return bm.verts.new(skin.at(*way) + skin.frame(*way)[2] * lifted)
+
+    def rim(angle):
+        if outline:
+            return outline(angle)
+        u, v = math.cos(angle), math.sin(angle)
+        size = (abs(u) ** power + abs(v) ** power) ** (-1 / power)
+        return u * size, v * size
+
+    center = vert(0, 0, lift)
+    soft = lift * 1.6 / min(wide, high)
+    steps = [(i / rings * (1 - soft), lift) for i in range(1, rings + 1)] + [(1 - soft + soft * math.sin(math.radians(a)), lift * math.cos(math.radians(a))) for a in (30, 55, 75)] + [(1.0, -0.004), (1.0, -0.014)]
+    loops = [[vert(u * t, v * t, lifted) for u, v in (rim(k / seg * math.tau) for k in range(seg))] for t, lifted in steps]
+    for k in range(seg):
+        bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+    return _add(bm, color, gloss)
+
+
 def stroke(skin, points, thickness, color=INK, out=0.001, gloss=False, high=0.6):
-    """겉면에 수놓은 선. points는 앞면의 (x, z)이고, (x, y, z)를 주면 그 자리에서 가까운 겉면에 놓는다.
-    가장자리는 겉면 아래로 파묻히고 가운데만 thickness의 high배만큼 도톰하다."""
+    """겉면에 얹은 도톰한 선. points는 앞면의 (x, z)이고, (x, y, z)를 주면 그 자리에서 가까운 겉면에 놓는다.
+    가장자리는 겉면 아래로 파묻히고 가운데만 굵기의 high배만큼 도톰하다. thickness에 여러 값을 주면 굵기가 고르게 바뀐다."""
+    widths = thickness if isinstance(thickness, (list, tuple)) else [thickness, thickness]
     placed = len(points[0]) == 3
     points = [Vector(p) if placed else Vector((p[0], 0, p[1])) for p in points]
     longest = max((b - a).length for a, b in zip(points, points[1:]))
@@ -372,11 +401,16 @@ def stroke(skin, points, thickness, color=INK, out=0.001, gloss=False, high=0.6)
     if len(points) > 2 or steps > 1:
         points = smooth(points, steps)
     line = [Vector(skin.at(*(skin.wrap(p) if placed else skin.front(p.x, p.z)))) for p in points]
+    def width(t):
+        place = min(max(t, 0.0), 0.9999) * (len(widths) - 1)
+        return widths[int(place)] + (widths[int(place) + 1] - widths[int(place)]) * (place - int(place))
+
+    first, final = widths[0], widths[-1]
     ways = [(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]).normalized() for i in range(len(line))]
     # 양끝은 둥글게 오므린다.
-    rows = [(line[0] - ways[0] * thickness * far, ways[0], size) for far, size in ((1.0, 0.12), (0.8, 0.6), (0.45, 0.89))]
-    rows += [(p, way, 1.0) for p, way in zip(line, ways)]
-    rows += [(line[-1] + ways[-1] * thickness * far, ways[-1], size) for far, size in ((0.45, 0.89), (0.8, 0.6), (1.0, 0.12))]
+    rows = [(line[0] - ways[0] * first * far, ways[0], size * first) for far, size in ((1.0, 0.12), (0.8, 0.6), (0.45, 0.89))]
+    rows += [(p, way, width(i / max(1, len(line) - 1))) for i, (p, way) in enumerate(zip(line, ways))]
+    rows += [(line[-1] + ways[-1] * final * far, ways[-1], size * final) for far, size in ((0.45, 0.89), (0.8, 0.6), (1.0, 0.12))]
     bm = bmesh.new()
     loops = []
     for middle, way, size in rows:
@@ -384,8 +418,8 @@ def stroke(skin, points, thickness, color=INK, out=0.001, gloss=False, high=0.6)
         side = way.cross(normal).normalized()
         loop = []
         for k in (-1.0, -0.72, 0.0, 0.72, 1.0):
-            spot = skin.wrap(middle + side * thickness * size * k * 1.12)
-            lift = -0.004 if abs(k) == 1 else out + thickness * high * size * math.sqrt(1 - k * k)
+            spot = skin.wrap(middle + side * size * k * 1.12)
+            lift = -0.004 if abs(k) == 1 else out + size * high * math.sqrt(1 - k * k)
             loop.append(bm.verts.new(skin.at(*spot) + skin.frame(*spot)[2] * lift))
         loops.append(loop)
     for a, b in zip(loops, loops[1:]):
