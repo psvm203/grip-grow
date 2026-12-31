@@ -74,7 +74,9 @@ func _ready() -> void:
 	_credit_label = _make_label(_money)
 	_doll_label = _make_label(self)
 	_dress()
-	Net.style_changed.connect(_dress)
+	Net.style_changed.connect(func() -> void:
+		_dress()
+		refresh())
 	Game.bag_changed.connect(refresh)
 	Game.upgraded.connect(func(_id: String) -> void: refresh())
 	refresh()
@@ -103,16 +105,17 @@ func refresh() -> void:
 	var bag := Game.level("bag")
 	var held := 0 if busy else Game.bag.size()
 	_show_money()
-	_bag.visible = not busy
+	var hidden := bag > 0 and Looks.hides_bag(Net.profile.style)
+	_bag.visible = not busy and not hidden
 	_doll_label.visible = held > 0
 	_doll_label.text = "%d개" % held
 	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 else null
 	for i in _load.size():
-		_load[i].visible = i < held and (bag > 0 or i == 0)
-		if _load[i].visible:
+		_load[i].visible = i < held and (bag > 0 or i == 0) and not hidden
+		if i < held:
 			Toys.set_doll(_load[i], Game.bag[held - 1 - i])
 	for i in 2:
-		_arms[i].visible = held > 0 if bag == 0 else i == 0 and not busy
+		_arms[i].visible = held > 0 if bag == 0 else i == 0 and not busy and not hidden
 	# 오른손에 돈을 들면 인형은 왼손으로만 안는다.
 	if _money_arm.visible:
 		_arms[1].visible = false

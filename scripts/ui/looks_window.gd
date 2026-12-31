@@ -3,7 +3,7 @@ extends GameWindow
 ## 캐릭터 꾸미기. 왼쪽의 캐릭터를 돌려 보며 모자, 머리, 얼굴, 안경, 옷과 색을 고른다. 고르면 바로 갈아입는다.
 
 const VIEW := Vector2i(380, 540)
-const TABS: Array[Array] = [["모자", "hat", "hat_color"], ["머리", "hair", "hair_color"], ["얼굴", "face", "skin"], ["안경", "glasses", ""], ["옷", "clothes", "clothes_color"]]
+const TABS: Array[Array] = [["모자", "hat", "hat_color"], ["머리", "hair", "hair_color"], ["얼굴", "face", "skin"], ["안경", "glasses", ""], ["옷", "clothes", "clothes_color"], ["가방", "bag", ""]]
 const COLUMNS := 4
 const CARD := Vector2(124, 134)
 const SWATCH := 58.0
@@ -87,6 +87,7 @@ func refresh() -> void:
 
 func _show_tab(which: int) -> void:
 	_tab = which
+	_avatar.show_bag = TABS[which][1] == "bag"
 	for i in _tabs.size():
 		Ui.paint_button(_tabs[i], Ui.PINK if i == which else Ui.LILAC)
 	Ui.clear(_options)
@@ -121,8 +122,11 @@ func _card_of(field: String, which: int) -> Button:
 	button.add_theme_font_size_override("font_size", 18)
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, PICKED.darkened(0.12) if picked else Ui.INK)
-	if shape[0]:
-		button.icon = Ui.texture("look_" + shape[0])
+	var picture := "look_" + str(shape[0]) if shape[0] else ""
+	if field == "bag":
+		picture = "up_bag_%d" % maxi(1, Game.level("bag")) if which == 0 else ""
+	if picture:
+		button.icon = Ui.texture(picture)
 		button.expand_icon = true
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP

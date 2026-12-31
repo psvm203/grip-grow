@@ -57,6 +57,9 @@ var profile := {"id": "", "name": "", "address": "", "style": {}}
 var profile_path := "user://profile.json"
 ## 방 주인에게 달라고 했지만 아직 받지 못한 인형 수.
 var asked := 0
+## 손님이 소품에서 스타를 마지막으로 받은 때: 번호 → 밀리초.
+const TIP_MSEC := 400
+var _tipped := {}
 
 ## 방 주인만 쓰는 값. 손님의 기록 이름과, 문을 두드린 뒤 들어오기를 기다리는 손님.
 var _members := {}
@@ -645,7 +648,7 @@ func _pass_hit(what: String, line: int, by: int) -> void:
 		stage.show_hit(what, line, by)
 
 
-func send_pose(place: Vector2, yaw: float, working: bool) -> void:
+func send_pose(place: Vector3, yaw: float, working: bool) -> void:
 	if role == Role.GUEST:
 		_pose.rpc_id(HOST_ID, place, yaw, working)
 	elif role == Role.HOST:
@@ -686,6 +689,28 @@ func _pass_wave(from: int, to: int) -> void:
 	_tell(_waved, [from, to])
 	if stage:
 		stage.show_wave(from, to)
+
+
+## 세게 달려가 다른 사람과 부딪쳤다. push는 상대가 날아가는 속도다.
+func bump(to: int, push: Vector3) -> void:
+	if role == Role.GUEST:
+		_bump.rpc_id(HOST_ID, to, push)
+	elif role == Role.HOST:
+		_pass_bump(HOST_ID, to, push)
+
+
+func _pass_bump(from: int, to: int, push: Vector3) -> void:
+	_tell(_bumped, [from, to, push])
+	if stage:
+		stage.show_bump(from, to, push)
+
+
+## 소품에서 나온 스타를 받는다. 금액은 방 주인이 정한다.
+func tip() -> void:
+	if role == Role.GUEST:
+		_tip.rpc_id(HOST_ID)
+	else:
+		Game.take_tip()
 
 
 func send_machine(key: String, data: PackedByteArray) -> void:
@@ -734,7 +759,7 @@ static func _is_doll(doll: int) -> bool:
 ## 가게 안의 위치로 바꾼다.
 static func _inside(at: Vector3) -> Vector3:
 	var room := Shop.bounds(Game.level("shop"))
-	return at.clamp(Vector3(room.position.x, 0, room.position.y), Vector3(room.end.x, 4, room.end.y)) if at.is_finite() else Vector3.ZERO
+	return at.clamp(Vector3(room.position.x, 0, room.position.y), Vector3(room.end.x, Shop.SKY, room.end.y)) if at.is_finite() else Vector3.ZERO
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -887,12 +912,11 @@ func _look(look: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _pose(place: Vector2, yaw: float, working: bool) -> void:
+func _pose(place: Vector3, yaw: float, working: bool) -> void:
 	var id := _asker()
 	if id == 0 or not place.is_finite() or not is_finite(yaw):
 		return
-	var room := Shop.bounds(Game.level("shop"))
-	place = place.clamp(room.position, room.end)
+	place = _inside(place)
 	if stage:
 		stage.show_pose(id, place, yaw, working)
 	for other: int in _members:
@@ -1092,6 +1116,28 @@ func _waved(from: int, to: int) -> void:
 		stage.show_wave(from, to)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _bump(to: int, push: Vector3) -> void:
+	var id := _asker()
+	if id and people.has(to) and to != id and push.is_finite():
+		_pass_bump(id, to, push.limit_length(Player.FARTHEST_PUSH))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _bumped(from: int, to: int, push: Vector3) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_bump(from, to, push)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _tip() -> void:
+	var id := _asker()
+	# 소품은 한참 쉬어야 다시 스타를 내므로, 이보다 자주 오는 부탁은 받지 않는다.
+	if id and Time.get_ticks_msec() - _tipped.get(id, -TIP_MSEC) >= TIP_MSEC:
+		_tipped[id] = Time.get_ticks_msec()
+		Game.take_tip()
+
+
 @rpc("authority", "call_remote", "reliable")
 func _friend_look(id: int, look: Dictionary) -> void:
 	if role == Role.GUEST and stage:
@@ -1099,7 +1145,7 @@ func _friend_look(id: int, look: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
-func _friend_pose(id: int, place: Vector2, yaw: float, working: bool) -> void:
+func _friend_pose(id: int, place: Vector3, yaw: float, working: bool) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_pose(id, place, yaw, working)
 

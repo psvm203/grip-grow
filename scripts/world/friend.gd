@@ -16,6 +16,8 @@ var _track: Array[Array] = []
 var _yaw := 0.0
 var _speed := 0.0
 var _jelly: Jelly
+## 위아래로 움직이는 빠르기(m/s). 떠오르면 제트부츠가 불꽃을 뿜는다.
+var _rise := 0.0
 
 
 static func create(person: Dictionary) -> Friend:
@@ -68,10 +70,14 @@ func hit() -> void:
 	Effects.burst(self, global_position + Vector3(0, 1.0, 0), Color("ffe28a"), 10, "sparkle", 2.4, 0.16)
 
 
-func move_to(place: Vector2, yaw: float, working: bool) -> void:
+## 부딪쳐 날아간다. 위치는 그 사람이 보내 준다.
+func tumble() -> void:
+	avatar.tumble()
+
+
+func move_to(at: Vector3, yaw: float, working: bool) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	avatar.working = working
-	var at := Vector3(place.x, 0, place.y)
 	if _track.is_empty() or (_track[-1][1] as Vector3).distance_to(at) > JUMP:
 		_track = [[now, at, yaw]]
 		position = at
@@ -110,5 +116,9 @@ func _process(delta: float) -> void:
 	else:
 		position = _track[0][1]
 		_yaw = _track[0][2]
-	_speed = lerpf(_speed, position.distance_to(before) / maxf(delta, 0.001), 1.0 - exp(-delta * 16.0))
-	avatar.animate(delta, _yaw, _speed)
+	var weight := 1.0 - exp(-delta * 16.0)
+	var step := (position - before) / maxf(delta, 0.001)
+	_speed = lerpf(_speed, Vector2(step.x, step.z).length(), weight)
+	_rise = lerpf(_rise, step.y, weight)
+	avatar.airborne = position.y > 0.05
+	avatar.animate(delta, _yaw, _speed, clampf(_rise / 2.0, 0.0, 1.0))

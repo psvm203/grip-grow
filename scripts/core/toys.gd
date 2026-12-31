@@ -155,8 +155,9 @@ static func _polish(node: MeshInstance3D, index: int) -> void:
 	lights.scale_amount_curve = swell
 	lights.color = Color("fff3b8")
 	if _twinkle == null:
-		_twinkle = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.34)
-		# 별빛의 크기를 인형의 크기에 맞춘다.
+		_twinkle = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.34).duplicate()
+		# 별빛의 크기를 인형의 크기에 맞춘다. 다른 반짝이와 함께 쓰는 재질은 건드리지 않는다.
+		_twinkle.material = _twinkle.material.duplicate()
 		(_twinkle.material as StandardMaterial3D).billboard_keep_scale = true
 	lights.mesh = _twinkle
 	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -9,7 +9,7 @@ const TURN := 14.0
 ## 함께하는 사람을 구분하는 이름표의 색.
 const COLORS: Array[Color] = [Color("ff9fbd"), Color("f2c84b"), Color("8fd46a"), Color("5fcfd8")]
 ## 왕관과 모자(머리 꼭대기) 사이의 틈.
-const CROWN_GAP := 0.05
+const CROWN_GAP := 0.07
 const CROWN_SIZE := 0.62
 ## 제트부츠가 불꽃을 뿜는 단계.
 const JET := 5
@@ -28,6 +28,16 @@ var working := false
 var audible := false
 ## 신발과 가방을 보여 줄지. 꾸미기 창에서는 옷을 가리지 않게 벗는다.
 var geared := true
+## 신발은 벗었어도 가방은 보여 줄지. 꾸미기 창에서 가방을 숨길지 고를 때 쓴다.
+var show_bag := false:
+	set(value):
+		show_bag = value
+		refresh()
+## 바닥에서 떨어져 있는지. 떠 있는 동안에는 발소리를 내지 않는다.
+var airborne := false
+## 부딪쳐 날아가며 도는 시간(초).
+const TUMBLE := 0.9
+var _tumble := 0.0
 ## 그림자만 보여 줄지.
 var only_shadow := false:
 	set(value):
@@ -54,6 +64,7 @@ var _flames: Array[MeshInstance3D] = []
 var _sparks: CPUParticles3D
 var _glow: OmniLight3D
 var _burn := 0.0
+var _rising := 0.0
 var _phase := 0.0
 var _step_sign := 1.0
 
@@ -203,7 +214,7 @@ func wear(looks: Dictionary) -> void:
 		if not bare:
 			_legs[i].add_child(Looks.model("trouser", Looks.outfit_color(style, 1)))
 		_legs[i].add_child(Looks.model("skin_leg" if bare else "skin_foot", skin))
-	_shade()
+	refresh()
 
 
 ## 이름표를 띄울 높이. 모자와 왕관에 가려지지 않게 한다.
@@ -255,15 +266,16 @@ func refresh() -> void:
 	for i in 2:
 		_shoes[i].mesh = Toys.mesh("player/shoe_%d" % shoes) if shoes > 0 else null
 	_board.visible = shoes == 4
-	var bag := Game.level("bag") if geared else 0
-	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 else null
+	var bag := Game.level("bag") if geared or show_bag else 0
+	# 꾸미기에서 가방을 숨기면 가방과 그 위의 인형을 함께 감춘다.
+	var hidden := bag > 0 and Looks.hides_bag(style)
+	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 and not hidden else null
 	# 맨손이면 앞으로 안고, 가방이 있으면 가방 위로 고개를 내민다.
 	for i in _load.size():
 		var toy := _load[i]
-		toy.visible = i < dolls.size() and (bag > 0 or i == 0)
-		if not toy.visible:
-			continue
-		Toys.set_doll(toy, dolls[i])
+		toy.visible = i < dolls.size() and (bag > 0 or i == 0) and not hidden
+		if i < dolls.size():
+			Toys.set_doll(toy, dolls[i])
 		if bag == 0:
 			toy.position = Vector3(0, HIP + 0.12, 0.3)
 			toy.scale = Vector3.ONE * 0.36
@@ -292,8 +304,13 @@ func _shade() -> void:
 				extra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## yaw는 바라보는 방향, moving은 걷는 빠르기(m/s).
-func animate(delta: float, yaw: float, moving: float) -> void:
+## 부딪쳐 날아가는 동안 몸이 뒤로 빙글 돈다.
+func tumble() -> void:
+	_tumble = TUMBLE
+
+
+## yaw는 바라보는 방향, moving은 걷는 빠르기(m/s), thrust는 제트부츠로 떠오르는 힘(0~1)이다.
+func animate(delta: float, yaw: float, moving: float, thrust := 0.0) -> void:
 	rotation.y = lerp_angle(rotation.y, yaw + PI, minf(1.0, TURN * delta))
 	var time := Time.get_ticks_msec() / 1000.0
 	var level := Game.level("speed")
@@ -310,7 +327,7 @@ func animate(delta: float, yaw: float, moving: float) -> void:
 		_phase = 0.0
 	else:
 		_phase += moving * delta * (2.6 if level < 3 else 1.5)
-		if amount > 0.3 and signf(sin(_phase)) != _step_sign:
+		if amount > 0.3 and not airborne and signf(sin(_phase)) != _step_sign:
 			_step_sign = signf(sin(_phase))
 			if audible:
 				Sfx.play(STEPS[level])
@@ -337,8 +354,23 @@ func animate(delta: float, yaw: float, moving: float) -> void:
 	_board.position.y = -0.1
 	_crown.rotation.y += delta * 1.2
 	# 앞으로 숙이면 왕관도 머리 위에 떠 있게 함께 옮긴다.
-	_crown.position = Vector3(0, _top * cos(_torso.rotation.x) + CROWN_GAP + sin(time * 2.5) * 0.015, _top * sin(_torso.rotation.x))
-	_fire(delta, amount if level == JET else 0.0)
+	_crown.position = Vector3(0, _top * _torso.scale.y * cos(_torso.rotation.x) + CROWN_GAP + sin(time * 2.5) * 0.015, _top * sin(_torso.rotation.x))
+	_fire(delta, maxf(amount, thrust) if level == JET else 0.0)
+	_rising = lerpf(_rising, thrust, 1.0 - exp(-delta * 8.0))
+	_roll(delta)
+
+
+## 두 바퀴를 돌고 똑바로 선다. 몸의 가운데를 축으로 돈다.
+func _roll(delta: float) -> void:
+	if _tumble <= 0.0:
+		return
+	_tumble = maxf(0.0, _tumble - delta)
+	var turn := -TAU * 2.0 * (1.0 - pow(_tumble / TUMBLE, 1.6)) if _tumble > 0.0 else 0.0
+	rotation.x = turn
+	# 가운데(높이 0.6)가 제자리에 있게 발밑의 원점을 옮긴다.
+	var middle := Vector3(0, 0.6, 0)
+	var offset := middle - Basis.from_euler(Vector3(turn, rotation.y, 0)) * middle
+	position = Vector3(offset.x, offset.y, offset.z) if _tumble > 0.0 else Vector3.ZERO
 
 
 ## 달리는 동안 제트부츠에서 파란 불꽃을 뿜는다.
@@ -355,7 +387,7 @@ func _fire(delta: float, amount: float) -> void:
 			continue
 		var long := FLAME * (0.35 + 0.65 * _burn)
 		# 밑창에서 뒤쪽 아래로 뿜는다.
-		var way := Vector3(0, -0.34, -1.0).normalized()
+		var way := Vector3(0, -0.34 - 1.6 * _rising, -1.0 + 0.75 * _rising).normalized()
 		var from := _legs[i].transform * Vector3(0, -0.27, -0.03)
 		var turn := Basis(Quaternion(Vector3.DOWN, way))
 		_flames[i].transform = Transform3D(turn.scaled_local(Vector3(1.0, long, 1.0)), from + way * long * 0.5)

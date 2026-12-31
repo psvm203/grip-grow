@@ -3,6 +3,7 @@ extends GameWindow
 ## 소리, 화면, 저장 설정.
 
 signal restart_requested
+signal title_requested
 
 var _music: HSlider
 var _sound: HSlider
@@ -10,6 +11,7 @@ var _look: HSlider
 ## 켜고 끄는 단추: 설정 이름 → 단추.
 var _switches := {}
 var _erase: Button
+var _title: Button
 var _confirming := false
 
 
@@ -31,6 +33,9 @@ func _ready() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(space)
+	_title = Ui.button("타이틀로", Ui.MINT, 22)
+	_title.pressed.connect(func() -> void: title_requested.emit())
+	buttons.add_child(_title)
 	var quit := Ui.button("저장하고 끝내기", Ui.SKY, 22)
 	quit.pressed.connect(func() -> void: Game.quit())
 	buttons.add_child(quit)
@@ -103,8 +108,16 @@ func refresh() -> void:
 		Ui.paint_button(_switches[key], Ui.MINT if Game.settings[key] else Color("cfc4d6"))
 	_confirming = false
 	_erase.text = "새로하기"
-	# 함께하는 동안에는 가게를 지울 수 없다.
-	_erase.visible = not Net.is_online()
+	# 함께하는 동안에는 가게를 지울 수 없다. 제목 화면에는 새로하기가 따로 있다.
+	_erase.visible = Game.started and not Net.is_online() and not Game.practicing
+	_title.visible = Game.started
+
+
+func close() -> void:
+	# 가게를 열기 전에는 저장하지 않으므로, 바꾼 설정만 따로 적어 둔다.
+	if visible and not Game.started:
+		Game.save_settings()
+	super()
 
 
 func _ask_erase() -> void:

@@ -7,6 +7,8 @@ signal closed
 var body: VBoxContainer
 var title_row: HBoxContainer
 var _card: PanelContainer
+## 창이 놓이는 자리. 비어 있으면 화면 한가운데에 놓는다.
+var place := Vector2.INF
 
 
 func setup(title: String, icon_name: String, size_px: Vector2) -> void:
@@ -22,9 +24,12 @@ func setup(title: String, icon_name: String, size_px: Vector2) -> void:
 	add_child(shade)
 	_card = Ui.panel(Ui.PAPER, 34, 24, 24)
 	_card.custom_minimum_size = size_px
-	_card.set_anchors_preset(Control.PRESET_CENTER)
-	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	if place == Vector2.INF:
+		_card.set_anchors_preset(Control.PRESET_CENTER)
+		_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	else:
+		_card.position = place
 	add_child(_card)
 	body = Ui.column(14)
 	_card.add_child(body)

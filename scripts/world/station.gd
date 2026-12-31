@@ -13,6 +13,7 @@ var icon := ""
 var progress := -1.0
 ## 설비의 몸통. 연출에서 흔들거나 누를 때 쓴다.
 var model: MeshInstance3D
+var _title: Label3D
 
 var _pad_mesh: MeshInstance3D
 var _pad_material: StandardMaterial3D
@@ -32,7 +33,21 @@ static func create(kind_name: String, model_path: String, title: String, size: V
 		label.position = Vector3(0, title_height, 0.3)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		station.add_child(label)
+		station._title = label
+		station._lift_title()
 	return station
+
+
+## 업그레이드하면 몸통을 새 모습으로 바꾼다. 연출이 붙잡고 있는 노드는 그대로 둔다.
+func set_model(path: String) -> void:
+	model.mesh = Toys.mesh(path)
+	_lift_title()
+
+
+## 귀나 굴뚝처럼 위로 솟은 것이 이름을 가리지 않게 올린다.
+func _lift_title() -> void:
+	if model:
+		_title.position.y = maxf(_title.position.y, model.mesh.get_aabb().end.y + 0.18)
 
 
 func add_collider(size: Vector3) -> void:

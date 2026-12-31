@@ -7,6 +7,7 @@ extends Node3D
 const LOOKS := {
 	"claw": ["rabbit", Color("ff9fbd"), Vector2(0.06, 0.09)], "push": ["pudding", Color("8fe0c0"), Vector2(0.13, 0)],
 	"clip": ["penguin", Color("9fd0ff"), Vector2(0.07, 0)], "gun": ["frog", Color("c4b0ff"), Vector2(-0.035, -0.02)],
+	"dart": ["windup", Color("ff9f9f"), Vector2(0.07, 0)], "bowl": ["gummy", Color("e3b3f0"), Vector2(0.07, 0)],
 	"yut": ["sapsal", Color("ffcf7a"), Vector2(0.08, 0)], "hoop": ["soccer", Color("ffab8a"), Vector2(0.07, 0)],
 }
 const CAP := 1.16

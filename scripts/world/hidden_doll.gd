@@ -10,7 +10,7 @@ const PEEK := 0.5
 ## 숨지 않는 소품. 가늘거나 구석에 있어 찾기 어렵다.
 const BARE := ["lamp_post", "rocket"]
 ## 높거나 가는 소품에서는 위가 아니라 옆으로 고개를 내민다.
-const SLIM := ["mannequin", "pencils", "balloon_cart", "fountain"]
+const SLIM := ["mannequin", "balloon_cart", "lollipop_tree", "candy_cane", "fountain"]
 
 var id := 0
 var leaving := false

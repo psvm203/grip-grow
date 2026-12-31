@@ -94,7 +94,17 @@ func in_the_way(at: Vector3) -> bool:
 	if game.current:
 		var place: Vector3 = game.current.to_local(at)
 		return absf(place.x) < 1.3 and place.z > 0.0 and place.z < 3.8
-	return at.distance_to(game.player.global_position) < 0.8
+	return at.distance_to(game.player.global_position) < 0.45
+
+
+## 부딪힐 수 있는 사람들의 [번호, 위치]. 기계를 조작하는 사람은 그 자리에 가려져 있으므로 뺀다.
+func crowd() -> Array[Array]:
+	var list: Array[Array] = []
+	for id: int in friends:
+		var friend: Friend = friends[id]
+		if friend.visible and not friend.avatar.working:
+			list.append([id, friend.global_position])
+	return list
 
 
 func _send_me() -> void:
@@ -198,7 +208,7 @@ func show_machine(key: String, data: PackedByteArray) -> void:
 
 
 # ------------------------------------------------------------------ 받은 소식 보여 주기
-func show_pose(id: int, place: Vector2, yaw: float, working: bool) -> void:
+func show_pose(id: int, place: Vector3, yaw: float, working: bool) -> void:
 	var friend := _friend(id)
 	if friend:
 		friend.move_to(place, yaw, working)
@@ -245,6 +255,21 @@ func show_wave(from: int, to: int) -> void:
 		game.hud.toast("%s 님이 톡!" % Net.name_of(from), Net.color_of(from))
 	elif from == Net.my_id():
 		Sfx.play("squeeze", -4.0)
+
+
+## from이 달려와 to와 부딪쳤다. 부딪친 두 사람은 저마다의 게임에서 날아가고, 나머지 화면에서는 빙글 도는 모습을 보여 준다.
+func show_bump(from: int, to: int, push: Vector3) -> void:
+	if to == Net.my_id():
+		game.player.launch(push)
+	for id: int in [from, to]:
+		if friends.has(id):
+			(friends[id] as Friend).tumble()
+	var someone: Node3D = friends.get(to, friends.get(from))
+	if someone:
+		var at := someone.global_position + Vector3(0, 0.9, 0)
+		Effects.burst(game.world, at, Color("ffe28a"), 26, "sparkle", 4.0, 0.3)
+		Sfx.play("bonk", -clampf(at.distance_to(game.player.global_position) - 3.0, 0.0, 16.0), 0.7)
+		Sfx.play("bounce", -clampf(at.distance_to(game.player.global_position) - 3.0, 0.0, 16.0), 1.2)
 
 
 ## 바라보고 있는 사람의 번호. 없으면 0.

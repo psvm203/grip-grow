@@ -242,7 +242,7 @@ func _run(delta: float) -> void:
 
 
 func _is_full() -> bool:
-	return Game.tray(TRAY).size() >= Data.TURTLE_LOAD
+	return Game.tray(TRAY).size() >= Data.TURTLE_LOAD[Game.level("turtle_load")]
 
 
 ## 먼저 인형이 가장 많이 쌓인 기계로 가고, 그다음부터는 가까운 기계에 들른다.
