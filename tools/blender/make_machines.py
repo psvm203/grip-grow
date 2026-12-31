@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
+from clay import Clay, shade
 from lib import *  # noqa: F403
 from faces import *  # noqa: F403
 
@@ -178,59 +179,106 @@ def hoop_cabinet():
 
 
 # ---------------------------------------------------------------- 움직이는 부품
-def claw_hub(face=None):
-    cyl((0, 0, 0.17), 0.13, 0.2, "#ff9fbd", bevel=0.05)
-    cyl((0, 0, 0.05), 0.105, 0.08, METAL, bevel=0.03, gloss=True)
-    cyl((0, 0, 0.31), 0.045, 0.1, METAL, bevel=0.015, gloss=True)
-    ring((0, 0, 0.108), 0.128, 0.014, WHITE, sides=6)
-    if face:
-        face()
-        return
-    skin = Skin((0, 0, 0.17), (0.131, 0.131, 0.1), puffy(6))
-    for side in (-1, 1):
-        bead(skin, side * 0.046, 0.024, 0.02)
-        patch(skin, side * 0.08, -0.008, 0.017, 0.012, "#ff7fa0", lift=0.003, seg=16, rings=2)
-    lips(skin, -0.012, 0.022, "smile", line=0.22)
+# 집게 머리는 인형처럼 크게 빚은 뒤 이만큼 줄인다.
+HUB = 0.27
 
 
-def _sad_face():
-    """눈을 질끈 감고(> <) 눈물을 흘리는 얼굴."""
+def claw_hub(mood=""):
+    """집게의 머리. 둥근 귀가 달린 분홍 솜인형이고, 다리가 달린 받침(claw_collar) 위에 앉는다. 원점은 받침의 바닥이다."""
+    first = len(lib._parts)
+    fur, cream = "#ff9fbd", "#ffe3ea"
+    head = Clay(fur, 0.06, cell=0.026)
+    head.egg((0, 0, 0.66), (0.5, 0.46, 0.41), taper=-0.1)
     for side in (-1, 1):
-        inner, outer = side * 0.03, side * 0.066
-        tube([(outer, -0.122, 0.232), (inner, -0.137, 0.214), (outer, -0.122, 0.196)], 0.0055, INK, gloss=True, sides=6)
-        ball((side * 0.074, -0.118, 0.158), (0.013, 0.009, 0.019), "#7cc8ff", gloss=True, seg=10)
-        ball((side * 0.074, -0.117, 0.177), (0.006, 0.005, 0.011), "#7cc8ff", gloss=True, seg=8)
-    ball((0, -0.128, 0.138), (0.024, 0.01, 0.017), "#b8405e", gloss=True, seg=12)
+        # 볼은 통통하고 두 귀는 높이가 조금 다르다.
+        head.egg((side * 0.25, -0.2, 0.52), (0.22, 0.2, 0.17))
+        head.limb([(side * 0.33, 0.04, 0.95), (side * 0.375, 0.03, 1.045 + side * 0.012)], [0.12, 0.135], blend=0.05, flat=(1, 0.6, 1), sew=0.0)
+        head.egg((side * 0.375, -0.055, 1.045 + side * 0.012), (0.075, 0.03, 0.075), cream, blend=0.01)
+    head.egg((0, -0.37, 0.535), (0.17, 0.11, 0.115), cream, blend=0.02)
+    head.build()
+    face = head.face((0, 0, 0.62))
+    if mood == "sad":
+        _sad_face(face)
+    elif mood == "glad":
+        _glad_face(face)
+    else:
+        beads(face, 0.2, 0.05, 0.043)
+        blush(face, 0.3, -0.055, 0.062, "#ff7fa3")
+        nose(face, -0.045, 0.036, "#c9506f", "heart")
+        lips(face, -0.125, 0.062, "w", line=0.2)
+    # 턱 밑에 두른 솜 목걸이
+    ring((0, 0, 0.3), 0.4, 0.085, WHITE, scale=(1, 0.96, 0.85), seg=40, sides=14)
+    parts = lib._parts[first:]
+    shade(parts)
+    for item in parts:
+        item.data.transform(lib.Matrix.Scale(HUB, 4))
+    # 줄을 매는 고리
+    cyl((0, 0, 0.292), 0.03, 0.036, METAL, bevel=0.01, gloss=True, seg=24)
+
+
+def _drops(face, spots):
+    """볼을 타고 흐르는 눈물. spots는 [x, z, 크기]들이다."""
+    for x, z, size in spots:
+        patch(face, x, z, size, size * 1.3, "#7cc8ff", lift=size * 0.55, gloss=True, seg=20, rings=4,
+              outline=lambda a: (math.cos(a) * (1 - 0.55 * max(0.0, math.sin(a))), math.sin(a)))
+
+
+def _sad_face(face):
+    """눈썹을 늘어뜨리고 으앙 우는 얼굴"""
+    brow(face, 0.2, 0.17, 0.066, -24, 0.017, "#b8476a")
+    shut(face, 0.2, 0.045, 0.078, "down", line=0.24, turn=-16)
+    blush(face, 0.31, -0.075, 0.06, "#ff7fa3")
+    nose(face, -0.03, 0.034, "#c9506f", "heart")
+    # 아래로 처진 입
+    patch(face, 0, -0.17, 0.085, 0.085, "#93405a", lift=0.004, gloss=True, seg=30, rings=4, base=0.002,
+          outline=lambda a: (math.cos(a), math.sin(a) * (0.8 if math.sin(a) > 0 else 0.22)))
+    patch(face, 0, -0.17, 0.046, 0.026, "#ff8fa3", lift=0.006, seg=18, rings=3, at=(0, 0.004), base=0.004)
+    _drops(face, ((-0.235, -0.06, 0.045), (0.24, -0.045, 0.045), (-0.262, -0.185, 0.034)))
 
 
 def claw_hub_sad():
-    claw_hub(_sad_face)
+    claw_hub("sad")
 
 
-def _glad_face():
-    """눈을 감고 활짝 웃는 얼굴."""
-    for side in (-1, 1):
-        arc((side * 0.05, -0.127, 0.186), 0.018, 0.0055, INK, 20, 160)
-        ball((side * 0.084, -0.106, 0.155), (0.022, 0.011, 0.013), "#ff6f94", seg=8)
-    ball((0, -0.128, 0.155), (0.026, 0.01, 0.022), "#b8405e", gloss=True, seg=12)
-    ball((0, -0.134, 0.146), (0.015, 0.008, 0.009), "#ff9fb5", gloss=True, seg=8)
+def _glad_face(face):
+    """눈웃음을 짓고 활짝 웃는 얼굴"""
+    shut(face, 0.2, 0.05, 0.075, "up", line=0.24)
+    blush(face, 0.31, -0.05, 0.075, "#ff6f98")
+    nose(face, -0.03, 0.036, "#c9506f", "heart")
+    lips(face, -0.115, 0.09, "laugh")
 
 
 def claw_hub_glad():
-    claw_hub(_glad_face)
+    claw_hub("glad")
+
+
+def claw_collar():
+    """다리가 달리는 받침"""
+    cyl((0, 0, 0.045), 0.098, 0.075, METAL, bevel=0.03, gloss=True, seg=36)
+
+
+def claw_top():
+    """아이콘에 쓰는, 받침까지 있는 집게 머리"""
+    claw_hub()
+    claw_collar()
+
+
+# 집게 다리의 가운데 선(앞뒤, 높이). 게임의 ClawMachine.FINGER와 같다(앞뒤는 부호가 반대).
+CLAW_LINE = ((0, 0), (-0.062, -0.014), (-0.106, -0.062), (-0.121, -0.14), (-0.112, -0.222), (-0.08, -0.3), (-0.03, -0.358))
 
 
 def claw_finger():
-    """원점은 허브에 연결되는 관절, -Y로 벌어지고 아래로 오므려진다."""
-    points = [(0, 0, 0), (0, -0.12, -0.04), (0, -0.19, -0.13), (0, -0.19, -0.24), (0, -0.12, -0.33), (0, -0.05, -0.37)]
-    tube(points, 0.022, METAL, gloss=True, sides=10)
-    ball((0, 0, 0), (0.034,) * 3, "#ff9fbd", gloss=True, seg=10)
-    ball((0, -0.06, -0.36), (0.05, 0.05, 0.022), "#ff9fbd", rot=(-32, 0, 0), seg=12)
+    """둥글게 휜 다리 하나. 원점은 머리에 연결되는 관절이고, -Y로 벌어졌다가 아래로 오므려진다."""
+    line = smooth([(0, y, z) for y, z in CLAW_LINE], 8)
+    tube(line, 0.021, METAL, gloss=True, sides=18, taper=lambda t: 1.0 - 0.1 * t)
+    ball((0, 0, 0), (0.033,) * 3, "#ff9fbd", gloss=True, seg=24)
+    # 인형을 받치는 끝에는 도톰한 고무 장갑을 끼운다.
+    tube(line[-16:], 0.03, "#ff8fb1", gloss=True, sides=18, taper=lambda t: 0.86 + 0.42 * t ** 1.5)
 
 
 def claw_trolley():
-    box((0, 0, 0), (0.34, 0.3, 0.1), "#ff9fbd", 0.04)
-    cyl((0, 0, -0.07), 0.07, 0.06, METAL, bevel=0.015, gloss=True)
+    box((0, 0, 0), (0.24, 0.24, 0.06), "#ff9fbd", 0.028)
+    cyl((0, 0, -0.035), 0.05, 0.03, METAL, bevel=0.01, gloss=True)
 
 
 def magnet():
@@ -612,7 +660,7 @@ def drawer():
 JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold, contest_bell,
     wheel_disc, wheel_stand, wheel_pointer,
-    claw_hub, claw_hub_sad, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
+    claw_hub, claw_hub_sad, claw_hub_glad, claw_collar, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
     pin_arrow, gun, cork, joystick, clerk_stool, clerk_cap,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,
     hoop_board, hoop_rim, basketball, hoop_spring,

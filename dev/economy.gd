@@ -230,7 +230,7 @@ func _run() -> void:
 		Game._income_factor = -1.0
 		order.append(pick)
 		if pick == "shop":
-			shop_times.append("%s %.0f분(인형 %d)" % [Data.SHOPS[l("shop")], minutes, dolls])
+			shop_times.append("%s %.0f분(인형 %d개, 하나에 %s)" % [Data.SHOPS[l("shop")], minutes, dolls, Data.short(Game.mean_price())])
 		if verbose:
 			print("%6.1f분 %-12s %d  대기 %4.1f분  인형 %6d (%5.1f/분) 수입 %s/분  주로 %s" % [
 				minutes, pick, l(pick), spent, dolls, now.dolls, Data.short(now.income), now.best])

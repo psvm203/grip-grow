@@ -29,6 +29,7 @@ const COUNTER_AT := Vector3(13.3, 0, 5.6)
 const RIGHT_SIDE := 10.0
 const WITHDRAW_TIME := 1.0
 const EYE := 1.5
+const FOV := 62.0
 ## 친구를 다시 건드릴 수 있을 때까지의 시간(밀리초).
 const WAVE_REST := 450
 const LOOK_SPEED := 0.0022
@@ -87,9 +88,9 @@ var _view_fov := 60.0
 var _view_blend := 1.0
 var _view_time := 1.0
 var _withdraw := 0.0
-var _exchange := 0.0
-## 교환기에 넣은 돈 전체(원). 진행도를 보여 줄 때 쓴다.
-var _exchange_total := 0
+## 크레딧으로 바꾸는 진행도(0~1)와 걸리는 시간(초). 바꾸지 않을 때는 진행도가 음수다.
+var _exchange := -1.0
+var _exchange_time := 1.0
 ## 들고 있는 지폐 한 장의 금액.
 var _note := 0
 var _flying_bill: Bill
@@ -217,7 +218,7 @@ func _rain_stars(count: int, at: Vector3) -> void:
 			Effects.fly(star, counter_show.wallet, 0.45, 0.1, func() -> void:
 				star.queue_free()
 				Sfx.play("star", 0.0, 1.0 + i * 0.04)
-				hud.bump("star"), TAU))
+				hud.bump(), TAU))
 
 
 func _play_music() -> void:
@@ -290,7 +291,8 @@ func pose() -> Array:
 
 ## 다른 사람에게 보여 줄 내 가방과 손.
 func look() -> Dictionary:
-	return {"dolls": Array(Game.bag_top()), "note": _note if Game.bill > 0 and Game.level("card") == 0 else 0}
+	var has_card := Game.level("card") > 0
+	return {"dolls": Array(Game.bag_top()), "note": _note if Game.bill > 0 and not has_card else 0, "coin": 0 if has_card else Game.next_credit(Game.coins)}
 
 
 func belts() -> Dictionary:
@@ -378,25 +380,24 @@ func _gather_leftovers() -> void:
 ## ATM, 크레딧 교환기, 판매대의 연출을 붙인다.
 func _add_shows() -> void:
 	_note = Data.ATM_NOTES[Game.level("atm")][0]
-	_exchange_total = Game.exchange_left
+	_exchange = -1.0
 	atm_show = AtmShow.create(stations.atm.model)
 	stations.atm.add_child(atm_show)
 	exchange_show = ExchangeShow.create(stations.exchange.model)
-	exchange_show.wallet = _wallet_place.bind(Vector2(-0.7, 0.68), PI / 2)
+	exchange_show.wallet = _hands.credit_place
 	exchange_show.arrived.connect(func(_value: int, streak: int) -> void:
 		Sfx.play("coin", 0.0, 1.0 + minf(streak, 16) * 0.045)
-		hud.bump("credit")
-		Game.learn("exchange"))
+		_hands.bump_credits())
 	stations.exchange.add_child(exchange_show)
 	counter_show = CounterShow.new()
-	counter_show.wallet = _wallet_place.bind(Vector2(-0.86, 0.86), 0.0)
+	counter_show.wallet = _wallet_place
 	counter_show.paid.connect(func(price: float) -> void:
 		_sold_sum += price
 		if not counter_show.muted:
 			Sfx.play("ching", 0.0 if _near_station() == stations.counter else -8.0))
 	counter_show.star_arrived.connect(func(streak: int) -> void:
 		Sfx.play("star", 0.0, 1.0 + minf(streak, 20) * 0.04)
-		hud.bump("star"))
+		hud.bump())
 	counter_show.hauled.connect(func(_count: int) -> void:
 		if is_instance_valid(_sale_label):
 			_sold_wait = 1.5
@@ -417,13 +418,11 @@ func _add_shows() -> void:
 	_on_hider()
 
 
-## 화면 왼쪽 위 지갑이 있는 곳. at은 화면 가운데가 0, 끝이 1인 좌표.
-## tilt만큼 눕혀서 납작한 동전도 앞면이 보이게 한다.
-func _wallet_place(at: Vector2, tilt: float) -> Transform3D:
+## 화면 왼쪽 위 지갑이 있는 곳.
+func _wallet_place() -> Transform3D:
 	var up := tan(deg_to_rad(camera.fov / 2.0)) * 0.7
 	var view := get_viewport().get_visible_rect().size
-	var spot := Vector3(at.x * up * view.x / view.y, at.y * up, -0.7)
-	return camera.global_transform * Transform3D(Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * 0.08), spot)
+	return camera.global_transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.08), Vector3(-0.86 * up * view.x / view.y, 0.86 * up, -0.7))
 
 
 func _apply_light(theme: Dictionary) -> void:
@@ -1038,6 +1037,8 @@ func _taken_text(key: String) -> String:
 
 
 func leave() -> void:
+	if _should_leave():
+		Game.learn("leave")
 	if mode == Mode.MACHINE or mode == Mode.DRAWER:
 		# 보고 있던 기계를 그대로 바라본 채 물러난다.
 		turn_view(current.global_rotation.y if current else cabinet.global_rotation.y, -0.12)
@@ -1056,10 +1057,16 @@ func leave() -> void:
 	_update_frozen()
 
 
+## 처음 뽑은 인형이 생겨 기계에서 나가는 법을 알려 줄 때인지.
+func _should_leave() -> bool:
+	return mode == Mode.MACHINE and current != null and conveyor == null and not Game.knows("leave") and not (Game.bag.is_empty() and Game.tray(current.key).is_empty())
+
+
 func _update_frozen() -> void:
 	player.frozen = mode != Mode.WALK or hud.open_window() != null
 	player.visible = mode != Mode.MACHINE and mode != Mode.DRAWER
-	_hands.visible = mode == Mode.WALK
+	_hands.visible = mode == Mode.WALK or mode == Mode.MACHINE
+	_hands.busy = mode == Mode.MACHINE
 	var walking := mode == Mode.WALK and hud.open_window() == null
 	hud.set_crosshair(walking)
 	if capture_mouse:
@@ -1146,7 +1153,7 @@ func _process(delta: float) -> void:
 	_run_atm(near, delta)
 	_run_exchanger(near, delta)
 	_run_counter(near, delta)
-	_update_bills()
+	_update_wallet()
 	_run_pickup(near, delta)
 	_feed_conveyor()
 	_flush_sales(delta)
@@ -1160,7 +1167,6 @@ func _process(delta: float) -> void:
 		if _contest_tick <= 5 and _contest_tick > 0:
 			Sfx.play("beep")
 	hud.stars_on_the_way = counter_show.pending
-	hud.credits_on_the_way = exchange_show.flying
 
 
 func _over_belt(at: Vector3) -> bool:
@@ -1169,11 +1175,14 @@ func _over_belt(at: Vector3) -> bool:
 
 func _run_atm(near: Station, delta: float) -> void:
 	var atm: Station = stations.atm
-	if near != atm or Game.bill > 0 or Game.level("card") > 0:
+	if near != atm or not Game.can_withdraw():
 		_withdraw = 0.0
 		atm_show.work(-1.0)
 		atm.progress = -1.0
-		atm.note = "신용카드가 있어서 인출하지 않아도 돼요" if Game.level("card") > 0 else "인출한 돈을 크레딧으로 바꿔 오세요"
+		if Game.level("card") > 0:
+			atm.note = "신용카드가 있어서 인출하지 않아도 돼요"
+		else:
+			atm.note = "인출한 돈을 크레딧으로 바꿔 오세요" if Game.bill > 0 else "손에 든 크레딧을 쓰면 다시 인출할 수 있어요"
 		return
 	_withdraw += delta / WITHDRAW_TIME
 	var notes: Array = Data.ATM_NOTES[Game.level("atm")]
@@ -1200,48 +1209,52 @@ func _to_hand(bills: Array[Bill]) -> void:
 	_flying_bill = bills[0]
 
 
-## 손에 든 지폐를 맞춘다. 날아오는 중인 지폐는 뺀다.
-func _update_bills() -> void:
-	var shown := not is_instance_valid(_flying_bill) and Game.level("card") == 0
-	_hands.show_bills(_note, _notes_left() if shown else 0)
+## 손에 든 지폐와 크레딧을 맞춘다. 교환기에 넣었거나 날아오는 중인 것은 뺀다.
+func _update_wallet() -> void:
+	var has_card := Game.level("card") > 0
+	_hands.show_bills(_note, 0 if has_card or _exchange >= 0.0 or is_instance_valid(_flying_bill) else _notes_left())
+	_hands.show_credits(0 if has_card else maxi(0, Game.coins - exchange_show.flying))
 
 
 func _notes_left() -> int:
 	return ceili(float(Game.bill) / _note)
 
 
-## 원 안에 들어가면 지폐를 모두 넣고, 그 뒤에는 어디에 있든 교환이 이어진다. 접시에 쌓인 크레딧은 원 안에 있을 때만 챙긴다.
+## 원 안에 들어가면 지폐를 모두 넣고, 다 바뀔 때까지 서 있으면 크레딧을 받는다. 그 전에 떠나면 지폐를 돌려받는다.
 func _run_exchanger(near: Station, delta: float) -> void:
 	var box: Station = stations.exchange
 	exchange_show.near = near == box
-	if near == box and Game.bill > 0 and Game.level("card") == 0:
-		var places: Array[Transform3D] = []
-		for i in _notes_left():
-			places.append(_hands.bill_place(i))
-		exchange_show.insert(_note, places)
-		_exchange_total = Game.exchange_left + Game.bill
-		var bonus := Game.insert_bill()
-		if bonus > 0:
-			exchange_show.burst(bonus)
-	if Game.exchange_left > 0:
-		_exchange += Data.EXCHANGE_RATE[Game.level("exchange")] * delta
-		while _exchange >= 1.0 and Game.exchange_left > 0:
-			_exchange -= 1.0
-			exchange_show.drop(Game.drop_credit())
-	else:
-		_exchange = 0.0
 	box.icon = ""
 	box.progress = -1.0
-	if Game.exchange_left > 0:
-		box.note = "교환하는 동안 다른 곳에 다녀와도 돼요"
-		box.progress = clampf(1.0 - float(Game.exchange_left) / _exchange_total, 0.0, 1.0)
-	elif Game.exchange_ready + exchange_show.flying > 0:
-		box.note = "+%d" % (Game.exchange_ready + exchange_show.flying)
+	if near == box and Game.bill > 0 and Game.level("card") == 0 and not is_instance_valid(_flying_bill):
+		if _exchange < 0.0:
+			var places: Array[Transform3D] = []
+			for i in _notes_left():
+				places.append(_hands.bill_place(i))
+			exchange_show.begin(_note, places, Game.exchange_coins())
+			_exchange = 0.0
+			_exchange_time = Game.exchange_time()
+		_exchange += delta / _exchange_time
+		exchange_show.work(_exchange)
+		box.note = "%s 교환 중" % Data.won(Game.bill)
+		box.progress = minf(_exchange, 1.0)
+		if _exchange >= 1.0:
+			_exchange = -1.0
+			var had := Game.coins
+			var bonus := Game.exchange()
+			exchange_show.finish(Game.coins - had, bonus)
+			Game.learn("exchange")
+		return
+	if _exchange >= 0.0:
+		_exchange = -1.0
+		_to_hand(exchange_show.cancel())
+	if exchange_show.flying > 0:
+		box.note = "+%d" % exchange_show.flying
 		box.icon = "ui_credit"
 	elif Game.level("card") > 0:
 		box.note = "신용카드가 있어서 바꾸지 않아도 돼요"
 	else:
-		box.note = "크레딧을 모두 챙겼어요" if Game.can_play() else "ATM에서 돈을 찾아 오세요"
+		box.note = "" if Game.can_play() or Game.bill > 0 else "ATM에서 돈을 찾아 오세요"
 
 
 func _run_counter(near: Station, delta: float) -> void:
@@ -1380,8 +1393,6 @@ func _next_goal() -> Array:
 		return [machine, "%s 앞에서 클릭하세요" % Data.MACHINES[machine_kind(machine)].name, machine_kind(machine)]
 	if Game.bill > 0:
 		return ["exchange", "크레딧 교환기에 지폐를 넣으세요", "exchange"]
-	if Game.exchange_left + Game.exchange_ready > 0:
-		return ["exchange", "크레딧 교환기에서 크레딧을 챙기세요", "exchange"]
 	return ["atm", "ATM에서 돈을 인출하세요", "atm"]
 
 
@@ -1435,6 +1446,10 @@ func _update_guide(near: Station) -> void:
 	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
 	if working and near.progress >= 0.0:
 		hint = ""
+	var leaving := _should_leave()
+	if leaving:
+		hint = "Esc를 눌러 기계에서 나가세요"
+	hud.point_leave(leaving)
 	hud.set_hint(hint, atan2(way.x, -way.z) if _guide.visible and hint == goal[1] else NAN)
 	hud.set_aimed(ready)
 	hud.point_upgrades(shopping and mode == Mode.WALK)
@@ -1458,7 +1473,7 @@ func _wanted_view() -> Transform3D:
 
 
 func _wanted_fov() -> float:
-	return {Mode.TITLE: 42.0, Mode.WALK: 62.0}.get(mode, 48.0)
+	return {Mode.TITLE: 42.0, Mode.WALK: FOV}.get(mode, 48.0)
 
 
 ## 지금 화면에서 새 시점까지 부드럽게 옮겨 간다.
@@ -1476,8 +1491,8 @@ func _rush(delta: float) -> void:
 	_wide = lerpf(_wide, RUSH_FOV * smoothstep(RUSH_FROM, Data.WALK_SPEED[-1], going.length()), weight)
 	var riding := Game.level("speed") >= 3
 	_lean = lerpf(_lean, -(Basis(Vector3.UP, -look_yaw) * going).x * LEAN if riding else 0.0, weight)
-	# 시야가 넓어져도 손과 가방은 같은 크기로 보이게 한다.
-	var stretch := tan(deg_to_rad(camera.fov + _wide) / 2.0) / tan(deg_to_rad(camera.fov) / 2.0)
+	# 시야가 바뀌어도 손과 가방은 같은 크기로 보이게 한다.
+	var stretch := tan(deg_to_rad(camera.fov + _wide) / 2.0) / tan(deg_to_rad(FOV) / 2.0)
 	_hands.scale = Vector3(stretch, stretch, 1.0)
 	camera.fov += _wide
 	camera.rotate_object_local(Vector3.BACK, _lean)

@@ -20,6 +20,7 @@ const SOUNDS := {
 	"claw_empty": [K + "toggle.ogg", 0.8, 0.03, -8.0],
 	"grab": [K + "tile-land.ogg", 0.9, 0.05, -4.0],
 	"drop": [K + "fall.ogg", 1.3, 0.05, -10.0],
+	"slip": [K + "tile-swap.ogg", 1.8, 0.12, -19.0],
 	"win": [K + "tile-match.ogg", 1.0, 0.03, -3.0],
 	"rod": [K + "tile-swap.ogg", 0.8, 0.05, -8.0],
 	"bonk": [K + "placement-a.ogg", 1.1, 0.08, -4.0],

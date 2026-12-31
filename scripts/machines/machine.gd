@@ -120,8 +120,7 @@ func _ready() -> void:
 	lamp.omni_attenuation = 0.8
 	add_child(lamp)
 	add_child(FeverLights.new())
-	_tray_label = Toys.label("", 0.2, Color.WHITE, Color("6b5a78"))
-	_tray_label.position = Vector3(-0.66, 0.72, 1.12)
+	_tray_label = Toys.label("", 0.16, Color.WHITE, Color("6b5a78"))
 	_tray_label.no_depth_test = true
 	add_child(_tray_label)
 	_build()
@@ -356,7 +355,9 @@ func update_tray() -> void:
 		_tray_nodes[i].visible = i < tray.size()
 		if i < tray.size():
 			Toys.set_doll(_tray_nodes[i], tray[i])
-	_tray_label.text = "%d개" % tray.size() if tray.size() > TRAY_SHOWN else ""
+	_tray_label.text = "%d개" % tray.size() if not tray.is_empty() else ""
+	# 셋까지는 한 줄로, 그보다 많으면 두 층으로 쌓이므로 그 위에 띄운다.
+	_tray_label.position = TRAY_AT + Vector3(0, 0.38 if tray.size() <= 3 else 0.56, 0.02)
 
 
 func _on_upgraded(id: String) -> void:

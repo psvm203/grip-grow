@@ -47,6 +47,7 @@ func _ready() -> void:
 			"shots": shots = value
 			"every": every = float(value)
 	Game.save_path = "user://playtest_%d.json" % skip
+	Net.profile_path = "user://playtest_profile.json"
 	Game.erase_save()
 	Game.saving_enabled = false
 	seed(5)
@@ -185,7 +186,7 @@ func _choose() -> void:
 	if _goal in Data.KINDS and _goal != _best_machine() and not Game.tray(_goal).is_empty():
 		_errand = time >= _next_errand
 		if not _errand:
-			_goal = _best_machine() if Game.can_play() else "exchange" if Game.bill + Game.exchange_left + Game.exchange_ready > 0 else "atm"
+			_goal = _best_machine() if Game.can_play() else "exchange" if Game.bill > 0 else "atm"
 		else:
 			_next_errand = time + 60.0 / main.machines.size()
 	if Game.bag.size() >= mini(Game.bag_size(), ENOUGH):
@@ -199,7 +200,7 @@ func _choose() -> void:
 func _done() -> bool:
 	match _goal:
 		"atm": return Game.bill > 0 or Game.level("card") > 0
-		"exchange": return Game.bill + Game.exchange_left + Game.exchange_ready == 0
+		"exchange": return Game.bill == 0
 		"counter": return Game.bag.is_empty()
 	if _errand:
 		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()

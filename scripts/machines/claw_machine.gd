@@ -6,11 +6,24 @@ enum State { MOVE, DOWN, CLOSE, UP, CARRY, OPEN }
 
 const EXIT := Vector2(-0.74, 0.55)
 const EXIT_EDGE := Vector2(-0.47, 0.29)
-const TOP := 2.1
-const REACH := 0.3
+const TOP := 2.07
 const DOLL := 0.29
 const BODY := 0.135
-const UPSET_TIME := 1.3
+## 우는 표정과 웃는 표정을 짓는 시간(초).
+const UPSET_TIME := 1.0
+const GLAD_TIME := 1.3
+## 다리가 머리에 달린 자리(가운데에서의 거리, 높이)와, 다리의 가운데 선(바깥쪽으로 나온 거리, 높이). make_machines.py의 CLAW_LINE과 같다.
+const JOINT := Vector2(0.095, 0.045)
+const FINGER: Array[Vector2] = [Vector2(0.121, -0.14), Vector2(0.112, -0.222), Vector2(0.08, -0.3), Vector2(0.03, -0.358)]
+## 다리 끝에 끼운 장갑의 굵기.
+const PAD := 0.03
+const FINGER_OPEN := -0.62
+## 다리가 달린 받침의 높이. 머리는 그 위에 앉는다.
+const COLLAR := 0.0825
+## 집게 바닥에서 인형을 받치는 다리 끝까지의 거리.
+const CUP := 0.31
+## 인형이 키의 절반에서 이만큼 미끄러지면 다리 사이로 빠진다.
+const SLIP := 0.62
 ## 레버의 관성. 1초에 최고 속도의 몇 배만큼 빨라지고 느려지는지 나타낸다. 작을수록 늦게 움직이고 늦게 멈춘다.
 const BRAKE := 1.5
 ## 인형을 옮길 때는 기계가 스스로 움직이므로 덜 미끄러진다.
@@ -61,7 +74,7 @@ func _build() -> void:
 	_parts = Node3D.new()
 	add_child(_parts)
 	_rail = Toys.box(Vector3(0.05, 0.05, 1.56), Color("dfe4f2"), 0.3)
-	_rail.position = Vector3(0, 2.44, -0.05)
+	_rail.position = Vector3(0, 2.46, -0.05)
 	_parts.add_child(_rail)
 	_trolley = Toys.make("machines/claw_trolley")
 	_parts.add_child(_trolley)
@@ -78,6 +91,7 @@ func _build() -> void:
 	_parts.add_child(_hub)
 	_face = Toys.make("machines/claw_hub")
 	_hub.add_child(_face)
+	_hub.add_child(Toys.make("machines/claw_collar"))
 	_stick = Toys.make("machines/joystick")
 	_stick.position = Vector3(-0.2, 0.93, 1.07)
 	add_child(_stick)
@@ -204,7 +218,8 @@ func _apply_levels() -> void:
 		# 앞쪽 가운데를 비워 다리가 얼굴을 가리지 않게 한다.
 		arm.rotation.y = TAU * (i + 0.5) / count
 		var finger := Toys.make("machines/claw_finger")
-		finger.position = Vector3(0, 0.08, 0.09)
+		finger.position = Vector3(0, JOINT.y, JOINT.x)
+		finger.rotation.x = FINGER_OPEN
 		finger.name = "Finger"
 		arm.add_child(finger)
 		_hub.add_child(arm)
@@ -212,6 +227,7 @@ func _apply_levels() -> void:
 	_hub.scale = Vector3.ONE * size
 	# 집게를 키워도 얼굴이 기계 천장에 가려지지 않게 몸통은 조금만 커진다.
 	_face.scale = Vector3.ONE * minf(size, 1.1) / size
+	_face.position.y = COLLAR * (1.0 - _face.scale.y)
 
 
 func max_speed() -> float:
@@ -272,7 +288,7 @@ func _step(delta: float) -> void:
 		State.DOWN:
 			_glide(Vector2.ZERO, delta)
 			height -= drop_speed() * delta
-			var floor_height := maxf(_top_doll_height(), FLOOR + 0.12) + REACH * _hub.scale.x
+			var floor_height := maxf(maxf(_top_doll_height(), FLOOR + 0.12) + _reach(BODY), FLOOR + (CUP + PAD) * _hub.scale.x) + _drop()
 			if height <= floor_height:
 				height = floor_height
 				state = State.CLOSE
@@ -310,7 +326,7 @@ func _step(delta: float) -> void:
 				for item in _held:
 					_deliver(item)
 				if not _held.is_empty():
-					_glad = UPSET_TIME
+					_glad = GLAD_TIME
 				_held.clear()
 		State.OPEN:
 			_open = move_toward(_open, 1.0, delta * 4.0)
@@ -345,30 +361,45 @@ func _top_doll_height() -> float:
 	return top
 
 
+## 키의 절반이 half인 인형을 들 때, 집게 바닥에서 인형 가운데까지의 거리. 인형은 머리 바로 밑에서 다리 끝에 얹힌다.
+func _reach(half: float) -> float:
+	return maxf(half + 0.01, CUP * _hub.scale.x - half * 0.9)
+
+
+## 함께 집은 인형이 놓일 자리. 넷까지는 둥글게 모이고, 더 많으면 하나는 그 위에 얹힌다.
+static func _nest(index: int, count: int) -> Vector3:
+	if count == 1:
+		return Vector3.ZERO
+	if count > 4 and index == count - 1:
+		return Vector3(0, 0.17, 0)
+	var around := count - 1 if count > 4 else count
+	var angle := TAU * (index + 0.5) / around
+	return Vector3(sin(angle), 0, cos(angle)) * [0.0, 0.0, 0.12, 0.14, 0.165, 0.19][around] + Vector3(0, 0.025 * (index % 2), 0)
+
+
+## 큰 집게는 머리가 천장에 닿지 않게 이만큼 낮게 매단다.
+func _drop() -> float:
+	return COLLAR * (_hub.scale.y - 1.0)
+
+
 func _grab() -> void:
-	var grip := Vector3(claw_at.x, height - REACH * _hub.scale.x, claw_at.y)
+	var grip := Vector3(claw_at.x, height - _drop() - _reach(BODY), claw_at.y)
 	var radius := grab_radius()
 	var near: Array[Dictionary] = []
 	for body in bodies:
 		var flat := _flat(body).distance_to(claw_at)
-		if flat <= radius and absf(body.position.y - grip.y) < 0.2:
+		if flat <= radius and absf(body.position.y - grip.y) < 0.22:
 			near.append({"body": body, "distance": flat})
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
-	for i in mini(near.size(), grab_limit()):
+	near.resize(mini(near.size(), grab_limit()))
+	# 처음으로 집은 인형은 놓치지 않는다. 아무것도 집지 못하면 다음으로 미룬다.
+	var sure := played and not Game.knows("catch")
+	for i in near.size():
 		var body: RigidBody3D = near[i].body
 		var doll: int = body.get_meta("doll")
 		var chance := hold_chance(Data.DOLLS[doll].grade, 1.0 - near[i].distance / radius)
-		var angle := TAU * i / 5.0
-		var spread := 0.0 if i == 0 else 0.13
-		body.freeze = true
-		body.collision_layer = 0
-		body.collision_mask = 0
-		_held.append({
-			"body": body, "doll": doll, "from": body.position, "blend": 0.0,
-			"offset": Vector3(cos(angle) * spread, -0.02 - 0.05 * i, sin(angle) * spread),
-			# 놓칠 인형은 옮기는 동안의 어느 순간에 떨어진다.
-			"slip": INF if randf() < chance else randf_range(0.12, 0.92),
-		})
+		# 놓칠 인형은 옮기는 동안의 어느 순간에 떨어진다.
+		_hold(body, _nest(i, near.size()), INF if sure or randf() < chance else randf_range(0.12, 0.92), sure)
 	_wake_dolls()
 	if _held.is_empty():
 		_upset = UPSET_TIME
@@ -377,9 +408,64 @@ func _grab() -> void:
 		impact.emit(grip, 0.35, Color("ffe1ec"))
 
 
+## 인형을 집게에 끼운다. slip은 떨어뜨리는 때(옮기는 길의 0~1)이고, 끝까지 들고 가면 INF다.
+func _hold(body: RigidBody3D, offset := Vector3.ZERO, slip := INF, sure := false) -> void:
+	body.freeze = true
+	body.collision_layer = 0
+	body.collision_mask = 0
+	# 누워 있던 인형은 다리 사이에서 조금 일으켜 세운다.
+	var turn := body.quaternion
+	var lean := Quaternion(turn * Vector3.UP, Vector3.UP) if (turn * Vector3.UP).y > -0.95 else Quaternion(Vector3.RIGHT, PI)
+	var upright := Quaternion.IDENTITY.slerp(lean, 0.75) * turn
+	var half := _half_size(body, upright)
+	_held.append({
+		"body": body, "doll": body.get_meta("doll"), "from": body.position, "from_turn": turn, "turn": upright, "blend": 0.0, "sure": sure,
+		"offset": offset - Vector3(0, _reach(half), 0), "half": half, "slip": slip, "slides": _plan_slides(slip),
+		"sag": 0.0, "sag_goal": 0.0, "roll": Vector2.ZERO, "roll_goal": Vector2.ZERO, "sway": Vector2.ZERO, "sway_vel": Vector2.ZERO,
+	})
+
+
+## 인형을 이 방향으로 들었을 때 키의 절반.
+func _half_size(body: RigidBody3D, turn: Quaternion) -> float:
+	var box := _shape_of(body)
+	var axes := Basis(turn)
+	return clampf(Vector3(axes.x.y * box.size.x, axes.y.y * box.size.y, axes.z.y * box.size.z).length() / 2.0, 0.1, 0.17)
+
+
+## 인형의 겉모습이 차지하는 상자(몸통 기준).
+static func _shape_of(body: RigidBody3D) -> AABB:
+	var look := body.get_child(1) as MeshInstance3D
+	return look.transform * look.mesh.get_aabb()
+
+
+## 옮기는 동안 인형이 조금씩 미끄러지는 때와 정도([때, 얼마나, 기우는 쪽]). 끝까지 들고 갈 인형도 똑같이 미끄러져서, 떨어지기 전에는 결과를 알 수 없다.
+static func _plan_slides(slip: float) -> Array:
+	var last := slip if slip < INF else 0.95
+	var slides := []
+	var weights := 0.0
+	for i in clampi(roundi(last * randf_range(3.0, 6.0)), 1, 5):
+		slides.append([randf_range(0.05, last), randf_range(0.3, 1.0), Vector2.from_angle(randf() * TAU) * randf_range(0.05, 0.16)])
+		weights += slides[-1][1]
+	slides.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# 모두 더해도 다리 사이로 빠질 만큼은 되지 않는다.
+	var total := randf_range(0.45, 0.85)
+	for slide: Array in slides:
+		slide[1] *= total / weights
+	return slides
+
+
 func _carry(delta: float) -> void:
 	_travel += delta / _path
 	for item: Dictionary in _held.duplicate():
+		if not item.slides.is_empty() and _travel >= item.slides[0][0]:
+			var slide: Array = item.slides.pop_front()
+			item.sag_goal += slide[1] * SLIP * item.half
+			item.roll_goal += slide[2]
+			item.sway_vel += (slide[2] as Vector2) * 9.0
+			sound.emit("slip")
+		# 놓칠 인형은 마지막에 쭉 미끄러지며 빠진다.
+		if _travel >= item.slip - 0.1 / _path:
+			item.sag_goal = SLIP * item.half * 1.25
 		if _travel >= item.slip:
 			_held.erase(item)
 			sound.emit("drop")
@@ -388,14 +474,17 @@ func _carry(delta: float) -> void:
 				# 출구 위에서 놓치면 그대로 출구로 나온다.
 				_deliver(item)
 				if _held.is_empty():
+					_glad = GLAD_TIME
 					state = State.OPEN
 					_timer = 0.5
 				continue
 			_let_fall(body)
-			_upset = UPSET_TIME
-			if _held.is_empty() and Game.level("claw_keep") > 0:
-				state = State.MOVE
-				finish_attempt()
+			if _held.is_empty():
+				# 들고 있던 인형을 모두 놓쳤을 때만 운다.
+				_upset = UPSET_TIME
+				if Game.level("claw_keep") > 0:
+					state = State.MOVE
+					finish_attempt()
 
 
 ## 집게가 들고 있던 인형을 놓는다. 출구 칸막이에 걸치면 가까운 쪽으로 비켜 막힘 벽에 끼지 않게 한다.
@@ -422,6 +511,8 @@ static func over_exit(at: Vector2) -> bool:
 func _deliver(item: Dictionary) -> void:
 	var body: RigidBody3D = item.body
 	var doll: int = item.doll
+	if item.sure:
+		Game.learn("catch")
 	bodies.erase(body)
 	_leaving.append(body)
 	_spawn_wait = 0.35
@@ -439,42 +530,33 @@ func _wake_dolls() -> void:
 
 
 func _update_look(delta: float, push: Vector2) -> void:
-	# 레버가 빨라지거나 느려지면 집게가 줄에 매달려 크게 흔들린다.
-	_swing_vel += (-_swing * 28.0 - _swing_vel * 1.7 - push * 7.0) * delta
+	# 레버가 빨라지거나 느려지면 집게가 줄에 매달려 크게 흔들린다. 흔들림 감소를 사면 덜 흔들리고 빨리 멈춘다.
+	var calm := Game.boost("claw_steady")
+	_swing_vel += (-_swing * 28.0 - _swing_vel * 1.7 / sqrt(calm) - push * 7.0 * calm) * delta
 	_swing += _swing_vel * delta
 	_swing = _swing.limit_length(0.5)
-	# 다음 조작을 시작할 수 있게 되거나 다른 인형을 아직 들고 있으면 표정이 돌아온다.
-	if state == State.MOVE or not _held.is_empty():
-		_upset = maxf(0.0, _upset - delta)
+	_upset = maxf(0.0, _upset - delta)
 	_glad = maxf(0.0, _glad - delta)
 	_draw(delta)
 
 
 func _draw(delta: float) -> void:
 	var length := maxf(0.05, 2.38 - height - 0.3)
-	var hang := Vector3(pos.x + _swing.x * length * 0.35, height, pos.y + _swing.y * length * 0.35)
-	var anchor := Vector3(pos.x, 2.36, pos.y)
+	var hang := Vector3(pos.x + _swing.x * length * 0.35, height - _drop(), pos.y + _swing.y * length * 0.35)
+	var anchor := Vector3(pos.x, 2.41, pos.y)
 	_rail.position.x = pos.x
-	_trolley.position = anchor + Vector3(0, 0.03, 0)
+	_trolley.position = anchor + Vector3(0, 0.04, 0)
 	claw_at = Vector2(hang.x, hang.z)
 	_hub.position = hang
-	_hub.rotation = Vector3(-_swing.y * 0.8, 0, _swing.x * 0.8)
-	var end := hang + Vector3(0, 0.3 * _hub.scale.y * _face.scale.y, 0)
+	_hub.rotation = _hang_turn(_swing * 0.8)
+	var end := hang + _hub.basis.y * (_face.position.y + 0.3 * _face.scale.y)
 	var line := anchor - end
 	_cable.position = (anchor + end) / 2.0
 	_cable.scale = Vector3(1, maxf(0.01, line.length()), 1)
 	_cable.rotation = Vector3(atan2(line.z, line.y), 0, -atan2(line.x, line.y))
-	var angle := 0.12 if _holding or not _held.is_empty() else lerpf(0.42, -0.62, _open)
-	for arm in _fingers:
-		(arm.get_node("Finger") as Node3D).rotation.x = lerp_angle((arm.get_node("Finger") as Node3D).rotation.x, angle, minf(1.0, delta * 14.0))
 	for item in _held:
-		item.blend = minf(1.0, item.blend + delta * 4.0)
-		var body: RigidBody3D = item.body
-		var sway := Vector3.ZERO
-		if item.slip < INF:
-			# 곧 떨어질 인형은 조금씩 미끄러진다.
-			sway.y = -0.07 * clampf((_travel - item.slip + 0.25) / 0.25, 0.0, 1.0)
-		body.position = (item.from as Vector3).lerp(hang + Vector3(0, -REACH * _hub.scale.y, 0) + item.offset + sway, item.blend)
+		_draw_held(item, delta)
+	_draw_fingers(delta)
 	var mood := "_sad" if _upset > 0.0 else "_glad" if _glad > 0.0 else ""
 	_face.mesh = Toys.mesh("machines/claw_hub" + mood)
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
@@ -482,6 +564,81 @@ func _draw(delta: float) -> void:
 	if _marker.visible:
 		_marker.scale = Vector3(grab_radius(), 0.05, grab_radius())
 		_marker.position = Vector3(claw_at.x, _top_doll_height() + 0.015, claw_at.y)
+
+
+## 줄에 매달린 것이 이만큼(앞뒤좌우) 기운 방향.
+static func _hang_turn(lean: Vector2) -> Vector3:
+	return Vector3(-lean.y, 0, lean.x)
+
+
+## 들린 인형은 집게를 따라 흔들리되 무거워서 조금 더 크게, 조금 늦게 흔들린다.
+func _draw_held(item: Dictionary, delta: float) -> void:
+	var body: RigidBody3D = item.body
+	item.blend = minf(1.0, item.blend + delta * 4.0)
+	item.sway_vel += ((_swing * 0.8 - item.sway) * 80.0 - item.sway_vel * 3.2) * delta
+	item.sway = ((item.sway as Vector2) + item.sway_vel * delta).limit_length(0.7)
+	item.sag = lerpf(item.sag, item.sag_goal, 1.0 - exp(-delta * 14.0))
+	item.roll = (item.roll as Vector2).lerp(item.roll_goal, 1.0 - exp(-delta * 10.0))
+	var weight := smoothstep(0.0, 1.0, item.blend)
+	var pull := Basis.from_euler(_hang_turn(item.sway))
+	body.position = (item.from as Vector3).lerp(_hub.position + pull * (item.offset - Vector3(0, item.sag, 0)), weight)
+	var turn := pull * Basis.from_euler(_hang_turn(item.roll)) * Basis(item.turn)
+	body.quaternion = (item.from_turn as Quaternion).slerp(turn.get_rotation_quaternion(), weight)
+
+
+## 다리는 인형에 닿을 때까지 오므린다. 인형이 미끄러지면 그 모양을 따라 벌어진다.
+func _draw_fingers(delta: float) -> void:
+	# 다리 끝이 서로 닿기 직전까지 오므린 각도
+	var tip := maxf(PAD * 1.1, PAD * 2.2 * _fingers.size() / TAU)
+	var closed := asin(clampf((JOINT.x + FINGER[-1].x - tip) / -FINGER[-1].y, -1.0, 1.0))
+	var goal := lerpf(closed, FINGER_OPEN, _open)
+	var inside := _gripped()
+	for arm in _fingers:
+		var finger := arm.get_node("Finger") as Node3D
+		var angle := finger.rotation.x
+		if inside.is_empty() or state == State.OPEN or goal < angle:
+			finger.rotation.x = move_toward(angle, goal, delta * 6.0)
+			continue
+		for i in 4:
+			if not _touches(arm, angle, inside):
+				break
+			angle -= 0.04
+		for i in 4:
+			var next := move_toward(angle, goal, delta * 1.5)
+			if _touches(arm, next, inside):
+				break
+			angle = next
+		finger.rotation.x = clampf(lerpf(finger.rotation.x, angle, minf(1.0, delta * 25.0)), FINGER_OPEN, closed)
+
+
+## 집게 다리 사이에 있는 인형들: [[자리를 되돌리는 변환, 크기], ...]
+func _gripped() -> Array:
+	var list := []
+	if mirror and _holding:
+		for body in bodies:
+			var away := body.position - _hub.position
+			if away.y < 0.0 and away.length() < 0.55 * _hub.scale.x:
+				list.append(_solid(body))
+	else:
+		for item in _held:
+			list.append(_solid(item.body))
+	return list
+
+
+## 다리가 닿는지 볼 인형의 모양. 털이 눌리는 만큼 겉모습보다 조금 작은 타원체로 친다.
+func _solid(body: RigidBody3D) -> Array:
+	var box := _shape_of(body)
+	return [(body.transform * Transform3D(Basis.IDENTITY, box.get_center())).affine_inverse(), box.size * 0.44 + Vector3.ONE * PAD * _hub.scale.x * 0.8]
+
+
+func _touches(arm: Node3D, angle: float, inside: Array) -> bool:
+	var frame := _hub.transform * arm.transform
+	for spot in FINGER:
+		var at := frame * Vector3(0, JOINT.y + spot.y * cos(angle) - spot.x * sin(angle), JOINT.x + spot.y * sin(angle) + spot.x * cos(angle))
+		for solid: Array in inside:
+			if ((solid[0] as Transform3D) * at / (solid[1] as Vector3)).length_squared() < 1.0:
+				return true
+	return false
 
 
 func refill(instant := false) -> void:

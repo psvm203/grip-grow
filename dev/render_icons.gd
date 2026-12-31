@@ -1,7 +1,7 @@
 extends Node
 ## 모델을 그려 assets/icons에 그림으로 저장한다. 화면이 필요하므로 --headless 없이 실행한다.
 ##   godot --path . res://dev/render_icons.tscn [-- ui_star up_coin]   이름을 주면 그것만 그린다.
-##   -- look=폴더 rabbit player/player_head   인형이나 다른 모델의 파일을 바로 읽어 앞, 비스듬한 앞, 옆모습을 폴더에 크게 그린다. 에셋은 건드리지 않는다.
+##   -- look=폴더 rabbit player/player_head   인형이나 다른 모델의 파일을 바로 읽어 앞, 비스듬한 앞, 바로 옆모습을 폴더에 크게 그린다. 에셋은 건드리지 않는다.
 
 const SIZE := 192
 
@@ -98,7 +98,7 @@ func _look(viewport: SubViewport, camera: Camera3D, environment: Environment, fo
 			var node := MeshInstance3D.new()
 			node.mesh = mesh
 			node.material_override = Toys.soft()
-			node.rotation = Vector3(0.12, [0.0, 0.45, 1.15][i], 0)
+			node.rotation = Vector3(0.12, [0.0, 0.45, PI / 2.0][i], 0)
 			node.scale = Vector3.ONE * fit
 			node.position = Vector3((i - 1) * 1.3, 0.0 if is_doll else 0.52 - box.get_center().y * fit, 0)
 			viewport.add_child(node)

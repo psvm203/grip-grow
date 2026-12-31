@@ -402,12 +402,11 @@ func _check_sharing() -> void:
 	same(Game.bill, 0, "방 주인의 지폐는 그대로다")
 	await wait(0.2)
 	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend._bill.visible), "손님이 든 지폐가 보인다")
-	await ask(1, "set_game", ["exchange_left", 700])
-	await ask(1, "set_game", ["bill", 0])
 	await ask(1, "go", ["exchange"])
-	await wait(6.5)
+	await wait(8.0)
 	var coins: int = await see(1, "Game.coins")
-	check(coins >= 4, "손님이 바꾼 크레딧은 손님이 갖는다(%d)" % coins)
+	check(coins >= 10, "손님이 바꾼 크레딧은 손님이 갖는다(%d)" % coins)
+	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend._credit.visible and not friend._bill.visible), "손님이 든 크레딧이 보인다")
 	same(Game.coins, 5, "방 주인의 크레딧은 늘지 않는다")
 	# 추가 설치
 	same(Game.is_locked("claw_add"), false, "여럿이면 추가 설치를 살 수 있다")
@@ -429,6 +428,12 @@ func _check_sharing() -> void:
 	Game.progress_missions(["sell"], 1.0)
 	await wait(0.2)
 	same(await see(1, "Game.missions_done"), done + 1, "미션을 함께 채운다")
+	var stars := Game.money
+	Game.missions[1] = {"type": "top_push", "goal": 1.0, "now": 0.0, "reward": 9.0}
+	await see(2, "Net.trick('top_push')")
+	await wait(0.2)
+	same([Game.money, await see(1, "Game.missions_done")], [stars + 9.0, done + 2], "손님이 채워도 모두의 미션이 끝나고 스타를 함께 받는다")
+	same((await see(1, "Game.missions")).map(func(mission: Dictionary) -> String: return mission.type), Game.missions.map(func(mission: Dictionary) -> String: return mission.type), "모두가 같은 미션을 본다")
 	same((await see(1, "Game.missions")).size(), 3, "미션 칸")
 	# 연결이 갑자기 끊긴 사람의 기계. 끊긴 것을 알아채는 데 시간이 걸리므로 마지막에 확인한다.
 	await ask(3, "set_game", ["coins", 7])

@@ -248,7 +248,7 @@ def _clerk(maker, color, sink, extra, ahead=0.0):
 
 
 def up_claw_clerk():
-    _clerk(D.rabbit, "#ff9fbd", 0.05, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
+    _clerk(D.rabbit, "#ff9fbd", 0.05, lambda: (part(M.claw_top, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
                    [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]), 0.08)
 
 
@@ -326,7 +326,7 @@ def up_hoop_wait():
 
 def up_claw_aim():
     """바닥의 예상 위치 고리와 그 위의 집게."""
-    part(M.claw_hub, (0, 0, 0.62), scale=1.3)
+    part(M.claw_top, (0, 0, 0.62), scale=1.3)
     for a in (90, -90):
         part(M.claw_finger, (0, 0, 0.72), (6, 0, a), 1.15)
     ring((0, 0, 0.05), 0.42, 0.05, "#ff6f94", gloss=True)
@@ -351,13 +351,13 @@ def up_gun_lines():
 
 def up_claw_h():
     part(M.claw_trolley, (0, 0, 0.55), scale=1.4)
-    part(M.claw_hub, (0, 0, 0.05), scale=1.1)
+    part(M.claw_top, (0, 0, 0.05), scale=1.1)
     straight_arrow((-0.45, -0.1, 0.28), -90, "#ff86ac", 0.75)
     straight_arrow((0.45, -0.1, 0.28), 90, "#ff86ac", 0.75)
 
 
 def up_claw_v():
-    part(M.claw_hub, (-0.2, 0, 0.4), scale=1.4)
+    part(M.claw_top, (-0.2, 0, 0.4), scale=1.4)
     for a in (90, -90):
         part(M.claw_finger, (-0.2, 0, 0.5), (10, 0, a), 1.2)
     straight_arrow((0.38, -0.1, 0.72), 0, "#ff86ac", 0.8)
@@ -365,9 +365,17 @@ def up_claw_v():
 
 
 def full_claw(count, scale=1.5, grip=0):
-    part(M.claw_hub, (0, 0, 0.5), scale=scale)
+    part(M.claw_top, (0, 0, 0.5), scale=scale)
     for i in range(count):
         part(M.claw_finger, (0, 0, 0.62), (grip, 0, i / count * 360 + 25), scale)
+
+
+def up_claw_steady():
+    """기울어지려다 바로 서는 집게와, 양옆으로 잦아드는 흔들림."""
+    full_claw(3, 1.3)
+    for side in (-1, 1):
+        for i, (far, size) in enumerate(((0.44, 0.3), (0.56, 0.17))):
+            tube([(side * (far + 0.05 * math.cos(t)), -0.1, 0.5 + size * math.sin(t)) for t in (math.radians(a) for a in range(-60, 61, 20))], 0.03 - i * 0.008, ("#ff86ac", "#ffb3cb")[i], gloss=True)
 
 
 def up_claw_keep():

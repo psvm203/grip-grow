@@ -159,6 +159,24 @@ const WHEEL: Array[Array] = [["star", 4, 1.0], ["gift", 3, 0.0], ["again", 2, 0.
 const WHEEL_DOLLS := 4.0
 const WHEEL_SECONDS := 25.0
 
+## 가게마다 차례로 나오는 미션: [종류, 목표, 인형 몇 개만큼의 일인지(비우면 목표와 같다)]. 보상은 그 인형들의 값에 비례한다.
+const MISSIONS: Array[Array] = [
+	[["win", 1, 3], ["sell", 3], ["earn", 30, 5], ["win", 5], ["streak_claw", 2, 8], ["grade_1", 1, 8], ["order", 1, 8], ["sell", 8], ["win", 10],
+		["balloon", 1, 8], ["earn", 200, 12], ["gift", 1, 8], ["win", 15], ["fever", 1, 10]],
+	[["win_push", 3, 5], ["top_push", 1, 10], ["sell", 15], ["contest", 1, 12], ["win", 20], ["grade_1", 5, 14], ["hider", 1, 12], ["win_push", 12], ["earn", 1500, 15],
+		["streak_claw", 3, 16], ["order", 2, 14], ["win_claw", 12], ["gift", 2, 14], ["sell", 25], ["grade_2", 1, 16], ["balloon", 2, 14]],
+	[["win_clip", 5, 8], ["exact_clip", 2, 14], ["sell", 25], ["win", 30], ["grade_2", 2, 20], ["shiny", 1, 40], ["win_clip", 18], ["top_push", 3, 18], ["earn", 25000, 25],
+		["order", 2, 18], ["contest", 1, 18], ["exact_clip", 5, 20], ["win_push", 20], ["hider", 1, 16], ["fever", 1, 20], ["gift", 3, 20], ["sell", 45], ["grade_3", 1, 25]],
+	[["win_gun", 8, 12], ["head_gun", 3, 22], ["sell", 40], ["win", 45], ["grade_3", 2, 30], ["exact_clip", 7, 25], ["win_gun", 30], ["streak_claw", 4, 28], ["earn", 600000, 45],
+		["order", 3, 28], ["head_gun", 8, 28], ["win_clip", 30], ["balloon", 2, 22], ["contest", 1, 25], ["gift", 3, 25], ["win_push", 35], ["shiny", 1, 60], ["sell", 70], ["win", 80]],
+	[["win_yut", 2, 12], ["far_yut", 3, 28], ["sell", 60], ["win", 70], ["head_gun", 12, 32], ["grade_3", 4, 40], ["win_yut", 8, 40], ["earn", 14000000, 70], ["order", 3, 32],
+		["win_gun", 45], ["contest", 1, 32], ["far_yut", 4, 36], ["exact_clip", 9, 34], ["shiny", 2, 80], ["win_clip", 50], ["hider", 2, 32], ["top_push", 8, 34], ["sell", 110],
+		["fever", 1, 32], ["gift", 3, 34], ["grade_4", 1, 50], ["win", 130]],
+	[["win_hoop", 10, 15], ["streak_hoop", 2, 32], ["sell", 90], ["win", 110], ["far_yut", 5, 44], ["grade_4", 2, 60], ["win_hoop", 40], ["streak_hoop", 4, 48], ["earn", 200000000, 90],
+		["order", 4, 45], ["head_gun", 14, 45], ["win_yut", 14, 70], ["contest", 1, 45], ["win_gun", 80], ["shiny", 2, 100], ["balloon", 3, 45], ["win_claw", 70], ["streak_hoop", 5, 55],
+		["far_yut", 6, 55], ["win_clip", 80], ["gift", 3, 50], ["sell", 200], ["win_push", 80], ["grade_5", 1, 110], ["fever", 1, 50], ["win", 250]],
+]
+
 ## 스티커 북: 기록이 세 목표에 닿을 때마다 동, 은, 금 스티커를 붙이고 스타를 받는다. 이름은 미션의 종류와 같다.
 ## 종류 → [그림, 할 일, 세 목표, 가장 좋은 기록인지(아니면 모두 더한 수), 나타나는 때(기계, 업그레이드, 가게 단계. 처음부터면 비워 둔다)]
 const STICKERS := {
@@ -224,11 +242,11 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "atm", "cat": "money", "name": "ATM", "max": 3, "cost": 6.0, "grow": 6.0, "desc": "한 번에 더 큰 돈을 인출한다.",
 		"names": ["1천원", "2천원", "5천원", "5만원"]},
 	{"id": "exchange", "cat": "money", "name": "크레딧 교환 속도", "max": 5, "cost": 3.0, "grow": 6.0, "desc": "크레딧이 더 빠르게 나온다."},
-	{"id": "coin", "cat": "money", "name": "크레딧 가치", "max": 2, "cost": 15.0, "grow": 9.0, "desc": "교환기에서 더 큰 크레딧이 나와 교환 시간이 줄어든다."},
+	{"id": "coin", "cat": "money", "name": "크레딧 가치", "max": 2, "cost": 15.0, "grow": 9.0, "desc": "교환기에서 더 비싼 크레딧이 나온다."},
 	{"id": "bet", "cat": "money", "name": "더블로 가", "max": 4, "cost": 1200.0, "grow": 24.0, "desc": "한 번에 쓰는 크레딧과 인형의 가치가 함께 2배가 된다."},
 	{"id": "card", "cat": "money", "name": "신용카드", "max": 1, "cost": 4.0e8, "grow": 1.0, "desc": "ATM과 크레딧 교환기 없이 바로 인형을 뽑는다.", "need": ["atm", "exchange", "coin"]},
 	{"id": "price", "cat": "doll", "name": "판매 가격", "max": 10, "cost": 4.0, "grow": 5.6, "desc": "인형을 더 비싸게 판다.",
-		"names": ["기본", "예쁜 가격표", "반짝 스티커", "이름표", "리본 장식", "선물 상자", "향기 카드", "정품 인증서", "장인의 바느질", "한정판", "세상에 하나뿐"]},
+		"titled": true, "names": ["기본", "예쁜 가격표", "반짝 스티커", "이름표", "리본 장식", "선물 상자", "향기 카드", "정품 인증서", "장인의 바느질", "한정판", "세상에 하나뿐"]},
 	{"id": "luck", "cat": "doll", "name": "높은 등급 확률", "max": 5, "cost": 150.0, "grow": 28.0, "desc": "등급이 높은 인형이 더 자주 나온다."},
 	{"id": "shiny", "cat": "doll", "name": "반짝이 확률", "max": 5, "cost": 300.0, "grow": 27.0, "desc": "10배로 비싼 반짝이 인형이 더 자주 나온다."},
 	{"id": "order", "cat": "doll", "name": "단골 손님", "max": 5, "cost": 25.0, "grow": 25.0, "desc": "손님이 주문한 인형의 값을 더 쳐 준다."},
@@ -237,6 +255,7 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "claw_keep", "cat": "claw", "name": "포기하지 않는 집게", "max": 1, "cost": 50.0, "grow": 1.0, "desc": "인형을 놓치거나 빈손이어도 출구로 가지 않고 그 자리에서 다시 시작한다.", "kind": "claw"},
 	{"id": "claw_h", "cat": "claw", "name": "레버 수평 속도", "max": 5, "cost": 5.0, "grow": 14.0, "desc": "레버가 앞뒤좌우로 빠르게 움직인다.", "kind": "claw"},
 	{"id": "claw_v", "cat": "claw", "name": "레버 수직 속도", "max": 5, "cost": 5.0, "grow": 14.0, "desc": "집게가 빠르게 오르내린다.", "kind": "claw"},
+	{"id": "claw_steady", "cat": "claw", "name": "흔들림 감소", "max": 5, "cost": 6.0, "grow": 13.0, "desc": "집게가 덜 흔들리고 빨리 멈춘다.", "kind": "claw"},
 	{"id": "claw_force", "cat": "claw", "name": "집게 힘", "max": 5, "cost": 8.0, "grow": 20.0, "desc": "인형을 더 세게 쥔다.", "kind": "claw"},
 	{"id": "claw_legs", "cat": "claw", "name": "집게 다리", "max": 4, "cost": 17.0, "grow": 20.0, "desc": "다리가 많을수록 덜 떨어뜨린다.", "kind": "claw",
 		"names": ["2개", "3개", "4개", "5개", "6개"]},
@@ -301,7 +320,7 @@ const BELT_SPEED := 5.0
 const ATM_BILL: Array[int] = [1000, 2000, 5000, 50000]
 ## ATM 단계마다 나오는 지폐: [한 장의 금액, 장수]
 const ATM_NOTES: Array[Array] = [[1000, 1], [1000, 2], [5000, 1], [50000, 1]]
-const EXCHANGE_RATE: Array[float] = [1.2, 2.0, 3.4, 5.8, 10.0, 18.0]
+const EXCHANGE_RATE: Array[float] = [1.6, 2.8, 5.0, 9.0, 16.0, 28.0]
 ## 교환기에서 나오는 동전 1개의 크레딧.
 const COIN_VALUE: Array[int] = [1, 2, 5]
 ## '더블로 가' 단계마다 1회에 쓰는 크레딧. 인형의 가치도 이만큼 곱한다.
@@ -319,7 +338,7 @@ const CLERK_REST_CUT := 0.8
 ## 한 단계마다 곱해지는 비율.
 const BOOST := {
 	"shiny": 1.35,
-	"claw_h": 1.27, "claw_v": 1.27,
+	"claw_h": 1.27, "claw_v": 1.27, "claw_steady": 0.7,
 	"push_speed": 1.3, "push_force": 1.31, "push_slick": 1.24,
 	"clip_arrow": 1.25, "clip_loose": 1.4,
 	"gun_power": 1.11, "gun_size": 1.2, "gun_reload": 0.74, "gun_steady": 0.7,

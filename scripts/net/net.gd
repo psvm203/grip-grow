@@ -422,6 +422,7 @@ func _forget(id: int) -> void:
 				stage.take_over(key, {})
 	_members.erase(id)
 	people.erase(id)
+	Game.forget_tries(id)
 	_occupants_changed()
 
 
@@ -551,14 +552,14 @@ func trick(type: String, value := -1) -> void:
 	if role == Role.GUEST:
 		_trick.rpc_id(HOST_ID, type, value)
 	else:
-		_count_trick(type, value)
+		_count_trick(type, value, HOST_ID)
 
 
-func _count_trick(type: String, value: int) -> void:
+func _count_trick(type: String, value: int, by: int) -> void:
 	if value < 0:
 		Game.progress_missions([type], 1.0)
 	else:
-		Game.reach_mission(type, value)
+		Game.reach_mission(type, value, by)
 
 
 func tell_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wanted: bool) -> void:
@@ -870,8 +871,9 @@ func _win(key: String, doll: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _trick(type: String, value: int) -> void:
-	if _asker() and (type in ["streak", "many", "poke"] or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
-		_count_trick(type, mini(value, 100))
+	var id := _asker()
+	if id and (type in ["streak", "many", "poke"] or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
+		_count_trick(type, mini(value, 100), id)
 
 
 @rpc("any_peer", "call_remote", "reliable")

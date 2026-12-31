@@ -25,6 +25,7 @@ func _ready() -> void:
 			"players": Game.players = int(value)
 	DirAccess.make_dir_recursive_absolute(out)
 	Game.save_path = "user://shots_save.json"
+	Net.profile_path = "user://shots_profile.json"
 	Game.erase_save()
 	Game.saving_enabled = false
 	Game.events_enabled = false
@@ -93,15 +94,8 @@ func _ready() -> void:
 		for i in frames.size():
 			frames[i].resize(960, 540)
 			frames[i].save_jpg("%s/s%d_%s_%02d.jpg" % [out, shop, show[0], i], 0.9)
-	# 자리를 비운 사이 교환기 접시에 쌓인 크레딧
-	if _wants("tray"):
-		Game.exchange_ready = 0
-		Game.exchange_left = Data.ATM_BILL[Game.level("atm")]
-		main.player.global_position = main.stations.exchange.to_global(Vector3(0.8, 0, 3.4))
-		main.player.reset_physics_interpolation()
-		main.turn_view(main.stations.exchange.global_rotation.y + 0.1, 0.0)
-		await _wait(4.5)
-		await _shot("tray")
+	if _wants("hands"):
+		await _hand_scenes()
 	main.turn_view(0.0, -0.1)
 	for kind in Data.KINDS:
 		if not Game.has_machine(kind) or not _wants(kind):
@@ -153,6 +147,8 @@ func _ready() -> void:
 			claw._upset = 9.0
 			await _wait(0.25)
 			await _shot("claw_sad")
+			if _wants("claw_hold"):
+				await _hold_scenes(claw)
 		main.set_physics_process(true)
 		main.leave()
 	if _wants("fun"):
@@ -399,8 +395,11 @@ func _ready() -> void:
 		main.turn_view(main.stations.exchange.global_rotation.y, -0.05)
 		main.exchange_show.near = false
 		main.set_physics_process(false)
-		Game.exchange_ready += 60
-		main.exchange_show.burst(60)
+		var coins: Array[int] = []
+		coins.resize(10)
+		coins.fill(Data.COIN_VALUE[Game.level("coin")])
+		main.exchange_show.begin(1000, [] as Array[Transform3D], coins)
+		main.exchange_show.finish(20, 10)
 		await _wait(0.6)
 		await _shot("jackpot")
 		main.set_physics_process(true)
@@ -580,9 +579,8 @@ func _fun_scenes() -> void:
 	claw.pos = Vector2(0.3, -0.1)
 	claw._path = 6.0
 	claw._travel = 0.4
-	claw._held.assign([{"body": body, "doll": body.get_meta("doll"), "from": body.position, "blend": 0.0, "offset": Vector3(0, -0.02, 0), "slip": 0.49}])
-	body.freeze = true
-	await _wait(0.32)
+	claw._hold(body, Vector3.ZERO, 0.49)
+	await _wait(0.45)
 	await _shot("fun_slide", "fun")
 	main.showcase.offer(Data.shiny(2), true)
 	await _wait(0.9)
@@ -757,6 +755,83 @@ func _clerks() -> void:
 		await _shot("clerk_%s_play" % kind, "clerk")
 		main.leave()
 		await _wait(0.2)
+
+
+## 손에 든 크레딧과 지폐, 인형. 걸을 때와 기계 앞에서, 그리고 처음 뽑은 뒤 나가는 안내까지 찍는다.
+func _hand_scenes() -> void:
+	var bag := Game.level("bag")
+	main.player.global_position = Vector3(-6, 0, 0.5)
+	main.player.reset_physics_interpolation()
+	main.turn_view(0.4, -0.08)
+	for scene: Array in [["one", 1, 0, 0, 0], ["few", 7, 0, 1, 0], ["many", 500, 0, 7, 2], ["both", 3, 2000, 14, 5]]:
+		Game.coins = scene[1]
+		Game.bill = scene[2]
+		Game.levels.bag = scene[4]
+		var dolls: Array[int] = []
+		for i: int in scene[3]:
+			dolls.append(i % 8)
+		Game.bag = dolls
+		main._note = 1000
+		Game.bag_changed.emit()
+		Game.wallet_changed.emit()
+		await _wait(0.4)
+		await _shot("hands_" + scene[0], "hands")
+	Game.levels.bag = bag
+	Game.bag.clear()
+	Game.bag_changed.emit()
+	Game.bill = 0
+	Game.coins = 9
+	Game.learned.erase("leave")
+	main.player.global_position = main.stations.claw.pad_position()
+	main.player.reset_physics_interpolation()
+	main.turn_view(0.0, 0.0)
+	await _wait(0.2)
+	main._interact()
+	Game.tray("claw").assign([3])
+	Game.tray_changed.emit("claw")
+	await _wait(1.0)
+	await _shot("hands_machine", "hands")
+	main.leave()
+	Game.tray("claw").assign([3, 1, 2, 0, 5, 6, 7])
+	Game.tray_changed.emit("claw")
+	await _wait(0.6)
+	await _shot("hands_tray", "hands")
+	Game.tray("claw").clear()
+	Game.tray_changed.emit("claw")
+
+
+## 인형을 내려가 집어 들고, 흔들리며 옮기는 모습을 이어서 찍는다. 집게를 가까이에서 보여 준다.
+func _hold_scenes(claw: ClawMachine) -> void:
+	var eye: Transform3D = claw.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.72, 2.1)).looking_at(Vector3(0, 1.6, 0))
+	claw._upset = 0.0
+	claw.state = ClawMachine.State.MOVE
+	var target: RigidBody3D = claw.bodies.filter(func(body: RigidBody3D) -> bool: return body.position.x > 0.0)[0]
+	claw.pos = Vector2(target.position.x, target.position.z)
+	claw.vel = Vector2.ZERO
+	claw._swing = Vector2.ZERO
+	claw._swing_vel = Vector2.ZERO
+	claw.free_play = true
+	claw.input_fire = true
+	var shots: Array[Image] = []
+	for i in 12:
+		await _wait(0.35 if claw.state != ClawMachine.State.CLOSE else 0.12)
+		if claw.state == ClawMachine.State.MOVE:
+			break
+		var hub := claw._hub.position
+		main.camera.global_transform = Transform3D(eye.basis, claw.to_global(Vector3(hub.x, hub.y - 0.08 * claw._hub.scale.x, hub.z + 1.0 + 0.6 * (claw._hub.scale.x - 0.7))))
+		main.set_process(false)
+		main.hud.visible = false
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		shots.append(get_viewport().get_texture().get_image())
+	main.set_process(true)
+	main.hud.visible = true
+	for i in shots.size():
+		shots[i].resize(640, 360)
+	var sheet := Image.create(640 * 4, 360 * 3, false, shots[0].get_format())
+	for i in shots.size():
+		sheet.blit_rect(shots[i], Rect2i(0, 0, 640, 360), Vector2i(i % 4 * 640, i / 4 * 360))
+	sheet.save_png("%s/s%d_claw_hold.png" % [out, shop])
 
 
 func _wants(shot: String) -> bool:

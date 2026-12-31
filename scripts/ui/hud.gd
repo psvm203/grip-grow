@@ -14,21 +14,14 @@ var together: TogetherWindow
 var drawer: DrawerPanel
 var ending: Ending
 
-## 아직 날아오는 중이라 화면의 숫자에 더하지 않은 스타와 크레딧.
+## 아직 날아오는 중이라 화면의 숫자에 더하지 않은 스타.
 var stars_on_the_way := 0.0
-var credits_on_the_way := 0:
-	set(value):
-		if credits_on_the_way != value:
-			credits_on_the_way = value
-			refresh_wallet()
 
 var _root: Control
 var _money_card: PanelContainer
 var _play: Control
 var _money: Label
 var _shown_money := 0.0
-var _coins: Label
-var _coin_chip: PanelContainer
 var _people: VBoxContainer
 var _goal: Label
 var _percent: Label
@@ -45,6 +38,7 @@ var _album_dot: Panel
 var _album_news := 0
 var _hint: Label
 var _hint_card: PanelContainer
+var _hint_rows: VBoxContainer
 var _compass: Compass
 var _work_card: PanelContainer
 var _work: Label
@@ -55,6 +49,7 @@ var _machine_card: PanelContainer
 var _machine_title: Label
 var _corks: Array[TextureRect] = []
 var _machine_hint: Label
+var _leave: Button
 var _pop: Label
 var _toasts: VBoxContainer
 var _fever: Control
@@ -115,9 +110,7 @@ func _ready() -> void:
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
 	_build_fade()
-	Game.wallet_changed.connect(refresh_wallet)
 	Game.upgraded.connect(func(id: String) -> void:
-		refresh_wallet()
 		if id == "order":
 			refresh_order())
 	Game.doll_won.connect(func(_doll: int, _kind: String) -> void: refresh_goal())
@@ -138,7 +131,6 @@ func _ready() -> void:
 func refresh_all() -> void:
 	_shown_money = Game.money
 	_money.text = Data.short(Game.money)
-	refresh_wallet()
 	refresh_goal()
 	refresh_missions()
 	refresh_order()
@@ -178,16 +170,6 @@ func _build_wallet() -> void:
 	row.add_child(Ui.icon("ui_star", 58))
 	_money = Ui.label("", 42)
 	row.add_child(_money)
-	var chips := Ui.row(8)
-	column.add_child(chips)
-	_coin_chip = Ui.panel(Color("f1f3fd"), 20, 8, 6)
-	_coin_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chips.add_child(_coin_chip)
-	var line := Ui.row(6)
-	_coin_chip.add_child(line)
-	line.add_child(Ui.icon("ui_credit", 38))
-	_coins = Ui.label("", 24)
-	line.add_child(_coins)
 	_lucky = Ui.panel(Color(1, 0.98, 0.93, 0.95), 22, 8, 4)
 	_lucky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lucky.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -394,6 +376,7 @@ func _build_hint() -> void:
 	rows.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	rows.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(rows)
+	_hint_rows = rows
 	_work_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 22, 14, 8)
 	_work_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_work_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -424,18 +407,27 @@ func _build_hint() -> void:
 
 ## 업그레이드 단추를 통통 튀게 해서 눌러 보라고 알려 준다.
 func point_upgrades(shown: bool) -> void:
-	var button := _menu.get_child(0) as Button
+	_point(_menu.get_child(0) as Button, shown)
+
+
+## 기계에서 나가는 단추를 통통 튀게 하고, 안내를 기계 이름 위로 올린다.
+func point_leave(shown: bool) -> void:
+	_point(_leave, shown)
+	_hint_rows.offset_bottom = -34.0 if _menu.visible else -136.0
+	_pop.offset_bottom = -210.0 if shown else -136.0
+
+
+static func _point(button: Button, shown: bool) -> void:
 	button.pivot_offset = button.size / 2.0
 	button.scale = Vector2.ONE * (1.0 + 0.09 * absf(sin(Time.get_ticks_msec() / 260.0)) if shown else 1.0)
 
 
-## 별이나 동전이 지갑에 닿을 때 칸이 통통 튄다.
-func bump(chip: String) -> void:
-	var card := _money_card if chip == "star" else _coin_chip
-	card.pivot_offset = card.size / 2.0
-	card.scale = Vector2.ONE * 1.1
-	var tween := card.create_tween()
-	tween.tween_property(card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+## 별이 지갑에 닿을 때 칸이 통통 튄다.
+func bump() -> void:
+	_money_card.pivot_offset = _money_card.size / 2.0
+	_money_card.scale = Vector2.ONE * 1.1
+	var tween := _money_card.create_tween()
+	tween.tween_property(_money_card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _build_crosshair() -> void:
@@ -498,9 +490,9 @@ func _build_machine() -> void:
 		_corks.append(cork)
 	_machine_hint = Ui.label("", 20, Ui.SOFT)
 	texts.add_child(_machine_hint)
-	var leave := Ui.button("나가기 Esc", Ui.LILAC, 21)
-	leave.pressed.connect(func() -> void: leave_pressed.emit())
-	row.add_child(leave)
+	_leave = Ui.button("나가기 Esc", Ui.LILAC, 21)
+	_leave.pressed.connect(func() -> void: leave_pressed.emit())
+	row.add_child(_leave)
 	_pop = Ui.outlined(Ui.label("", 56, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), Color("5c4a68"), 16)
 	_pop.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_pop.offset_bottom = -136
@@ -734,12 +726,6 @@ func _on_goal() -> void:
 
 
 # ------------------------------------------------------------------ 갱신
-func refresh_wallet() -> void:
-	_coin_chip.visible = Game.level("card") == 0
-	_coins.text = Data.comma(maxi(0, Game.coins - credits_on_the_way))
-	_coin_chip.modulate.a = 1.0 if Game.can_play() else 0.6
-
-
 func refresh_goal() -> void:
 	_goal.text = "인형 %s / %s" % [Data.comma(Game.total_dolls), Data.comma(Data.GOAL)]
 	var done := minf(1.0, float(Game.total_dolls) / Data.GOAL)

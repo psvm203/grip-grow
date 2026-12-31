@@ -12,6 +12,7 @@ var avatar: Avatar
 
 var _label: Label3D
 var _bill: Bill
+var _credit: MeshInstance3D
 var _note := 0
 ## 받은 위치: [시각, 위치, 바라보는 방향]
 var _track: Array[Array] = []
@@ -42,6 +43,11 @@ static func create(person: Dictionary) -> Friend:
 	friend._bill.scale = Vector3.ONE * 0.6
 	friend.avatar.add_child(friend._bill)
 	friend._bill.visible = false
+	friend._credit = Credit.create(1)
+	friend._credit.position = Vector3(-0.27, 0.6, 0.36)
+	friend._credit.rotation = Vector3(1.1, 0.2, 0)
+	friend._credit.visible = false
+	friend.avatar.add_child(friend._credit)
 	friend.visible = false
 	friend.rename(person)
 	return friend
@@ -90,7 +96,7 @@ func move_to(place: Vector2, yaw: float, working: bool) -> void:
 	_track.append([now, at, yaw])
 
 
-## 가방 위로 보이는 인형과 손에 든 지폐를 바꾼다.
+## 가방 위로 보이는 인형과 손에 든 지폐, 크레딧을 바꾼다.
 func dress(look: Dictionary) -> void:
 	var dolls := []
 	for doll: Variant in look.get("dolls", []):
@@ -102,6 +108,10 @@ func dress(look: Dictionary) -> void:
 	if _bill.visible and note != _note:
 		_note = note
 		_bill.setup(note)
+	var coin: Variant = look.get("coin", 0)
+	_credit.visible = coin is int and Data.COIN_VALUE.has(coin)
+	if _credit.visible:
+		_credit.material_override = Credit.face(coin)
 
 
 func _process(delta: float) -> void:

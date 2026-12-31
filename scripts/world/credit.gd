@@ -18,6 +18,14 @@ static func create(value: int) -> MeshInstance3D:
 		_mesh.height = HEIGHT
 		_mesh.radial_segments = 32
 		_mesh.rings = 1
+	var coin := MeshInstance3D.new()
+	coin.mesh = _mesh
+	coin.material_override = face(value)
+	return coin
+
+
+## 동전의 그림.
+static func face(value: int) -> StandardMaterial3D:
 	if not _materials.has(value):
 		var material := StandardMaterial3D.new()
 		material.albedo_texture = load("res://assets/credits/credit_%d.png" % value)
@@ -25,7 +33,4 @@ static func create(value: int) -> MeshInstance3D:
 		material.metallic_specular = 0.3
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_materials[value] = material
-	var coin := MeshInstance3D.new()
-	coin.mesh = _mesh
-	coin.material_override = _materials[value]
-	return coin
+	return _materials[value]
