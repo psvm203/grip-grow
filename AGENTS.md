@@ -13,7 +13,7 @@
   - 맞닿은 곳에는 옅은 그늘을 색에 넣는다. 그늘은 회색이 아니라 그 색이 짙어진 색이다. 고개는 3~5도 기울이고, 바닥에 닿는 곳은 살짝 눌린다.
   - 천은 보송하게, 눈과 단추는 윤기로 구분한다. 도감과 아이콘에서는 정면 빛을 줄이고 뒤쪽 대각선에서 테두리를 밝힌다(`Toys.light_room`).
 - 인형은 `tools/blender/make_dolls.py`로 만든다. 몸은 `clay.py`의 덩어리를 이어 붙여 빚고, 얼굴은 `faces.py`에서 고른다. 다 빚으면 `settle`이 고개를 기울이고 `shade`가 그늘을 넣는다. `res://dev/render_icons.tscn -- look=폴더 rabbit`으로 크게 그려 본다.
-- 완성한 게임은 GitHub 릴리스에 올리지 않는다. `sh dev/export.sh`로 내보내 이 컴퓨터의 `build` 폴더에 exe로 둔다.
+- 완성한 게임은 GitHub 릴리스에 올린다. `build` 폴더에 Windows용은 `sh dev/export.sh`로, macOS용은 `godot --headless --path . --export-release macOS build/GripAndGrow-macOS.zip`으로 내보낸다.
 - 작업을 완료한 후에는 해당 작업의 변경 사항을 커밋한다. 커밋 메시지는 <type>(<scope>): <subject> 형식으로 작성한다. type은 build, ci, docs, feat, fix, perf, refactor, style, test 중에서 선택한다. subject는 한글로 작성한다.
 
 ## 기본 명세
