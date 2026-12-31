@@ -3,8 +3,9 @@ extends ShelfMachine
 ## 사격: 코르크 총으로 선반 위 인형을 맞혀 떨어뜨린다. 동전 1개로 여러 발을 쏜다.
 
 const GRAVITY := 9.8
-const MUZZLE_Z := 1.75
-const MUZZLE_Y := 1.45
+## 총구의 [높이, 깊이]. 점원은 키가 작아 총을 조작판 가까이 낮춰 든다.
+const MUZZLE := Vector2(1.45, 1.75)
+const CLERK_MUZZLE := Vector2(1.2, 1.42)
 
 var aim := Vector2(0.0, 1.6)
 var ammo := 0
@@ -77,9 +78,13 @@ func sight() -> Vector2:
 	return aim + sway * sway_size() * 0.7
 
 
+func muzzle() -> Vector2:
+	return CLERK_MUZZLE if on_shift else MUZZLE
+
+
 ## 선반 앞면까지 날아가는 시간과 그동안 내려가는 거리.
 func flight_time() -> float:
-	return (MUZZLE_Z - SHELF_FRONT) / cork_speed()
+	return (muzzle().y - SHELF_FRONT) / cork_speed()
 
 
 func drop_amount(extra := 0.0) -> float:
@@ -110,10 +115,10 @@ func _step_tool(delta: float) -> void:
 
 func _draw_gun(point: Vector2) -> void:
 	_cross.position = Vector3(point.x, point.y, SHELF_FRONT + 0.03)
-	_cross.visible = played or auto
+	_cross.visible = played
 	_cross.scale = Vector3.ONE * (1.0 + _reload / reload_time() * 0.6)
-	var muzzle := Vector3(point.x * 0.35 + 0.12, MUZZLE_Y - 0.08, MUZZLE_Z - 0.05)
-	_gun.position = muzzle + Vector3(0, 0, _recoil * 0.1)
+	# 사람은 오른쪽 아래에서, 점원은 몸의 왼쪽에서 겨눈다.
+	_gun.position = Vector3(point.x * 0.35 + (-0.12 if on_shift else 0.12), muzzle().x - 0.08, muzzle().y - 0.05 + _recoil * 0.1)
 	_gun.look_at_from_position(to_global(_gun.position), to_global(Vector3(point.x, point.y, SHELF_FRONT)))
 
 
@@ -132,7 +137,7 @@ func _shoot() -> void:
 
 func _fire(point: Vector2) -> void:
 	_recoil = 1.0
-	var start := Vector3(point.x * 0.35, MUZZLE_Y, MUZZLE_Z)
+	var start := Vector3(point.x * 0.35, muzzle().x, muzzle().y)
 	var time := flight_time()
 	var node := Toys.make("machines/cork", cork_radius() / 0.03)
 	node.position = start
@@ -251,7 +256,7 @@ func view() -> Transform3D:
 
 func _save_state() -> Dictionary:
 	var result := super()
-	result.ammo = ammo
+	result.ammo = int(_player_round().get("ammo", 0))
 	return result
 
 
@@ -263,7 +268,26 @@ func _load_state(state: Dictionary) -> void:
 
 ## 코르크가 남아 있어도 날아가는 것이 없으면 다음 사람이 이어서 쏠 수 있다.
 func settled() -> bool:
-	return corks.is_empty() and not toys_moving()
+	return corks.is_empty() and not toys_moving() and (ammo > 0 or not _in_attempt)
+
+
+func _round() -> Dictionary:
+	return {"ammo": ammo}
+
+
+func _set_round(saved: Dictionary) -> void:
+	ammo = mini(int(saved.get("ammo", 0)), cork_total())
+	_in_attempt = ammo > 0
+	_reload = 0.0
+	_clear_corks()
+
+
+func grips() -> Array[Vector3]:
+	return [_gun.transform * Vector3(-0.09, -0.04, 0.0), _gun.transform * Vector3(0.07, -0.1, 0.24)]
+
+
+func strokes() -> int:
+	return _shots
 
 
 func _resume(state: Dictionary) -> void:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7pjqr50y7imn"
-path="res://.godot/imported/up_auto_yut.png-19863352a73ab47c38fcd105d60e74cb.ctex"
+uid="uid://dssv4pm20iaqb"
+path="res://.godot/imported/up_clip_clerk.png-0f7c13f7660871404438446826e5c50e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/up_auto_yut.png"
-dest_files=["res://.godot/imported/up_auto_yut.png-19863352a73ab47c38fcd105d60e74cb.ctex"]
+source_file="res://assets/icons/up_clip_clerk.png"
+dest_files=["res://.godot/imported/up_clip_clerk.png-0f7c13f7660871404438446826e5c50e.ctex"]
 
 [params]
 

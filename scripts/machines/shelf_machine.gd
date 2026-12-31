@@ -363,6 +363,12 @@ func _dropping() -> Array[int]:
 	return dolls
 
 
+func _clear_dropping() -> void:
+	for toy: Toy in toys.duplicate():
+		if toy.falling:
+			_remove_item(toy.slot)
+
+
 func _slots() -> Array:
 	return toys.map(func(toy: Toy) -> int: return toy.slot)
 

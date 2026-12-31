@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dngus0n6ukwma"
-path="res://.godot/imported/up_auto_gun.png-d713031b16285e9711e03de5f56473b6.ctex"
+uid="uid://c3w8p2agx374s"
+path="res://.godot/imported/up_yut_clerk.png-8741863b4391f3e45f1908127f42ee19.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/up_auto_gun.png"
-dest_files=["res://.godot/imported/up_auto_gun.png-d713031b16285e9711e03de5f56473b6.ctex"]
+source_file="res://assets/icons/up_yut_clerk.png"
+dest_files=["res://.godot/imported/up_yut_clerk.png-8741863b4391f3e45f1908127f42ee19.ctex"]
 
 [params]
 

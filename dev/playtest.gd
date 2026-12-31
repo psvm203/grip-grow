@@ -27,6 +27,8 @@ var _last_income := 0.0
 var _next_report := 300.0
 var _fever_time := 0.0
 var _next_errand := 0.0
+## 점원이 뽑아 둔 인형만 챙기러 가는 길인지.
+var _errand := false
 var _rates := {}
 var _retry := {}
 var _spent := 0.0
@@ -178,14 +180,17 @@ func _physics_process(delta: float) -> void:
 
 func _choose() -> void:
 	_goal = main._next_goal()[0]
-	# 자동 기계 앞에는 이따금만 들르고, 가방이 다 차기를 기다리지 않고 판다.
-	if _goal.begins_with("auto_"):
-		if time < _next_errand:
+	# 점원이 뽑아 둔 인형은 이따금만 챙기러 가고, 가방이 다 차기를 기다리지 않고 판다.
+	_errand = false
+	if _goal in Data.KINDS and _goal != _best_machine() and not Game.tray(_goal).is_empty():
+		_errand = time >= _next_errand
+		if not _errand:
 			_goal = _best_machine() if Game.can_play() else "exchange" if Game.bill + Game.exchange_left + Game.exchange_ready > 0 else "atm"
 		else:
-			_next_errand = time + 60.0
+			_next_errand = time + 60.0 / main.machines.size()
 	if Game.bag.size() >= mini(Game.bag_size(), ENOUGH):
 		_goal = "counter"
+		_errand = false
 	if _goal in Data.KINDS and Game.tray(_goal).is_empty():
 		_goal = _best_machine()
 	_stops = [main.stations[_goal].pad_position()]
@@ -196,7 +201,7 @@ func _done() -> bool:
 		"atm": return Game.bill > 0 or Game.level("card") > 0
 		"exchange": return Game.bill + Game.exchange_left + Game.exchange_ready == 0
 		"counter": return Game.bag.is_empty()
-	if _goal.begins_with("auto_"):
+	if _errand:
 		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()
 	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.conveyor == null:
 		return false

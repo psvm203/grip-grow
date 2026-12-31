@@ -284,6 +284,23 @@ func _dropping() -> Array[int]:
 	return dolls
 
 
+func _clear_dropping() -> void:
+	for pin in pins:
+		if pin.falling:
+			pin.falling = false
+			pin.doll = -1
+			pin.wait = 0.9
+			pin.toy.visible = false
+
+
+func _set_round(_saved: Dictionary) -> void:
+	_in_attempt = false
+
+
+func strokes() -> int:
+	return _presses
+
+
 ## 각도와 시간, 누른 횟수, 빨래집게마다 인형 종류(없으면 255)와 벌어진 정도(떨어지는 중이면 255)를 보낸다.
 func write_net(_full: bool) -> PackedByteArray:
 	var out := StreamPeerBuffer.new()

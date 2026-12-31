@@ -521,15 +521,15 @@ func release(key: String, state: Dictionary) -> void:
 		_occupants_changed()
 
 
-## 기계에서 인형이 나왔다. 스타와 인형 수는 방 주인이 센다.
-func win(key: String, doll: int) -> void:
+## 기계에서 인형이 나왔다. 스타와 인형 수는 방 주인이 센다. 점원은 방 주인의 게임에서만 뽑는다.
+func win(key: String, doll: int, by_clerk := false) -> void:
 	if role == Role.GUEST:
 		_win.rpc_id(HOST_ID, key, doll)
 	else:
-		_count_win(key, doll, 0 if key.begins_with("auto_") else HOST_ID)
+		_count_win(key, doll, 0 if by_clerk else HOST_ID)
 
 
-## 피버 타임에는 두 개로 센다. 자동 기계(by가 0)가 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
+## 피버 타임에는 두 개로 센다. 점원(by가 0)이 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
 	var copies := Game.doll_copies(key if by > 0 else "")
 	for i in copies:
@@ -670,7 +670,7 @@ func send_look(look: Dictionary) -> void:
 		_tell(_friend_look, [HOST_ID, look])
 
 
-## 자동 기계의 로봇을 응원한다. 기계는 방 주인의 게임에서 움직인다.
+## 기계를 맡은 점원을 응원한다. 기계는 방 주인의 게임에서 움직인다.
 func cheer(key: String) -> void:
 	if role == Role.GUEST:
 		_cheer.rpc_id(HOST_ID, key)
@@ -679,7 +679,7 @@ func cheer(key: String) -> void:
 
 
 func _pass_cheer(key: String) -> void:
-	Game.note("robot", 1)
+	Game.note("cheer", 1)
 	_tell(_cheered, [key])
 	if stage:
 		stage.show_cheer(key)
@@ -879,7 +879,7 @@ func _claim(key: String) -> void:
 	var id := _asker()
 	if id == 0:
 		return
-	if occupants.has(key) or stage == null or not stage.has_machine(key) or key.begins_with("auto_"):
+	if occupants.has(key) or stage == null or not stage.has_machine(key):
 		_claimed.rpc_id(id, key, false, {})
 		return
 	occupants[key] = id
@@ -1090,7 +1090,7 @@ func _belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _cheer(key: String) -> void:
-	if _asker() and key.begins_with("auto_") and stage and stage.has_machine(key):
+	if _asker() and stage and stage.has_clerk(key):
 		_pass_cheer(key)
 
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b2whba1k3e13v"
-path="res://.godot/imported/up_auto_claw.glb-d9e0d8635c0e59df247b6345d918dd55.scn"
+uid="uid://2j10ipcn5dtt"
+path="res://.godot/imported/clerk_stool.glb-8aea23323e38b74b13a01e50e580c7e9.scn"
 
 [deps]
 
-source_file="res://assets/models/icons/up_auto_claw.glb"
-dest_files=["res://.godot/imported/up_auto_claw.glb-d9e0d8635c0e59df247b6345d918dd55.scn"]
+source_file="res://assets/models/machines/clerk_stool.glb"
+dest_files=["res://.godot/imported/clerk_stool.glb-8aea23323e38b74b13a01e50e580c7e9.scn"]
 
 [params]
 

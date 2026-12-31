@@ -48,7 +48,7 @@ func _ready() -> void:
 	Game.collected.fill(0)
 	Game.events_enabled = false
 	for i in copies:
-		var machine := Machine.create(kind, false)
+		var machine := Machine.create(kind)
 		machine.free_play = true
 		machine.played = true
 		machine.key = "%s_%d" % [kind, i]

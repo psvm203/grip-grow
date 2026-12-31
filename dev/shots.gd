@@ -7,6 +7,8 @@ var shop := 0
 var only: PackedStringArray = []
 var progress := 0.0
 var fixed: PackedStringArray = []
+## 점원을 찍을 기계. 비어 있으면 모두 찍는다.
+var kinds: PackedStringArray = []
 var main: Node
 
 
@@ -19,6 +21,7 @@ func _ready() -> void:
 			"only": only = value.split(",")
 			"level": progress = float(value)
 			"set": fixed = value.split(",")
+			"kinds": kinds = value.split(",")
 			"players": Game.players = int(value)
 	DirAccess.make_dir_recursive_absolute(out)
 	Game.save_path = "user://shots_save.json"
@@ -212,17 +215,8 @@ func _ready() -> void:
 				await _wait(1.0)
 	if _wants("perf"):
 		await _measure()
-	if _wants("robot"):
-		main.player.global_position = main.stations.auto_claw.pad_position()
-		main.player.reset_physics_interpolation()
-		main.turn_view(0.0, 0.05)
-		main.machines.auto_claw._rest = 20.0
-		await _wait(2.5)
-		await _shot("robot_doze", "robot")
-		main._interact()
-		for i in 4:
-			await _wait(0.3)
-			await _shot("robot_cheer_%d" % i, "robot")
+	if _wants("clerk"):
+		await _clerks()
 	if _wants("gift"):
 		for kind in Data.KINDS:
 			if not main.machines.has(kind) or kind == "yut":
@@ -334,7 +328,7 @@ func _ready() -> void:
 			main.leave()
 			await _wait(0.2)
 	if _wants("away"):
-		Game.levels.auto_claw = 1
+		Game.levels.claw_clerk = 1
 		Game.away = 3000.0
 		main.player.global_position = Vector3(-9.0, 0, 4.0)
 		main.turn_view(-0.6, 0.0)
@@ -478,7 +472,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## 가장 붐비는 때의 프레임 시간을 잰다: 자동 기계가 모두 돌고, 피버 타임에 여러 사건이 겹쳤다.
+## 가장 붐비는 때의 프레임 시간을 잰다: 점원이 모두 일하고, 피버 타임에 여러 사건이 겹쳤다.
 func _measure() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -699,6 +693,41 @@ func _show_friends() -> void:
 	main.hud.close_windows()
 	Net.occupants.clear()
 	Net.role = Net.Role.ALONE
+
+
+## 기계마다 점원이 쉬고, 뽑고, 응원을 받고, 비켜 주는 모습.
+func _clerks() -> void:
+	for kind in Data.KINDS:
+		if not main.machines.has(kind) or not (kinds.is_empty() or kinds.has(kind)):
+			continue
+		Game.levels[kind + "_clerk"] = 1
+		Game.upgraded.emit(kind + "_clerk")
+		var machine: Machine = main.machines[kind]
+		var from: Vector3 = main.stations[kind].to_global(Vector3(1.5, 0, 3.3))
+		main.player.global_position = from
+		main.player.reset_physics_interpolation()
+		var way: Vector3 = machine.to_global(Vector3(0.1, 0, 1.2)) - from
+		main.turn_view(atan2(-way.x, -way.z), -0.2)
+		await _wait(0.6)
+		machine._rest = 20.0
+		await _wait(2.4)
+		await _shot("clerk_%s_rest" % kind, "clerk")
+		machine._rest = 0.0
+		for i in 3:
+			await _wait(1.3)
+			await _shot("clerk_%s_work_%d" % [kind, i], "clerk")
+		main.player.global_position = main.stations[kind].pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, 0.0)
+		await _wait(0.5)
+		await _shot("clerk_%s_pad" % kind, "clerk")
+		main._interact()
+		await _wait(0.15)
+		await _shot("clerk_%s_aside" % kind, "clerk")
+		await _wait(1.0)
+		await _shot("clerk_%s_play" % kind, "clerk")
+		main.leave()
+		await _wait(0.2)
 
 
 func _wants(shot: String) -> bool:

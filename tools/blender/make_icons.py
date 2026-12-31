@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 from lib import *  # noqa: F403
+import make_dolls as D
 import make_machines as M
 import make_props as P
 
@@ -232,13 +233,15 @@ def up_luck():
     tube([(0, 0.02, 0.55), (0.06, 0.02, 0.25), (0.2, 0.02, 0.02)], 0.04, "#6fbf7c")
 
 
-def _auto(extra):
-    part(M.auto_robot, (-0.05, 0.1, 0), (0, 0, 0), 1.0)
+def _clerk(maker, color, top, extra):
+    """모자를 쓴 인형 점원과 맡은 기계의 물건. top은 모자를 얹는 높이다."""
+    part(maker, (-0.1, 0.12, 0), (0, 0, 8), 0.86)
+    part(M.clerk_cap, (-0.1, 0.12, top), (4, 8, 8), 1.0, color=color, star=True)
     extra()
 
 
-def up_auto_claw():
-    _auto(lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
+def up_claw_clerk():
+    _clerk(D.rabbit, "#ff9fbd", 0.7, lambda: (part(M.claw_hub, (0.33, -0.3, 0.22), (0, 0, 0), 0.9),
                    [part(M.claw_finger, (0.33, -0.3, 0.28), (18, 0, a), 0.85) for a in (90, -90, 0)]))
 
 
@@ -247,24 +250,24 @@ def short_rod():
     cyl((-0.1, 0, 0), 0.12, 1.0, "#ff9a76", rot=(0, 90, 0), gloss=True, bevel=0.015, seg=28)
 
 
-def up_auto_push():
-    _auto(lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
+def up_push_clerk():
+    _clerk(D.pudding, "#8fe0c0", 0.7, lambda: part(short_rod, (0.36, -0.35, 0.2), (0, -12, 0), 0.62))
 
 
-def up_auto_clip():
-    _auto(lambda: pin((0.34, -0.3, 0.2), 1.9, 10))
+def up_clip_clerk():
+    _clerk(D.penguin, "#9fd0ff", 0.69, lambda: pin((0.34, -0.3, 0.2), 1.9, 10))
 
 
-def up_auto_gun():
-    _auto(lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85))
+def up_gun_clerk():
+    _clerk(D.frog, "#c4b0ff", 0.72, lambda: part(M.gun, (0.5, -0.35, 0.24), (0, 0, -80), 0.85))
 
 
-def up_auto_yut():
-    _auto(lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
+def up_yut_clerk():
+    _clerk(D.sapsal, "#ffcf7a", 0.74, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
 
 
-def up_auto_hoop():
-    _auto(lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
+def up_hoop_clerk():
+    _clerk(D.soccer, "#ffab8a", 0.74, lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
 
 
 def pin(pos, scale, tilt=0, spread=14):

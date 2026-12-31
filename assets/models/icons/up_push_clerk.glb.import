@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://v1n15hx0f05f"
-path="res://.godot/imported/up_auto_gun.glb-0e4b2356c5b040e99db8cd1f5ef8d2b7.scn"
+uid="uid://b1xsgv4m4uu5c"
+path="res://.godot/imported/up_push_clerk.glb-34d8f6c20647ecd0f4cb89771f30216c.scn"
 
 [deps]
 
-source_file="res://assets/models/icons/up_auto_gun.glb"
-dest_files=["res://.godot/imported/up_auto_gun.glb-0e4b2356c5b040e99db8cd1f5ef8d2b7.scn"]
+source_file="res://assets/models/icons/up_push_clerk.glb"
+dest_files=["res://.godot/imported/up_push_clerk.glb-34d8f6c20647ecd0f4cb89771f30216c.scn"]
 
 [params]
 

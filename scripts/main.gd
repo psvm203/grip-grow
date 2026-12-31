@@ -8,9 +8,7 @@ const PUNCH := 1.3
 ## 기계가 놓이는 자리의 x 좌표. 여럿이 플레이할 때 추가로 설치하는 기계는 맞은편 줄에 마주 보게 놓는다.
 const BACK_Z := -6.0
 const BACK_SLOTS := {
-	"clip": -7.7, "auto_clip": -4.6, "claw": -1.5, "auto_claw": 1.6,
-	"push": 4.7, "auto_push": 7.8, "gun": 10.9, "auto_gun": 14.0,
-	"yut": 17.1, "auto_yut": 20.2, "hoop": 23.3, "auto_hoop": 26.4,
+	"clip": -7.7, "claw": -1.5, "push": 4.7, "gun": 10.9, "yut": 17.1, "hoop": 23.3,
 }
 const FRONT_Z := 6.2
 const FRONT_SLOTS := {"clip_2": -4.95, "claw_2": -2.45, "push_2": 0.05, "gun_2": 2.55, "yut_2": 5.05, "hoop_2": 7.55}
@@ -22,7 +20,6 @@ const LEAN := 0.0042
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
 const HUES := {
-	"auto_claw": -0.16, "auto_push": 0.09, "auto_clip": 0.09, "auto_gun": 0.13, "auto_yut": -0.1, "auto_hoop": 0.12,
 	"claw_2": 0.16, "push_2": -0.2, "clip_2": 0.34, "gun_2": 0.4, "yut_2": 0.3, "hoop_2": 0.5,
 }
 const BELT_PATH: PackedVector3Array = [Vector3(-9.4, 0, -2.95), Vector3(16.0, 0, -2.95), Vector3(16.0, 0, 5.8), Vector3(14.9, 0, 5.8)]
@@ -193,7 +190,7 @@ func start_game() -> void:
 		_welcome_back()
 
 
-## 가게를 비운 동안 자동 기계가 번 스타를 건넨다.
+## 가게를 비운 동안 점원들이 번 스타를 건넨다.
 func _welcome_back() -> void:
 	var stars := Game.take_away_income()
 	if stars <= 0.0:
@@ -202,7 +199,7 @@ func _welcome_back() -> void:
 	if mode == Mode.TITLE:
 		return
 	Sfx.play("cheer")
-	hud.toast("쉬는 동안 로봇이 벌어 두었어요 +%s" % Data.short(stars), Color("d99a1e"), "ui_star", "ui_star")
+	hud.toast("쉬는 동안 점원이 벌어 두었어요 +%s" % Data.short(stars), Color("d99a1e"), "ui_star", "ui_star")
 	_rain_stars(14, _ahead(2.4, -1.6))
 
 
@@ -487,12 +484,10 @@ func _add_station(kind: String, model: String, title: String, size: Vector3, pad
 
 
 static func machine_kind(key: String) -> String:
-	return key.trim_prefix("auto_").get_slice("_", 0)
+	return key.get_slice("_", 0)
 
 
 static func _is_installed(key: String) -> bool:
-	if key.begins_with("auto_"):
-		return Game.level(key) > 0
 	# 추가한 기계는 여럿이 플레이할 때만 놓는다.
 	return not FRONT_SLOTS.has(key) or (Game.players > 1 and Game.level(machine_kind(key) + "_add") > 0)
 
@@ -505,11 +500,9 @@ func _place_machine(key: String) -> void:
 		old.free()
 	if not Game.has_machine(kind) or not _is_installed(key):
 		return
-	var auto := key.begins_with("auto_")
-	# 자동 기계는 앞에 설 필요가 없으므로 바닥의 원을 그리지 않는다.
-	var station := Station.create(key, "", "", Vector3(2.4, 2.4, 2.1), Vector3(0, 0, 2.05), 3.2, not auto)
+	var station := Station.create(key, "", "", Vector3(2.4, 2.4, 2.1), Vector3(0, 0, 2.05), 3.2)
 	station.reach = 0.95
-	var machine := Machine.create(kind, auto)
+	var machine := Machine.create(kind)
 	machine.key = key
 	machine.hue = HUES.get(key, 0.0)
 	machine.mirror = not Net.runs(key)
@@ -520,8 +513,9 @@ func _place_machine(key: String) -> void:
 	machine.won.connect(func(doll: int, boxed: bool) -> void:
 		if machine == current:
 			showcase.offer(doll, Game.collected[doll] == 0, boxed))
-	if not auto:
-		machine.attempt_started.connect(func() -> void: Game.learn(kind))
+	machine.attempt_started.connect(func() -> void:
+		if not machine.on_shift:
+			Game.learn(kind))
 	machines[key] = machine
 	stations[key] = station
 	station.name = "slot_" + key
@@ -567,8 +561,6 @@ func _on_upgraded(id: String) -> void:
 	elif id.ends_with("_add"):
 		_install(id.trim_suffix("_add") + "_2")
 		_place_conveyor()
-	elif id.begins_with("auto_"):
-		_install(id)
 	elif id == "conveyor":
 		_place_conveyor()
 	elif id == "claw_aim":
@@ -606,9 +598,8 @@ func _show_bought() -> void:
 func _improved_by(id: String) -> Array:
 	var info := Data.upgrade(id)
 	if info.has("kind"):
-		if id.ends_with("_wait"):
-			return ["auto_" + info.kind]
-		return machines.keys().filter(func(key: String) -> bool: return machine_kind(key) == info.kind)
+		var only_first := id.ends_with("_wait") or id.ends_with("_clerk")
+		return machines.keys().filter(func(key: String) -> bool: return key == info.kind if only_first else machine_kind(key) == info.kind)
 	return {"atm": ["atm"], "exchange": ["exchange"], "coin": ["exchange"], "price": ["counter"], "order": ["counter"]}.get(id, [])
 
 
@@ -988,11 +979,6 @@ func _interact() -> void:
 		hud.set_play_visible(false)
 		Sfx.play("click")
 	elif machines.has(near.kind):
-		var machine: Machine = machines[near.kind]
-		if machine.auto:
-			Game.learn("robot")
-			Net.cheer(near.kind)
-			return
 		Net.claim(near.kind)
 	_update_frozen()
 
@@ -1024,7 +1010,11 @@ func _poke() -> void:
 
 ## 건드릴 수 있는 손님과 점원.
 func _dolls_around() -> Array:
-	return [customer, counter_show]
+	return [customer, counter_show] + _clerks()
+
+
+func _clerks() -> Array:
+	return machines.values().filter(func(machine: Machine) -> bool: return machine.clerk != null).map(func(machine: Machine) -> Clerk: return machine.clerk)
 
 
 func _aims_toy() -> bool:
@@ -1392,7 +1382,7 @@ func _next_goal() -> Array:
 				machine = kind
 		# 다른 사람이 쓰는 중이면 비어 있는 같은 종류의 기계를 알려 준다.
 		for key: String in machines:
-			if Net.is_taken(machine) and machine_kind(key) == machine_kind(machine) and not (machines[key] as Machine).auto and not Net.is_taken(key):
+			if Net.is_taken(machine) and machine_kind(key) == machine_kind(machine) and not Net.is_taken(key):
 				machine = key
 		return [machine, "%s 앞에서 클릭하세요" % Data.MACHINES[machine_kind(machine)].name, machine_kind(machine)]
 	if Game.bill > 0:
@@ -1432,10 +1422,8 @@ func _update_guide(near: Station) -> void:
 			hint = "" if Game.knows("contest") or not Game.can_ring() else "클릭해서 뽑기 대회 열기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
-			ready = machine.auto or not Net.is_taken(near.kind)
-			if machine.auto:
-				hint = "" if Game.knows("robot") else "클릭해서 로봇 응원하기"
-			elif ready:
+			ready = not Net.is_taken(near.kind)
+			if ready:
 				hint = "클릭해서 %s 시작" % Data.MACHINES[machine.kind].name
 			else:
 				hint = _taken_text(near.kind)
@@ -1446,7 +1434,10 @@ func _update_guide(near: Station) -> void:
 			hint = "숫자 1을 눌러 '%s'를 사 보세요" % Data.upgrade("claw_aim").name
 		elif not Game.knows(goal[2]):
 			hint = goal[1]
-		ready = ready or _aims_toy()
+		if not ready and _aims_toy():
+			ready = true
+			if not Game.knows("cheer") and _clerks().any(func(clerk: Clerk) -> bool: return clerk.is_aimed(camera.global_position, -camera.global_basis.z)):
+				hint = "클릭해서 점원 응원하기"
 	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
 	# 설비가 움직이는 동안에는 연출이 가려지지 않게 안내를 하나만 보여 준다.
 	if working and near.progress >= 0.0:

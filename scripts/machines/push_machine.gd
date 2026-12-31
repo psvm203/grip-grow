@@ -138,7 +138,7 @@ func _draw_rod() -> void:
 	_rod_node.scale.z = (HOME_Z + STUB - tip) / 1.4
 	_carriage.position = Vector3(rod.x, rod.y, HOME_Z + 0.05)
 	_bar.position = Vector3(rod.x, 1.7, HOME_Z + 0.1)
-	_marker.visible = state == State.MOVE and (played or auto)
+	_marker.visible = state == State.MOVE and played
 	if _marker.visible:
 		_marker.position = Vector3(rod.x, rod.y, _first_contact())
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
@@ -234,6 +234,17 @@ func _resume(state_data: Dictionary) -> void:
 	state = State.MOVE
 	vel = Vector2.ZERO
 	tip = HOME_Z
+
+
+func _set_round(_saved: Dictionary) -> void:
+	state = State.MOVE
+	vel = Vector2.ZERO
+	tip = HOME_Z
+	rod = home()
+
+
+func grips() -> Array[Vector3]:
+	return [_stick.transform * STICK_TOP, BUTTON_AT]
 
 
 func _flags() -> int:

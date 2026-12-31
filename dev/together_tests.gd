@@ -724,7 +724,7 @@ func _check_fun() -> void:
 	check(main.together.friends.values().any(func(friend: Friend) -> bool: return friend.avatar.scale != Vector3.ONE), "친구가 톡 건드리면 말랑하게 튄다")
 	await see(1, "Net.wave(1)")
 	await see(1, "Net.cheer('claw')")
-	await see(1, "Net.cheer('auto_nothing')")
+	await see(1, "Net.cheer('nothing')")
 	Net.wave(Net.my_id())
 	await wait(1.6)
 	check(main.together.friends.values().all(func(friend: Friend) -> bool: return friend.avatar.scale.is_equal_approx(Vector3.ONE)), "곧 원래 모습으로 돌아온다")
@@ -756,7 +756,8 @@ func _check_moving() -> void:
 	check(await until(func() -> bool: return not Net.occupants.has("push"), 4.0), "밀어내기를 내놓는다")
 	# 나머지 두 기계
 	Game.levels["shop"] = 3
-	Game.levels["auto_clip"] = 1
+	Game.levels["clip_clerk"] = 1
+	Game.levels["gun_clerk"] = 1
 	Game.upgraded.emit("shop")
 	await wait(3.0)
 	await ask(1, "set_game", ["coins", 9])
@@ -768,7 +769,8 @@ func _check_moving() -> void:
 	same(main.machines.gun.ammo, 2, "남은 코르크")
 	await ask(1, "quit_machine")
 	check(await until(func() -> bool: return not Net.occupants.has("gun"), 5.0), "코르크가 남아도 자리를 뜨면 내놓는다")
-	same(main.machines.gun.ammo, 2, "남은 코르크는 기계에 남는다")
+	check(await until(func() -> bool: return main.machines.gun.on_shift, 3.0), "점원이 이어받는다")
+	same(main.machines.gun._player_round().ammo, 2, "남은 코르크는 다음 사람의 몫으로 남는다")
 	await wait(0.3)
 	await same_toys(2, "gun", "사격")
 	same(await ask(2, "use_machine", ["clip"]), true, "빨래집게를 쓴다")
@@ -778,8 +780,14 @@ func _check_moving() -> void:
 	var there: float = await see(2, "main.machines['clip'].angle")
 	check(absf(wrapf(here - there, -PI, PI)) < 0.12, "고리가 함께 돈다(%.2f, %.2f)" % [here, there])
 	same(pins_in("clip"), await ask(2, "pins_in", ["clip"]), "매달린 인형")
-	same(await see(1, "main.machines['auto_clip'].mirror"), true, "자동 기계는 방 주인이 움직인다")
+	# 점원은 방 주인의 게임에서 일하고, 손님이 기계를 쓰는 동안 모두의 화면에서 비켜 있는다.
+	same([main.machines.clip.on_shift, await see(1, "main.machines['clip'].on_shift"), await see(2, "main.machines['clip'].on_shift")], [false, false, false], "손님이 쓰는 동안 점원이 비켜 준다")
+	same([main.machines.gun.on_shift, await see(1, "main.machines['gun'].on_shift"), await see(1, "main.machines['gun'].mirror")], [true, true, true], "점원은 방 주인이 움직인다")
 	await ask(2, "quit_machine")
+	check(await until(func() -> bool: return main.machines.clip.on_shift, 4.0), "손님이 자리를 뜨면 점원이 돌아온다")
+	await see(1, "Net.cheer('clip')")
+	await wait(0.3)
+	check(main.machines.clip.clerk._joy > 0.0 and await see(2, "main.machines['clip'].clerk._joy") > 0.0, "손님이 응원하면 모두의 화면에서 기뻐한다")
 	await _check_new_games()
 
 

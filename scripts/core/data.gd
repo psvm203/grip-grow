@@ -118,10 +118,10 @@ const BALLOON_REST := Vector2(80.0, 150.0)
 const BALLOON_DOLLS := 5.0
 const BALLOON_SECONDS := 45.0
 
-## 게임을 꺼 둔 동안에도 자동 기계는 일한다. 이보다 짧게(초) 비운 것은 세지 않고, 길어도 이만큼까지만 센다.
+## 게임을 꺼 둔 동안에도 인형 점원은 일한다. 이보다 짧게(초) 비운 것은 세지 않고, 길어도 이만큼까지만 센다.
 const AWAY_LEAST := 300.0
 const AWAY_MOST := 3600.0
-## 자동 기계가 한 번 뽑는 데 걸린다고 여기는 시간(초)과 성공률.
+## 점원이 한 번 뽑는 데 걸린다고 여기는 시간(초)과 성공률.
 const AWAY_TRY := 10.0
 const AWAY_LUCK := 0.35
 
@@ -178,7 +178,7 @@ const STICKERS := {
 	"head_gun": ["up_gun_steady", "코르크로 머리 %d번 맞히기", [15, 80, 300], false, "gun"],
 	"far_yut": ["up_yut_speed", "윷놀이에서 %d번 상품까지 가기", [3, 6, 10], true, "yut"],
 	"streak_hoop": ["up_hoop_fire", "농구공 %d번 이어서 넣기", [4, 8, 16], true, "hoop"],
-	"robot": ["up_auto_claw", "로봇 %d번 응원하기", [3, 15, 50], false, "auto"],
+	"cheer": ["up_claw_clerk", "점원 %d번 응원하기", [3, 15, 50], false, "clerk"],
 }
 const STICKER_NAMES: Array[String] = ["동", "은", "금"]
 const STICKER_COLORS: Array[Color] = [Color("e2a37c"), Color("aebbdb"), Color("ffc545")]
@@ -246,8 +246,8 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "claw_count", "cat": "claw", "name": "기계 속 인형 수", "max": 3, "cost": 50.0, "grow": 10.0, "desc": "기계에 인형이 더 많이 들어간다.", "kind": "claw",
 		"names": ["10개", "20개", "50개", "100개"]},
 	{"id": "claw_add", "cat": "claw", "name": "인형 뽑기 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "인형 뽑기 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "claw", "players": true},
-	{"id": "auto_claw", "cat": "claw", "name": "자동 인형 뽑기", "max": 1, "cost": 3.5e5, "grow": 1.0, "desc": "로봇이 인형 뽑기를 대신 해 준다.", "kind": "claw"},
-	{"id": "claw_wait", "cat": "claw", "name": "자동 대기시간", "max": 10, "cost": 9.0e5, "grow": 2.55, "desc": "자동 인형 뽑기가 쉬는 시간이 20%씩 줄어든다.", "kind": "claw", "need": ["auto_claw"]},
+	{"id": "claw_clerk", "cat": "claw", "name": "인형 뽑기 점원", "max": 1, "cost": 3000.0, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "claw"},
+	{"id": "claw_wait", "cat": "claw", "name": "점원 쉬는 시간", "max": 10, "cost": 6000.0, "grow": 4.4, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "claw", "need": ["claw_clerk"]},
 	{"id": "push_speed", "cat": "push", "name": "봉 속도", "max": 5, "cost": 300.0, "grow": 19.0, "desc": "봉이 빠르게 움직이고 뻗는다.", "kind": "push"},
 	{"id": "push_force", "cat": "push", "name": "미는 힘", "max": 5, "cost": 400.0, "grow": 19.0, "desc": "한 번에 더 멀리 민다.", "kind": "push"},
 	{"id": "push_head", "cat": "push", "name": "봉 굵기", "max": 5, "cost": 850.0, "grow": 22.0, "desc": "봉이 굵어져 맞히기 쉽고 여러 인형을 함께 민다.", "kind": "push"},
@@ -255,15 +255,15 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "push_lines", "cat": "push", "name": "인형 줄 수", "max": 3, "cost": 7000.0, "grow": 50.0, "desc": "선반에 인형이 더 많이 늘어선다.", "kind": "push",
 		"names": ["1줄", "2줄", "3줄", "4줄"]},
 	{"id": "push_add", "cat": "push", "name": "밀어내기 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "밀어내기 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "push", "players": true},
-	{"id": "auto_push", "cat": "push", "name": "자동 밀어내기", "max": 1, "cost": 1.2e7, "grow": 1.0, "desc": "로봇이 밀어내기를 대신 해 준다.", "kind": "push"},
-	{"id": "push_wait", "cat": "push", "name": "자동 대기시간", "max": 10, "cost": 3.0e7, "grow": 1.95, "desc": "자동 밀어내기가 쉬는 시간이 20%씩 줄어든다.", "kind": "push", "need": ["auto_push"]},
+	{"id": "push_clerk", "cat": "push", "name": "밀어내기 점원", "max": 1, "cost": 8.0e4, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "push"},
+	{"id": "push_wait", "cat": "push", "name": "점원 쉬는 시간", "max": 10, "cost": 1.6e5, "grow": 3.45, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "push", "need": ["push_clerk"]},
 	{"id": "clip_arrow", "cat": "clip", "name": "화살표 크기", "max": 5, "cost": 7000.0, "grow": 22.0, "desc": "인형이 바로 떨어지는 폭이 넓어진다.", "kind": "clip"},
 	{"id": "clip_loose", "cat": "clip", "name": "헐거운 빨래집게", "max": 5, "cost": 6000.0, "grow": 22.0, "desc": "빗맞혔을 때 빨래집게가 더 많이 벌어진다.", "kind": "clip"},
 	{"id": "clip_multi", "cat": "clip", "name": "동시에 벌리기", "max": 4, "cost": 28000.0, "grow": 28.0, "desc": "가까운 빨래집게를 함께 벌린다.", "kind": "clip",
 		"names": ["1개", "2개", "3개", "5개", "8개"]},
 	{"id": "clip_add", "cat": "clip", "name": "빨래집게 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "빨래집게 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "clip", "players": true},
-	{"id": "auto_clip", "cat": "clip", "name": "자동 빨래집게", "max": 1, "cost": 2.4e8, "grow": 1.0, "desc": "로봇이 빨래집게를 대신 해 준다.", "kind": "clip"},
-	{"id": "clip_wait", "cat": "clip", "name": "자동 대기시간", "max": 10, "cost": 4.0e8, "grow": 1.5, "desc": "자동 빨래집게가 쉬는 시간이 20%씩 줄어든다.", "kind": "clip", "need": ["auto_clip"]},
+	{"id": "clip_clerk", "cat": "clip", "name": "빨래집게 점원", "max": 1, "cost": 2.0e6, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "clip"},
+	{"id": "clip_wait", "cat": "clip", "name": "점원 쉬는 시간", "max": 10, "cost": 4.0e6, "grow": 2.5, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "clip", "need": ["clip_clerk"]},
 	{"id": "gun_power", "cat": "gun", "name": "발사 힘", "max": 5, "cost": 1.4e5, "grow": 13.0, "desc": "코르크가 빠르고 곧게 날아가 세게 밀친다.", "kind": "gun"},
 	{"id": "gun_size", "cat": "gun", "name": "코르크 크기", "max": 5, "cost": 1.6e5, "grow": 13.0, "desc": "맞히기 쉽고 여러 인형을 함께 맞힌다.", "kind": "gun"},
 	{"id": "gun_count", "cat": "gun", "name": "코르크 개수", "max": 5, "cost": 1.8e5, "grow": 13.0, "desc": "1회에 쏘는 코르크가 늘어난다.", "kind": "gun",
@@ -274,14 +274,14 @@ const UPGRADES: Array[Dictionary] = [
 		"names": ["1줄", "2줄", "3줄", "4줄"]},
 	{"id": "gun_bounce", "cat": "gun", "name": "튕기는 코르크", "max": 1, "cost": 1.0e9, "grow": 1.0, "desc": "맞힌 코르크가 가까운 인형으로 한 번 더 튕긴다.", "kind": "gun"},
 	{"id": "gun_add", "cat": "gun", "name": "사격 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "사격 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "gun", "players": true},
-	{"id": "auto_gun", "cat": "gun", "name": "자동 사격", "max": 1, "cost": 1.2e9, "grow": 1.0, "desc": "로봇이 사격을 대신 해 준다.", "kind": "gun"},
-	{"id": "gun_wait", "cat": "gun", "name": "자동 대기시간", "max": 10, "cost": 1.2e9, "grow": 1.36, "desc": "자동 사격이 쉬는 시간이 20%씩 줄어든다.", "kind": "gun", "need": ["auto_gun"]},
+	{"id": "gun_clerk", "cat": "gun", "name": "사격 점원", "max": 1, "cost": 5.0e7, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "gun"},
+	{"id": "gun_wait", "cat": "gun", "name": "점원 쉬는 시간", "max": 10, "cost": 9.0e7, "grow": 1.8, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "gun", "need": ["gun_clerk"]},
 	{"id": "yut_speed", "cat": "yut", "name": "윷놀이 속도", "max": 5, "cost": 6.0e6, "grow": 5.8, "desc": "윷이 빨리 떨어지고 말이 빠르게 달린다.", "kind": "yut"},
 	{"id": "yut_clear", "cat": "yut", "name": "꽝 지우기", "max": 5, "cost": 9.0e6, "grow": 5.8, "desc": "판마다 꽝 칸 몇 개가 꽃 칸으로 바뀌어 안전해진다.", "kind": "yut"},
 	{"id": "yut_shield", "cat": "yut", "name": "방패", "max": 2, "cost": 4.5e8, "grow": 6.0, "desc": "꽝 칸을 밟으면 방패가 대신 깨지고 말이 살아남는다.", "kind": "yut"},
 	{"id": "yut_add", "cat": "yut", "name": "윷놀이 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "윷놀이 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "yut", "players": true},
-	{"id": "auto_yut", "cat": "yut", "name": "자동 윷놀이", "max": 1, "cost": 2.8e9, "grow": 1.0, "desc": "로봇이 윷놀이를 대신 해 준다.", "kind": "yut"},
-	{"id": "yut_wait", "cat": "yut", "name": "자동 대기시간", "max": 10, "cost": 2.8e9, "grow": 1.3, "desc": "자동 윷놀이가 쉬는 시간이 20%씩 줄어든다.", "kind": "yut", "need": ["auto_yut"]},
+	{"id": "yut_clerk", "cat": "yut", "name": "윷놀이 점원", "max": 1, "cost": 6.0e8, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "yut"},
+	{"id": "yut_wait", "cat": "yut", "name": "점원 쉬는 시간", "max": 10, "cost": 9.0e8, "grow": 1.47, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "yut", "need": ["yut_clerk"]},
 	{"id": "hoop_size", "cat": "hoop", "name": "골대 크기", "max": 5, "cost": 1.9e8, "grow": 3.2, "desc": "골대가 넓어져 공이 잘 들어간다.", "kind": "hoop"},
 	{"id": "hoop_slow", "cat": "hoop", "name": "느긋한 골대", "max": 5, "cost": 1.5e8, "grow": 3.2, "desc": "골대가 좌우로 천천히 움직인다.", "kind": "hoop"},
 	{"id": "hoop_count", "cat": "hoop", "name": "공 개수", "max": 5, "cost": 2.4e8, "grow": 3.2, "desc": "1회에 던지는 공이 늘어난다.", "kind": "hoop"},
@@ -289,8 +289,8 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "hoop_magnet", "cat": "hoop", "name": "자석 골대", "max": 5, "cost": 2.8e8, "grow": 3.2, "desc": "떨어지는 공을 골대가 끌어당긴다.", "kind": "hoop"},
 	{"id": "hoop_fire", "cat": "hoop", "name": "불꽃 슛", "max": 4, "cost": 8.0e8, "grow": 3.0, "desc": "연달아 넣으면 공이 불타올라 한 번에 여러 골로 친다.", "kind": "hoop"},
 	{"id": "hoop_add", "cat": "hoop", "name": "농구 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "농구 기계를 1대 더 놓는다. 여러 명이 함께 할 수 있다.", "kind": "hoop", "players": true},
-	{"id": "auto_hoop", "cat": "hoop", "name": "자동 농구", "max": 1, "cost": 4.5e9, "grow": 1.0, "desc": "로봇이 농구를 대신 해 준다.", "kind": "hoop"},
-	{"id": "hoop_wait", "cat": "hoop", "name": "자동 대기시간", "max": 10, "cost": 4.0e9, "grow": 1.27, "desc": "자동 농구가 쉬는 시간이 20%씩 줄어든다.", "kind": "hoop", "need": ["auto_hoop"]},
+	{"id": "hoop_clerk", "cat": "hoop", "name": "농구 점원", "max": 1, "cost": 1.2e9, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다.", "kind": "hoop"},
+	{"id": "hoop_wait", "cat": "hoop", "name": "점원 쉬는 시간", "max": 10, "cost": 1.6e9, "grow": 1.4, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다.", "kind": "hoop", "need": ["hoop_clerk"]},
 	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 5, "cost": 600.0, "grow": 26.0, "desc": "판매 금액이 2배가 되고, 더 높은 등급의 인형과 새 기계가 들어온다.",
 		"titled": true, "names": ["골목", "문방구", "오락실", "쇼핑몰", "놀이공원", "우주"]},
 ]
@@ -313,8 +313,8 @@ const BALL_COUNT: Array[int] = [3, 4, 5, 6, 8, 10]
 ## 윷놀이에서 판마다 지워지는 꽝 칸의 수.
 const CLEAR_COUNT: Array[int] = [0, 1, 2, 3, 4, 5]
 const CLIP_MULTI: Array[int] = [1, 2, 3, 5, 8]
-const AUTO_WAIT := 30.0
-const AUTO_WAIT_CUT := 0.8
+const CLERK_REST := 30.0
+const CLERK_REST_CUT := 0.8
 
 ## 한 단계마다 곱해지는 비율.
 const BOOST := {
@@ -422,7 +422,7 @@ static func effect(id: String, level: int) -> String:
 	if BOOST.has(id):
 		return "×%s" % String.num(pow(BOOST[id], level), 2)
 	if id.ends_with("_wait"):
-		return "%s초" % String.num(auto_wait(level), 1)
+		return "%s초" % String.num(clerk_rest(level), 1)
 	match id:
 		"speed": return "초속 %sm" % String.num(WALK_SPEED[level], 1)
 		"bag": return "%d개" % BAG_SIZE[level]
@@ -462,9 +462,9 @@ static func picture(id: String, level: int) -> String:
 	return "up_%s_%d" % [id, mini(level + 1, upgrade(id).max)] if id in ["speed", "bag"] else "up_" + id
 
 
-## 자동 기계가 한 번 뽑고 쉬는 시간(초).
-static func auto_wait(level: int) -> float:
-	return AUTO_WAIT * pow(AUTO_WAIT_CUT, level)
+## 점원이 한 번 뽑고 쉬는 시간(초).
+static func clerk_rest(level: int) -> float:
+	return CLERK_REST * pow(CLERK_REST_CUT, level)
 
 
 ## 밀어내기 봉의 반지름(m).

@@ -1,6 +1,6 @@
 class_name MachineBot
 extends RefCounted
-## 평균 실력으로 기계를 조작하는 로봇. 자동 기계와 밸런스 측정이 함께 사용한다.
+## 평균 실력으로 기계를 조작한다. 인형 점원과 밸런스 측정이 함께 사용한다.
 
 const CLAW_ERROR := 0.072
 const PUSH_ERROR := Vector2(0.075, 0.06)
@@ -12,10 +12,12 @@ const YUT_ERROR := 0.35
 const HOOP_ERROR := Vector2(0.12, 0.09)
 
 var machine: Machine
-## 시도 사이에 다음 목표를 고르는 시간(초). 자동 기계는 대기시간이 따로 있어 짧다.
+## 시도 사이에 다음 목표를 고르는 시간(초). 점원은 쉬는 시간이 따로 있어 짧다.
 var think_time := 0.15
 ## 사격과 농구에서 한 발마다 조준하거나, 윷놀이에서 다시 던질지 고르는 시간(초).
 var aim_time := 0.6
+## 선물 상자를 되도록 건드리지 않고 사람의 몫으로 남겨 둔다.
+var spares_gifts := false
 
 var _target := Vector2.INF
 var _think := 0.0
@@ -55,6 +57,11 @@ func drive(delta: float) -> void:
 		_drive_hoop(machine, delta)
 
 
+## 남겨 둘 인형이면 다른 인형을 모두 고른 뒤에야 고르게 하는 큰 값.
+func _spare(doll: int) -> float:
+	return 100.0 if spares_gifts and doll == Data.GIFT else 0.0
+
+
 ## 관성을 고려해 목표에 멈추도록 레버를 민다.
 static func _steer(gap: Vector2, velocity: Vector2, speed: float, brake: float) -> Vector2:
 	var result := Vector2.ZERO
@@ -74,7 +81,7 @@ func _drive_claw(claw: ClawMachine) -> void:
 				continue
 			var spot := Vector2(body.position.x, body.position.z)
 			# 가깝고 위에 드러난 인형을 고른다.
-			var score := body.position.y * 1.5 - spot.distance_to(claw.pos) * 0.35 + randf() * 0.5
+			var score := body.position.y * 1.5 - spot.distance_to(claw.pos) * 0.35 + randf() * 0.5 - _spare(body.get_meta("doll"))
 			if absf(spot.x) < 0.84 and spot.y > -0.74 and score > best:
 				best = score
 				_target = spot
@@ -109,7 +116,7 @@ func _drive_push(push: PushMachine) -> void:
 			var center := push.toy_center(toy)
 			# 같은 칸의 맨 뒤 인형을 떨어뜨리려면 앞 인형을 얼마나 밀어야 하는지 따진다.
 			var behind := push.standing(toy.tier).filter(func(other: ShelfMachine.Toy) -> bool: return absf(other.x - toy.x) < push.radius).size() - 1
-			var score := (toy.z - push.shelf_back - behind * push.radius * 2.0) * toy.mass() + 0.12 * push.rod.distance_to(Vector2(center.x, center.y)) + randf() * 0.05
+			var score := (toy.z - push.shelf_back - behind * push.radius * 2.0) * toy.mass() + 0.12 * push.rod.distance_to(Vector2(center.x, center.y)) + randf() * 0.05 + _spare(toy.doll)
 			if score < best:
 				best = score
 				_target = Vector2(center.x, center.y)
@@ -134,7 +141,7 @@ func _drive_clip(clip: ClipMachine) -> void:
 	var speed := clip.ring_speed()
 	for slot in clip.pins.size():
 		var pin := clip.pins[slot]
-		if pin.doll < 0 or pin.falling:
+		if pin.doll < 0 or pin.falling or _spare(pin.doll) > 0.0:
 			continue
 		var eta := -clip.pin_angle(slot) / speed
 		if absf(eta - _clip_error) < 1.0 / 60.0:
@@ -155,7 +162,7 @@ func _drive_gun(gun: GunMachine, delta: float) -> void:
 			if not gun.is_front(toy) or toy.tilt_target >= ShelfMachine.TOPPLE:
 				continue
 			var center := gun.toy_center(toy)
-			var score := toy.tilt_target * 2.0 - toy.mass() * 0.35 - gun.aim.distance_to(Vector2(center.x, center.y)) * 0.2 + randf() * 0.3
+			var score := toy.tilt_target * 2.0 - toy.mass() * 0.35 - gun.aim.distance_to(Vector2(center.x, center.y)) * 0.2 + randf() * 0.3 - _spare(toy.doll)
 			if score > best:
 				best = score
 				_target = Vector2(center.x, center.y + gun.size * 0.24 + gun.drop_amount(ShelfMachine.SHELF_FRONT - toy.z - gun.radius))

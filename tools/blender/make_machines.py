@@ -288,18 +288,27 @@ def joystick():
     cyl((0, 0, 0.01), 0.075, 0.03, "#6b6478", bevel=0.01)
 
 
-def auto_robot():
-    """자동 기계 위에서 조종하는 로봇."""
-    box((0, 0, 0.16), (0.36, 0.28, 0.26), "#fff4d6", 0.08)
-    box((0, 0, 0.47), (0.5, 0.38, 0.34), "#ffe08a", 0.11, seg=4)
-    box((0, -0.18, 0.47), (0.38, 0.05, 0.2), "#5a5674", 0.045, gloss=True)
-    for side in (-1, 1):
-        ball((side * 0.09, -0.21, 0.485), (0.03, 0.01, 0.04), "#a8fff0", gloss=True, seg=10)
-        cyl((side * 0.27, 0, 0.47), 0.07, 0.06, "#ff9f8a", rot=(0, 90, 0), bevel=0.015)
-        ball((side * 0.24, -0.1, 0.17), (0.06, 0.06, 0.1), "#ffe08a", rot=(-40, side * -20, 0), seg=10)
-    arc((0, -0.212, 0.435), 0.03, 0.006, "#a8fff0", 205, 335)
-    tube([(0, 0, 0.62), (0, 0, 0.74)], 0.014, METAL, sides=6)
-    ball((0, 0, 0.77), (0.045,) * 3, "#ff7f8f", gloss=True, seg=10)
+def clerk_stool():
+    """기계를 맡은 인형 점원이 딛고 서는 푹신한 발판. 높이 0.46. 방석은 게임에서 물들인다."""
+    for i in range(4):
+        a = math.radians(45 + i * 90)
+        x, y = math.cos(a), math.sin(a)
+        tube([(x * 0.2, y * 0.2, 0.38), (x * 0.27, y * 0.27, 0.03)], 0.032, "#f3dcc0", sides=8)
+        ball((x * 0.27, y * 0.27, 0.03), (0.045, 0.045, 0.03), "#f3dcc0", seg=10)
+    ring((0, 0, 0.17), 0.245, 0.018, "#f3dcc0", sides=6)
+    cyl((0, 0, 0.35), 0.29, 0.06, "#fff3e4", bevel=0.02, seg=28)
+    ball((0, 0, 0.4), (0.31, 0.31, 0.075), WHITE, seg=26)
+    ball((0, 0, 0.468), (0.035, 0.035, 0.012), "#f6e4d4", seg=10)
+
+
+def clerk_cap(color=WHITE, star=False):
+    """점원의 동그란 모자. 앞은 -Y. 게임에서 물들이고 별도 따로 붙인다."""
+    ball((0, 0.01, 0.05), (0.2, 0.2, 0.15), color, seg=22)
+    ring((0, 0.01, 0.045), 0.198, 0.022, "#fff3e4", seg=28)
+    ball((0, -0.2, 0.035), (0.145, 0.12, 0.02), color, rot=(12, 0, 0), seg=18)
+    ball((0, 0.01, 0.205), (0.035, 0.035, 0.025), "#fff3e4", seg=10)
+    if star:
+        prism(star_outline(0.06, 0.031), 0.025, "#ffe28a", pos=(0, -0.197, 0.105), rot=(-22, 0, 0), bevel=0.008, gloss=True)
 
 
 # ---------------------------------------------------------------- 윷놀이 부품
@@ -602,7 +611,7 @@ JOBS = [
     claw_cabinet, pusher_cabinet, clip_cabinet, gun_cabinet, yut_cabinet, hoop_cabinet, atm, exchanger, counter, drawer, star, crown_silver, crown_gold, contest_bell,
     wheel_disc, wheel_stand, wheel_pointer,
     claw_hub, claw_hub_sad, claw_hub_glad, claw_finger, claw_trolley, rod, rod_carriage, pin_half, pin_spring,
-    pin_arrow, gun, cork, joystick, auto_robot,
+    pin_arrow, gun, cork, joystick, clerk_stool, clerk_cap,
     yut_stick, yut_horse, yut_horse_sad, yut_tile, yut_tile_bang, yut_tile_flower, stop_button, stop_base,
     hoop_board, hoop_rim, basketball, hoop_spring,
 ]

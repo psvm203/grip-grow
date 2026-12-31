@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cm44hx7ryylui"
-path="res://.godot/imported/up_auto_push.png-71773d000d74c47427980f14310723ca.ctex"
+uid="uid://bacnafc3ii5vk"
+path="res://.godot/imported/up_claw_clerk.png-d418e816b31b5aa9a43544bb01762cc5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/up_auto_push.png"
-dest_files=["res://.godot/imported/up_auto_push.png-71773d000d74c47427980f14310723ca.ctex"]
+source_file="res://assets/icons/up_claw_clerk.png"
+dest_files=["res://.godot/imported/up_claw_clerk.png-d418e816b31b5aa9a43544bb01762cc5.ctex"]
 
 [params]
 

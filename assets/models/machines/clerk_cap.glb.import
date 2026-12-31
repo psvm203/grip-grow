@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bpvcevch0uxfr"
-path="res://.godot/imported/up_auto_hoop.glb-654c20d3d7290e58dbfeaa2f4e72b647.scn"
+uid="uid://y1d3vi4vd3k2"
+path="res://.godot/imported/clerk_cap.glb-35ab3ddba6e39cf28cbf350c35ac2214.scn"
 
 [deps]
 
-source_file="res://assets/models/icons/up_auto_hoop.glb"
-dest_files=["res://.godot/imported/up_auto_hoop.glb-654c20d3d7290e58dbfeaa2f4e72b647.scn"]
+source_file="res://assets/models/machines/clerk_cap.glb"
+dest_files=["res://.godot/imported/clerk_cap.glb-35ab3ddba6e39cf28cbf350c35ac2214.scn"]
 
 [params]
 

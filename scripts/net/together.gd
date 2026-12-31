@@ -112,6 +112,10 @@ func has_machine(key: String) -> bool:
 	return game.machines.has(key)
 
 
+func has_clerk(key: String) -> bool:
+	return has_machine(key) and game.machines[key].clerk != null
+
+
 ## 이 기계를 지금 내 게임에서 움직이는 중인지.
 func is_mine(key: String) -> bool:
 	return has_machine(key) and not game.machines[key].mirror
@@ -144,6 +148,7 @@ func release_all() -> void:
 
 ## 기계를 손님에게 넘기고 지금 상태를 돌려준다.
 func hand_over(key: String) -> Dictionary:
+	(game.machines[key] as Machine).make_way()
 	return (game.machines[key] as Machine).hand_over()
 
 
@@ -189,7 +194,7 @@ func show_look(id: int, look: Dictionary) -> void:
 		friend.dress(look)
 
 
-## by가 0이면 자동 기계가 뽑은 것이다.
+## by가 0이면 점원이 뽑은 것이다.
 func show_win(key: String, doll: int, by: int) -> void:
 	if not has_machine(key):
 		return
@@ -205,15 +210,13 @@ func show_sale(doll: int, from: Vector3, price: float, hurry: float, by: int, wa
 
 
 func show_cheer(key: String) -> void:
-	if not has_machine(key):
+	if not has_clerk(key):
 		return
 	var machine: Machine = game.machines[key]
-	machine.cheer_robot()
-	var at := machine.to_global(Vector3(0, 3.3, 0))
-	Effects.burst(game.world, at, Color.WHITE, 9, "heart", 2.4, 0.2)
-	if at.distance_to(game.player.global_position) < 8.0:
-		Sfx.play("beep", 0.0, randf_range(1.1, 1.35))
-		Sfx.play("pickup")
+	machine.cheer()
+	if machine.global_position.distance_to(game.player.global_position) < 8.0:
+		Sfx.play("talk", 0.0, randf_range(1.25, 1.5))
+		Sfx.play("squeeze", -4.0)
 
 
 ## from이 to를 톡 건드렸다. 건드린 쪽도 함께 튀어 서로 인사하는 것처럼 보인다.

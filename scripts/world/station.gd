@@ -18,8 +18,7 @@ var _pad_mesh: MeshInstance3D
 var _pad_material: StandardMaterial3D
 
 
-## show_pad가 거짓이면 설 자리를 알려 주는 원을 그리지 않는다.
-static func create(kind_name: String, model_path: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float, show_pad := true) -> Station:
+static func create(kind_name: String, model_path: String, title: String, size: Vector3, pad_offset: Vector3, title_height: float) -> Station:
 	var station := Station.new()
 	station.kind = kind_name
 	station.pad = pad_offset
@@ -27,8 +26,7 @@ static func create(kind_name: String, model_path: String, title: String, size: V
 		station.model = Toys.make(model_path)
 		station.add_child(station.model)
 	station.add_collider(size)
-	if show_pad:
-		station._build_pad()
+	station._build_pad()
 	if title:
 		var label := Toys.label(title, 0.3, Color.WHITE, Color("6b5a78"))
 		label.position = Vector3(0, title_height, 0.3)
@@ -79,5 +77,4 @@ func set_active(value: bool) -> void:
 	if active == value:
 		return
 	active = value
-	if _pad_material:
-		_pad_material.albedo_color = Color("ffb3cf") if value else Color("fff6fb")
+	_pad_material.albedo_color = Color("ffb3cf") if value else Color("fff6fb")

@@ -365,7 +365,7 @@ func _draw(delta: float) -> void:
 	_button.position.y = -0.022 * _press
 	_button.scale = Vector3.ONE * (1.0 + beat * 0.06)
 	_button.set_instance_shader_parameter("glow", 0.15 + beat * 0.45 if ready else 0.0)
-	_button.set_instance_shader_parameter("tint", Color.WHITE if ready or auto else Color(0.82, 0.78, 0.84))
+	_button.set_instance_shader_parameter("tint", Color.WHITE if ready else Color(0.82, 0.78, 0.84))
 
 
 ## 칸의 색은 말이 움직이거나 꽝이 지워질 때만 다시 칠한다.
@@ -483,6 +483,11 @@ func view() -> Transform3D:
 # ------------------------------------------------------------------ 저장과 함께하기
 ## 움직이는 중이면 끝까지 움직인 결과를 적는다.
 func _save_state() -> Dictionary:
+	if on_shift:
+		var saved := {"prizes": prizes.duplicate(), "at": 0, "playing": false, "cleared": cleared.duplicate(), "shield": Game.level("yut_shield"), "faces": _faces}
+		saved.merge(_kept, true)
+		saved.erase("wins")
+		return saved
 	var place := at
 	var guard := shield
 	var on := playing
@@ -545,11 +550,33 @@ func _dropping() -> Array[int]:
 	return dolls
 
 
-func hand_in() -> void:
-	super()
-	if not mirror and state == State.PRIZE:
+func _clear_dropping() -> void:
+	if state == State.PRIZE:
 		prizes[_taken - 1] = -1
 		_reset_game()
+
+
+func _round() -> Dictionary:
+	return {"at": at, "playing": true, "cleared": cleared.duplicate(), "shield": shield} if playing else {}
+
+
+func _set_round(saved: Dictionary) -> void:
+	_reset_game()
+	if saved.get("playing", false):
+		playing = true
+		at = saved.at
+		cleared.assign(saved.cleared)
+		shield = saved.shield
+
+
+## 점원은 두 손으로 윷을 던져 올리고, 멈출 때는 단추를 누른다.
+func grips() -> Array[Vector3]:
+	var up := sin(clampf(_timer / THROW_TIME * 2.2, 0.0, 1.0) * PI) if state == State.THROW else 0.0
+	return [Vector3(-0.06, 1.02 + 0.42 * up, 1.1 - 0.1 * up), BUTTON + Vector3(0.0, 0.07 - 0.03 * _press + 0.42 * up, 0.0)]
+
+
+func strokes() -> int:
+	return _throws
 
 
 func write_net(_full: bool) -> PackedByteArray:

@@ -1,7 +1,7 @@
 class_name Machine
 extends Node3D
 ## 모든 기계의 공통 부분: 몸통, 입력, 동전, 인형 배출구.
-## 사람과 로봇(MachineBot)은 모두 input_* 값만 바꿔 기계를 조작한다.
+## 사람과 인형 점원(MachineBot이 대신 생각한다)은 모두 input_* 값만 바꿔 기계를 조작한다.
 ## 함께할 때는 한 사람의 게임에서만 기계가 실제로 움직이고(조작하는 사람, 아무도 없으면 방 주인),
 ## 나머지 게임에서는 write_net으로 보낸 모습을 read_net으로 받아 따라 보여 준다(mirror).
 
@@ -25,11 +25,13 @@ const RIGHT := 1.0
 const BACK := -0.9
 const FRONT := 0.8
 const FLOOR := 0.92
-## 자동 기계의 로봇이 앉은 자리와, 응원을 받으면 뛰어내리는 자리.
-const ROBOT_HOME := Vector3(0, 2.74, -0.2)
-const ROBOT_STAGE := Vector3(0.12, 1.0, 1.12)
-## 응원을 받은 로봇이 다시 뽑기까지 걸리는 시간(초).
+## 조작판의 단추.
+const BUTTON_AT := Vector3(0.55, 0.99, 1.1)
+## 레버의 손잡이(레버 모델 기준).
+const STICK_TOP := Vector3(0, 0.25, 0)
+## 응원을 받은 점원이 다시 뽑기까지 걸리는 시간(초)과, 자리에 와서 숨을 고르는 시간(초).
 const CHEER_REST := 0.5
+const SETTLE_IN := 1.0
 const CROWN_AT := Vector3(0, 2.97, 0.92)
 const CROWN_SIZE := 0.62
 ## 1초에 모습을 보내는 횟수.
@@ -39,11 +41,13 @@ const SLOTS := 128
 
 var kind := ""
 var key := ""
-var auto := false
 var played := false
 var free_play := false
 ## 다른 사람의 게임에서 움직이는 기계를 따라 보여 주기만 하는 중인지.
 var mirror := false
+## 이 기계를 맡은 인형 점원(고용하기 전에는 없다)과, 지금 점원이 조작하는 중인지.
+var clerk: Clerk
+var on_shift := false
 ## 몸통의 색을 색상환에서 돌리는 정도.
 var hue := 0.0
 
@@ -61,13 +65,14 @@ var wins := 0
 ## 이어서 성공한 횟수.
 var streak := 0
 var _attempt_wins := 0
-var _hooray := 0.0
-var _doze := 0.0
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
 var _crown: MeshInstance3D
 var _bot: MachineBot
 var _rest := 0.0
+var _cheered := false
+## 점원이 맡기 전에 사람이 하다 만 판. 사람이 다시 잡으면 돌려준다.
+var _kept := {}
 var _ready_to_run := false
 ## 따라 보여 줄 때 지금 모습에서 새로 받은 모습까지 부드럽게 옮겨 간다.
 var _tool_from := PackedFloat32Array()
@@ -79,7 +84,7 @@ var _glides := {}
 var _sent := {}
 
 
-static func create(kind_name: String, is_auto: bool) -> Machine:
+static func create(kind_name: String) -> Machine:
 	var machine: Machine
 	match kind_name:
 		"claw": machine = ClawMachine.new()
@@ -89,9 +94,7 @@ static func create(kind_name: String, is_auto: bool) -> Machine:
 		"yut": machine = YutMachine.new()
 		_: machine = HoopMachine.new()
 	machine.kind = kind_name
-	machine.auto = is_auto
-	machine.key = ("auto_" if is_auto else "") + kind_name
-	machine.free_play = is_auto
+	machine.key = kind_name
 	# 물리 주기(초당 60번)로 움직이는 부품을 화면 주사율에 맞춰 부드럽게 보여 준다.
 	machine.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	return machine
@@ -102,7 +105,7 @@ func _ready() -> void:
 	cabinet.set_instance_shader_parameter("hue", hue)
 	add_child(cabinet)
 	_build_glass()
-	var sign_label := Toys.label(("자동 " if auto else "") + Data.MACHINES[kind].name, 0.24)
+	var sign_label := Toys.label(Data.MACHINES[kind].name, 0.24)
 	sign_label.position = Vector3(0, 2.8, 1.04)
 	add_child(sign_label)
 	var lamp := OmniLight3D.new()
@@ -117,12 +120,6 @@ func _ready() -> void:
 	_tray_label.position = Vector3(-0.66, 0.72, 1.12)
 	_tray_label.no_depth_test = true
 	add_child(_tray_label)
-	if auto:
-		var robot := Toys.make("machines/auto_robot", 0.9)
-		robot.position = ROBOT_HOME
-		robot.name = "Robot"
-		add_child(robot)
-		_bot = MachineBot.new(self)
 	_build()
 	var state: Dictionary = Game.machine_states.get(key, {})
 	if not state.is_empty():
@@ -139,6 +136,7 @@ func _ready() -> void:
 		if changed == key:
 			update_tray())
 	update_tray()
+	_hire()
 	_ready_to_run = true
 
 
@@ -189,6 +187,8 @@ func wear_crown(fresh := false) -> void:
 
 
 func set_played(value: bool) -> void:
+	if value:
+		make_way()
 	played = value
 	clear_input()
 	# 직접 조작할 때는 앞 유리를 치워 안이 또렷하게 보이게 한다.
@@ -199,20 +199,13 @@ func set_played(value: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	if mirror:
-		if auto:
-			_animate_robot(delta)
+		on_shift = clerk != null and not Net.occupants.has(key)
 		_follow(delta)
 		return
-	if auto:
-		if busy():
-			_rest = Data.auto_wait(Game.level(kind + "_wait"))
-			_bot.drive(delta)
-		elif _rest > 0.0:
-			_rest -= delta
-			clear_input()
-		else:
-			_bot.drive(delta)
-		_animate_robot(delta)
+	if clerk and not on_shift and not played and not Net.occupants.has(key) and settled():
+		_start_shift()
+	if on_shift:
+		_work(delta)
 	elif not played:
 		clear_input()
 	_step(delta)
@@ -220,32 +213,63 @@ func _physics_process(delta: float) -> void:
 	input_stop = false
 
 
-## 로봇을 응원하면 쉬던 로봇이 벌떡 일어나 바로 뽑는다.
-func cheer_robot() -> void:
-	_hooray = 1.0
-	_rest = minf(_rest, CHEER_REST)
+# ------------------------------------------------------------------ 인형 점원
+## 점원을 고용했으면 조작판 앞에 세운다. 여럿일 때 더 놓은 기계는 맡지 않는다.
+func _hire() -> void:
+	if clerk or key != kind or Game.level(kind + "_clerk") == 0:
+		return
+	clerk = Clerk.create(self)
+	add_child(clerk)
+	_bot = MachineBot.new(self)
+	_bot.spares_gifts = true
 
 
-## 응원을 받은 로봇의 자리. 지붕에서 조작판으로 뛰어내려 두 번 깡충거리고 돌아간다. t는 0~1.
-static func _robot_place(t: float) -> Vector3:
-	if t < 0.28 or t > 0.72:
-		var way := t / 0.28 if t < 0.5 else (1.0 - t) / 0.28
-		return ROBOT_HOME.lerp(ROBOT_STAGE, way) + Vector3(0, sin(way * PI) * 0.75, 0)
-	return ROBOT_STAGE + Vector3(0, absf(sin((t - 0.28) / 0.44 * TAU)) * 0.2, 0)
+## 아무도 쓰지 않는 기계를 점원이 맡는다. 사람이 하다 만 판은 따로 챙겨 둔다.
+func _start_shift() -> void:
+	_kept = _round()
+	_kept.wins = _attempt_wins
+	_set_round({})
+	_rest = SETTLE_IN
+	_cheered = false
+	on_shift = true
 
 
-## 쉬는 로봇은 꾸벅꾸벅 졸고, 응원을 받으면 뛰어내려 빙글 돈다.
-func _animate_robot(delta: float) -> void:
-	var robot := get_node_or_null("Robot") as Node3D
-	if robot:
-		var time := Time.get_ticks_msec() / 1000.0
-		_hooray = maxf(0.0, _hooray - delta / 2.0)
-		_doze = move_toward(_doze, 0.0 if busy() or _hooray > 0.0 else 1.0, delta * (0.7 if _hooray <= 0.0 else 5.0))
-		var asleep := smoothstep(0.6, 1.0, _doze)
-		robot.rotation.y = sin(time * 1.3) * 0.25 * (1.0 - asleep) + smoothstep(0.3, 0.7, 1.0 - _hooray) * TAU
-		robot.rotation.x = asleep * (0.24 + 0.07 * sin(time * 1.9))
-		robot.rotation.z = input_move.x * 0.12
-		robot.position = _robot_place(1.0 - _hooray) + Vector3(0, absf(sin(time * 3.0)) * 0.03 * (1.0 - asleep), 0)
+## 사람이 기계를 쓰려 하면 점원은 하던 판을 그만두고 비켜 준다. 이미 떨어지던 인형은 점원이 뽑은 것으로 친다.
+func make_way() -> void:
+	if mirror or not on_shift:
+		return
+	hand_in()
+	_set_round(_kept)
+	_attempt_wins = _kept.wins
+	_kept = {}
+	on_shift = false
+	clear_input()
+
+
+## 한 판을 마치면 쉬었다가 다시 뽑는다.
+func _work(delta: float) -> void:
+	if busy():
+		_rest = Data.clerk_rest(Game.level(kind + "_wait"))
+	elif _rest > 0.0:
+		if _cheered:
+			_rest = minf(_rest, CHEER_REST)
+			_cheered = false
+		_rest -= delta
+		clear_input()
+		return
+	_bot.drive(delta)
+
+
+## 점원을 응원하면 쉬던 점원이 벌떡 일어나 바로 뽑는다. 뽑는 중이었으면 다음 판을 쉬지 않고 이어서 한다.
+func cheer() -> void:
+	_cheered = true
+	if clerk:
+		clerk.cheer()
+
+
+## 저장할 때 적을, 사람이 하다 만 판.
+func _player_round() -> Dictionary:
+	return _kept if on_shift else _round()
 
 
 func clear_input() -> void:
@@ -258,7 +282,7 @@ func clear_input() -> void:
 
 ## 1회 비용을 낸다. 낼 돈이 없으면 false.
 func pay() -> bool:
-	if not free_play and not Game.pay_play():
+	if not free_play and not on_shift and not Game.pay_play():
 		message.emit("크레딧이 부족해요!", Color("ff7f8f"))
 		sound.emit("deny")
 		return false
@@ -269,19 +293,20 @@ func pay() -> bool:
 
 
 func finish_attempt() -> void:
-	streak = streak + 1 if _attempt_wins > 0 else 0
+	if not on_shift:
+		streak = streak + 1 if _attempt_wins > 0 else 0
 	attempt_ended.emit(_attempt_wins)
 
 
 ## 사람이 직접 조작해 해낸 일을 미션에 알린다. value는 이어서 해낸 횟수처럼 그대로 적을 값이다.
 func trick(type: String, value := -1) -> void:
-	if played and not auto and not mirror:
+	if played and not mirror:
 		Net.trick(type, value)
 
 
-## 새로 채울 인형을 고른다.
+## 새로 채울 인형을 고른다. 점원이 하는 동안에는 선물 상자를 넣지 않는다.
 func next_doll() -> int:
-	return Game.roll_doll(kind) if auto else Game.stock_doll(kind, dolls_inside().map(func(pair: Array) -> int: return pair[0]), target_count())
+	return Game.roll_doll(kind) if on_shift else Game.stock_doll(kind, dolls_inside().map(func(pair: Array) -> int: return pair[0]), target_count())
 
 
 ## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다.
@@ -293,8 +318,8 @@ func release(doll: int) -> void:
 		doll = Game.open_gift(kind)
 		trick("gift")
 	won.emit(doll, boxed)
-	var copies := Game.doll_copies("" if auto else key)
-	Net.win(key, doll)
+	var copies := Game.doll_copies("" if on_shift else key)
+	Net.win(key, doll, on_shift)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
@@ -324,6 +349,7 @@ func _on_upgraded(id: String) -> void:
 		_layout_changed()
 		if not mirror:
 			refill(true)
+	_hire()
 	_apply_levels()
 
 
@@ -336,6 +362,7 @@ func _store_state() -> void:
 ## 따라 보여 주던 기계를 넘겨받아 직접 움직인다. state가 비어 있으면 보이던 모습에서 이어 간다.
 func take_over(state: Dictionary) -> void:
 	mirror = false
+	on_shift = false
 	clear_input()
 	_glides.clear()
 	_tool_time = 1.0
@@ -352,11 +379,14 @@ func hand_over() -> Dictionary:
 	return state
 
 
-## 가게를 옮기느라 기계를 치울 때, 나오던 인형을 마저 뽑은 것으로 친다.
+## 가게를 옮기느라 기계를 치우거나 점원이 비켜 줄 때, 나오던 인형을 마저 뽑은 것으로 친다.
 func hand_in() -> void:
-	if not mirror:
-		for doll in _dropping():
-			Net.win(key, Game.open_gift(kind) if doll == Data.GIFT else doll)
+	if mirror:
+		return
+	var dolls := _dropping()
+	_clear_dropping()
+	for doll in dolls:
+		Net.win(key, Game.open_gift(kind) if doll == Data.GIFT else doll, on_shift)
 
 
 func write_net(full: bool) -> PackedByteArray:
@@ -457,6 +487,16 @@ func settled() -> bool: return not busy()
 func _resume(_state: Dictionary) -> void: pass
 ## 이미 떨어졌지만 아직 출구로 나오지 않은 인형.
 func _dropping() -> Array[int]: return []
+## 그 인형들을 세지 않고 치운다.
+func _clear_dropping() -> void: pass
+## 돈을 내고 아직 끝내지 않은 판. 남은 코르크처럼 자리를 떠나도 남아 있는 것만 적는다.
+func _round() -> Dictionary: return {}
+## 하던 판을 바로 그만두고 적어 둔 판으로 바꾼다. 비어 있으면 새 판을 기다린다.
+func _set_round(_saved: Dictionary) -> void: pass
+## 점원이 [왼손, 오른손]을 얹는 자리.
+func grips() -> Array[Vector3]: return [Vector3(-0.12, 0.98, 1.12), BUTTON_AT]
+## 단추를 누르거나 던진 횟수. 점원이 이 수가 바뀔 때마다 손을 놀린다.
+func strokes() -> int: return 1 if busy() else 0
 ## 기계가 하는 일을 나타내는 숫자(0~255).
 func _flags() -> int: return 0
 func _read_flags(_flags_now: int) -> void: pass

@@ -391,23 +391,27 @@ func _carry(delta: float) -> void:
 					state = State.OPEN
 					_timer = 0.5
 				continue
-			body.collision_layer = 2
-			body.collision_mask = 2
-			body.freeze = false
-			body.linear_velocity = Vector3(vel.x, 0, vel.y) * 0.4
-			body.position.x = clampf(body.position.x, LEFT + 0.15, RIGHT - 0.15)
-			# 출구 칸막이에 걸치면 가까운 쪽으로 비켜 막힘 벽에 끼지 않게 한다.
-			var aside := EXIT_EDGE.x + BODY + 0.02 - body.position.x
-			var back := body.position.z - (EXIT_EDGE.y - BODY - 0.02)
-			if aside > 0.0 and back > 0.0:
-				if aside < back:
-					body.position.x += aside
-				else:
-					body.position.z -= back
+			_let_fall(body)
 			_upset = UPSET_TIME
 			if _held.is_empty() and Game.level("claw_keep") > 0:
 				state = State.MOVE
 				finish_attempt()
+
+
+## 집게가 들고 있던 인형을 놓는다. 출구 칸막이에 걸치면 가까운 쪽으로 비켜 막힘 벽에 끼지 않게 한다.
+func _let_fall(body: RigidBody3D) -> void:
+	body.collision_layer = 2
+	body.collision_mask = 2
+	body.freeze = false
+	body.linear_velocity = Vector3(vel.x, 0, vel.y) * 0.4
+	body.position.x = clampf(body.position.x, LEFT + 0.15, RIGHT - 0.15)
+	var aside := EXIT_EDGE.x + BODY + 0.02 - body.position.x
+	var back := body.position.z - (EXIT_EDGE.y - BODY - 0.02)
+	if aside > 0.0 and back > 0.0:
+		if aside < back:
+			body.position.x += aside
+		else:
+			body.position.z -= back
 
 
 ## 이 자리에서 떨어진 인형이 출구로 들어가는지 알려 준다.
@@ -421,7 +425,7 @@ func _deliver(item: Dictionary) -> void:
 	bodies.erase(body)
 	_leaving.append(body)
 	_spawn_wait = 0.35
-	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var tween := body.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.tween_property(body, "position", Vector3(EXIT.x, FLOOR - 0.25, EXIT.y), 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(func() -> void:
 		_leaving.erase(body)
@@ -608,6 +612,23 @@ func _dropping() -> Array[int]:
 	for body in _leaving:
 		dolls.append(body.get_meta("doll"))
 	return dolls
+
+
+func _clear_dropping() -> void:
+	for body in _leaving:
+		body.queue_free()
+	_leaving.clear()
+
+
+func _set_round(_saved: Dictionary) -> void:
+	state = State.MOVE
+	for item in _held:
+		_let_fall(item.body)
+	_held.clear()
+
+
+func grips() -> Array[Vector3]:
+	return [_stick.transform * STICK_TOP, BUTTON_AT]
 
 
 func _flags() -> int:

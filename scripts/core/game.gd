@@ -40,7 +40,8 @@ signal trophy_won(index: int, stars: float)
 ## 2: 판매 수입을 원 대신 스타(1/100)로, 동전을 원 대신 크레딧(100원 = 1)으로 센다.
 ## 3: 스타를 정수로 세고, 인형 수와 자동 기계의 대기시간 업그레이드를 기계마다 나눈다.
 ## 4: 밀어내기 한 줄이 4개로 바뀌고, 길 안내를 한 번씩만 보여 준다.
-const SAVE_VERSION := 4
+## 5: 따로 놓던 자동 기계 대신 인형 점원이 원래 기계를 조작한다.
+const SAVE_VERSION := 5
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
 ## 기록을 남겨 두는 손님 수. 넘치면 가장 오래전에 온 손님부터 지운다.
@@ -69,7 +70,7 @@ var total_dolls := 0
 var total_sold := 0
 var total_earned := 0.0
 var play_seconds := 0.0
-## 가게를 비운 시간(초). 다시 시작할 때 그동안 자동 기계가 번 스타를 받는다.
+## 가게를 비운 시간(초). 다시 시작할 때 그동안 점원이 번 스타를 받는다.
 var away := 0.0
 var goal_done := false
 var trays := {}
@@ -351,12 +352,12 @@ func add_money(amount: float) -> void:
 	money_changed.emit()
 
 
-## 가게를 비운 동안 자동 기계가 번 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
+## 가게를 비운 동안 인형 점원이 번 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
 func take_away_income() -> float:
 	var dolls := 0.0
 	for kind in Data.KINDS:
-		if level("auto_" + kind) > 0:
-			dolls += away / (Data.auto_wait(level(kind + "_wait")) + Data.AWAY_TRY) * Data.AWAY_LUCK
+		if level(kind + "_clerk") > 0:
+			dolls += away / (Data.clerk_rest(level(kind + "_wait")) + Data.AWAY_TRY) * Data.AWAY_LUCK
 	away = 0.0
 	if dolls < 1.0 or visiting:
 		return 0.0
@@ -474,7 +475,7 @@ func maybe_shiny(doll: int) -> int:
 	return Data.shiny(doll)
 
 
-## 기계에 새로 넣을 인형. 사람이 하는 기계에는 가끔 선물 상자를 섞는다. inside는 이미 들어 있는 인형이다.
+## 사람이 하는 기계에 새로 넣을 인형. 가끔 선물 상자를 섞는다. inside는 이미 들어 있는 인형이다.
 func stock_doll(kind: String, inside: Array, room: int) -> int:
 	if events_enabled and total_sold > 0 and randf() < Data.GIFT_CHANCE and inside.count(Data.GIFT) <= room / Data.GIFT_ROOM:
 		return Data.GIFT
@@ -647,7 +648,7 @@ func _end_fever() -> void:
 	fever_changed.emit(false)
 
 
-## 기계에서 인형이 하나 나올 때 실제로 받는 개수. key는 사람이 직접 뽑은 기계이고, 자동 기계면 비워 둔다.
+## 기계에서 인형이 하나 나올 때 실제로 받는 개수. key는 사람이 직접 뽑은 기계이고, 점원이 뽑았으면 비워 둔다.
 func doll_copies(key := "") -> int:
 	return (2 if in_fever() else 1) * (Data.LUCKY_COPIES if is_lucky(key) else 1)
 
@@ -951,8 +952,8 @@ func is_sticker_open(type: String) -> bool:
 	var from: Variant = Data.STICKERS[type][4]
 	if from is int:
 		return level("shop") >= from
-	if from == "auto":
-		return Data.KINDS.any(func(kind: String) -> bool: return level("auto_" + kind) > 0)
+	if from == "clerk":
+		return Data.KINDS.any(func(kind: String) -> bool: return level(kind + "_clerk") > 0)
 	return from == "" or has_machine(from)
 
 
@@ -1469,14 +1470,38 @@ static func _upgrade_save(old: Dictionary) -> Dictionary:
 	var data := old.duplicate(true)
 	if version < 3:
 		_split_upgrades(data, version)
-	# 한 줄에 놓는 인형 수가 달라진 밀어내기는 새로 채운다.
-	for key: String in ["push", "auto_push"]:
-		(data.get("machines", {}) as Dictionary).erase(key)
-	# 이미 해 본 일은 다시 안내하지 않는다.
-	if int(data.get("total_sold", 0)) > 0:
-		data.learned = ["atm", "exchange", "pickup", "counter"] + Data.KINDS.filter(
-			func(kind: String) -> bool: return int(data.get("levels", {}).get("shop", 0)) >= int(Data.MACHINES[kind].shop))
+	if version < 4:
+		# 한 줄에 놓는 인형 수가 달라진 밀어내기는 새로 채운다.
+		(data.get("machines", {}) as Dictionary).erase("push")
+		# 이미 해 본 일은 다시 안내하지 않는다.
+		if int(data.get("total_sold", 0)) > 0:
+			data.learned = ["atm", "exchange", "pickup", "counter"] + Data.KINDS.filter(
+				func(kind: String) -> bool: return int(data.get("levels", {}).get("shop", 0)) >= int(Data.MACHINES[kind].shop))
+	_hire_clerks(data)
 	return data
+
+
+## 따로 놓던 자동 기계를 없애고, 그 자리를 인형 점원으로 바꾼다. 앞에 나와 있던 인형은 원래 기계로 옮긴다.
+static func _hire_clerks(data: Dictionary) -> void:
+	var levels: Dictionary = data.get("levels", {})
+	var trays: Dictionary = data.get("trays", {})
+	for kind in Data.KINDS:
+		var old := "auto_" + kind
+		if levels.has(old):
+			levels[kind + "_clerk"] = levels[old]
+			levels.erase(old)
+		if trays.has(old):
+			trays[kind] = trays.get(kind, []) + trays[old]
+			trays.erase(old)
+		(data.get("machines", {}) as Dictionary).erase(old)
+	# 로봇을 응원한 일은 점원을 응원한 것으로 친다.
+	var learned: Array = data.get("learned", [])
+	if learned.has("robot"):
+		learned[learned.find("robot")] = "cheer"
+	var records: Dictionary = data.get("records", {})
+	if records.has("robot"):
+		records.cheer = records.robot
+		records.erase("robot")
 
 
 ## 스타를 정수로 바꾸고, 모든 기계가 함께 쓰던 업그레이드를 기계마다 나눈다.

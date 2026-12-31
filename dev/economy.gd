@@ -43,36 +43,36 @@ func l(id: String) -> int:
 
 
 ## [시도당 시간, 시도당 개수]
-func machine_rate(kind: String, auto: bool) -> Array[float]:
+func machine_rate(kind: String, clerk: bool) -> Array[float]:
 	var time := 0.0
 	var wins := 0.0
 	match kind:
 		"claw":
 			wins = 0.44 * pow(1.125, l("claw_force")) * pow(1.078, l("claw_legs")) * pow(1.094, l("claw_size")) * pow(1.15, l("claw_magnet"))
 			time = 1.4 + 3.3 / Game.boost("claw_h") + 2.9 / Game.boost("claw_v") - l("claw_keep") * 1.7 / Game.boost("claw_h") * maxf(0.0, 1.0 - wins)
-			time += 0.15 if auto else 3.4
+			time += 0.15 if clerk else 3.4
 		"push":
 			wins = 0.33 * pow(1.193, l("push_force")) * pow(1.177, l("push_slick")) * pow(1.059, l("push_head"))
-			time = 0.2 + 2.3 / Game.boost("push_speed") + (0.15 if auto else 5.4)
+			time = 0.2 + 2.3 / Game.boost("push_speed") + (0.15 if clerk else 5.4)
 		"clip":
 			wins = 0.23 * pow(1.2, l("clip_arrow")) * pow(1.12, l("clip_loose")) * pow(1.34, l("clip_multi"))
-			time = 1.1 + (0.15 if auto else 3.9)
+			time = 1.1 + (0.15 if clerk else 3.9)
 		"gun":
 			var corks := Data.CORK_COUNT[l("gun_count")]
 			wins = 0.34 * corks / 3.0 * pow(1.11, l("gun_power")) * pow(1.1, l("gun_size")) * pow(1.08, l("gun_steady")) * (1.0 + 0.6 * l("gun_bounce"))
-			time = 0.8 + (corks - 1) * maxf(0.8 if auto else 1.3, 2.7 * Game.boost("gun_reload") + 0.03) + (0.6 if auto else 4.8)
+			time = 0.8 + (corks - 1) * maxf(0.8 if clerk else 1.3, 2.7 * Game.boost("gun_reload") + 0.03) + (0.6 if clerk else 4.8)
 		"yut":
 			wins = 0.174 * pow(1.27, l("yut_clear")) * pow(2.6, l("yut_shield"))
-			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if auto else 1.6)
+			time = (8.0 + 1.1 * l("yut_clear") + 6.0 * l("yut_shield")) * (0.2 + 0.8 / Game.boost("yut_speed")) + (0.15 if clerk else 1.6)
 		"hoop":
 			var balls := Data.BALL_COUNT[l("hoop_count")]
 			wins = 0.47 * balls / 3.0 * pow(1.115, l("hoop_size")) * pow(1.03, l("hoop_slow")) * pow(1.14, l("hoop_magnet")) * pow(1.21, l("hoop_fire"))
-			time = balls * (1.44 + 1.3 * Game.boost("hoop_reload")) + (0.6 if auto else 2.3)
+			time = balls * (1.44 + 1.3 * Game.boost("hoop_reload")) + (0.6 if clerk else 2.3)
 	if DENSITY.has(kind):
 		var density: Array = DENSITY[kind][l(Machine.COUNT_UPGRADE[kind])]
 		wins = wins * density[0] / (1.0 + wins * density[1])
-	if auto:
-		time += Data.auto_wait(l(kind + "_wait"))
+	if clerk:
+		time += Data.clerk_rest(l(kind + "_wait"))
 	else:
 		wins *= skill
 	return [time, wins]
@@ -96,8 +96,8 @@ func manual_dolls(kind: String) -> float:
 	return 60.0 * rate[1] / seconds * FOCUS
 
 
-func auto_dolls(kind: String) -> float:
-	if l("auto_" + kind) == 0:
+func clerk_dolls(kind: String) -> float:
+	if l(kind + "_clerk") == 0:
 		return 0.0
 	var rate := machine_rate(kind, true)
 	var dolls := 60.0 * rate[1] / rate[0]
@@ -115,13 +115,14 @@ func totals() -> Dictionary:
 	for kind in Data.KINDS:
 		by_kind[kind] = 0.0
 		if Game.has_machine(kind):
-			by_kind[kind] = auto_dolls(kind)
+			by_kind[kind] = clerk_dolls(kind)
 			var income: float = manual_dolls(kind) * Data.MACHINES[kind].mult
 			if income > best_income:
 				best_income = income
 				best = kind
-	by_kind[best] += manual_dolls(best) * (1.0 + lucky_share())
-	var fever := fever_share(by_kind[best] if l("auto_" + best) == 0 else manual_dolls(best))
+	# 사람이 하는 기계에서는 점원이 쉰다.
+	by_kind[best] = manual_dolls(best) * (1.0 + lucky_share())
+	var fever := fever_share(by_kind[best])
 	var dolls := 0.0
 	var income := 0.0
 	for kind in Data.KINDS:

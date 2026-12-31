@@ -441,6 +441,9 @@ func _step_rider(delta: float) -> void:
 	if seats.is_empty():
 		return
 	var seat: int = seats.pick_random()
+	# 점원은 선물 상자를 사람의 몫으로 남겨 둔다.
+	if on_shift and crowd[seat] == Data.GIFT:
+		seat = seats[(seats.find(seat) + 1) % seats.size()]
 	rider = crowd[seat]
 	crowd[seat] = -1
 	_hop_from = seat_place(seat)
@@ -583,7 +586,8 @@ func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
 
 # ------------------------------------------------------------------ 저장과 함께하기
 func _save_state() -> Dictionary:
-	return {"rider": rider, "goals": goals, "crowd": crowd.duplicate(), "ammo": ammo, "hot": hot, "phase": snappedf(_phase, 0.0001)}
+	var left := _player_round()
+	return {"rider": rider, "goals": goals, "crowd": crowd.duplicate(), "ammo": int(left.get("ammo", 0)), "hot": int(left.get("hot", 0)), "phase": snappedf(_phase, 0.0001)}
 
 
 func _load_state(data: Dictionary) -> void:
@@ -606,7 +610,34 @@ func _known(value: Variant) -> int:
 
 ## 공이 남아 있어도 날아가는 것이 없으면 다음 사람이 이어서 던질 수 있다.
 func settled() -> bool:
-	return charge < 0.0 and _falls.is_empty() and not _in_air()
+	return charge < 0.0 and _falls.is_empty() and not _in_air() and (ammo > 0 or not _in_attempt)
+
+
+func _round() -> Dictionary:
+	return {"ammo": ammo, "hot": hot, "row": _in_a_row}
+
+
+func _set_round(saved: Dictionary) -> void:
+	ammo = mini(int(saved.get("ammo", 0)), ball_total())
+	_in_attempt = ammo > 0
+	hot = mini(int(saved.get("hot", 0)), Game.level("hoop_fire"))
+	_in_a_row = int(saved.get("row", 0))
+	charge = -1.0
+	_reload = 0.0
+	for ball in _balls:
+		(ball.node as Node3D).queue_free()
+	_balls.clear()
+
+
+## 점원은 공을 두 손으로 눌러 힘을 모으고, 놓으면서 팔을 번쩍 든다.
+func grips() -> Array[Vector3]:
+	var up := 0.4 * maxf(0.0, 1.0 - _last[3] / 0.35) if _throws >= 0 else 0.0
+	var at := Vector3(aim * SPREAD * 0.5, 1.06 - 0.07 * maxf(0.0, charge) + up, 1.05)
+	return [at + Vector3(-0.13, 0, 0), at + Vector3(0.13, 0, 0)]
+
+
+func strokes() -> int:
+	return _throws
 
 
 ## 골대는 보이던 자리에서 이어서 움직인다.
@@ -642,6 +673,12 @@ func _dropping() -> Array[int]:
 	for fall in _falls:
 		dolls.append(fall.doll)
 	return dolls
+
+
+func _clear_dropping() -> void:
+	for fall in _falls:
+		(fall.node as Node3D).queue_free()
+	_falls.clear()
 
 
 func write_net(_full: bool) -> PackedByteArray:
