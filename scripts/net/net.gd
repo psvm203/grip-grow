@@ -15,8 +15,10 @@ signal person_came(person_name: String)
 signal person_gone(person_name: String)
 ## 기계를 쓰겠다고 한 결과.
 signal claimed(key: String, ok: bool)
-## 다른 사람이 업그레이드를 샀다.
+## 나나 다른 사람이 업그레이드를 샀다.
 signal bought(id: String, by: int)
+## 내 캐릭터의 모습이 바뀌었다.
+signal style_changed
 ## 함께하는 동안 뽑은 인형 수가 바뀌었다. crowned는 뽑기왕이 바뀌었는지 나타낸다.
 signal score_changed(crowned: bool)
 ## 숨은 인형을 찾았다.
@@ -39,7 +41,7 @@ const LONG := 1000
 
 var role := Role.ALONE
 var joining := false
-## 함께하는 사람: 번호 → {"name", "color"}. 방 주인은 늘 1번이다.
+## 함께하는 사람: 번호 → {"name", "color", "style", "won"}. 방 주인은 늘 1번이다.
 var people := {}
 ## 기계를 쓰는 중인 사람: 기계 이름 → 번호.
 var occupants := {}
@@ -50,11 +52,14 @@ var bind_ip := "*"
 ## 사람과 기계를 화면에 보여 주는 곳.
 var stage: Together
 var lobby: Lobby
-## 내 이름과 마지막으로 들어간 주소. id는 다시 왔을 때 나를 알아보게 하는 임의의 글자다.
-var profile := {"id": "", "name": "", "address": ""}
+## 내 이름과 모습(Looks), 마지막으로 들어간 주소. id는 다시 왔을 때 나를 알아보게 하는 임의의 글자다.
+var profile := {"id": "", "name": "", "address": "", "style": {}}
 var profile_path := "user://profile.json"
 ## 방 주인에게 달라고 했지만 아직 받지 못한 인형 수.
 var asked := 0
+## 손님이 소품에서 스타를 마지막으로 받은 때: 번호 → 밀리초.
+const TIP_MSEC := 400
+var _tipped := {}
 
 ## 방 주인만 쓰는 값. 손님의 기록 이름과, 문을 두드린 뒤 들어오기를 기다리는 손님.
 var _members := {}
@@ -73,7 +78,7 @@ var _join_wait := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_profile()
-	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
+	people = {HOST_ID: _me()}
 	lobby = Lobby.new()
 	add_child(lobby)
 	var api := multiplayer as SceneMultiplayer
@@ -90,10 +95,10 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func() -> void: _give_up("방을 찾지 못했어요. 주소를 확인해 주세요."))
 	multiplayer.server_disconnected.connect(func() -> void: _leave("방 주인과 연결이 끊겼어요.", false))
 	Game.upgraded.connect(func(id: String) -> void:
-		if role == Role.HOST:
+		# 손님의 화면에는 방 주인이 _bought로 알려 준다.
+		if role != Role.GUEST:
 			_tell(_bought, [id, _buyer])
-			if _buyer != HOST_ID:
-				bought.emit(id, _buyer))
+			bought.emit(id, _buyer))
 	Game.mission_done.connect(func(index: int, reward: float) -> void:
 		if role == Role.HOST:
 			_tell(_mission, [index, reward]))
@@ -168,12 +173,16 @@ func runs(key: String) -> bool:
 
 # ------------------------------------------------------------------ 이름과 주소
 func load_profile() -> void:
-	profile = {"id": "", "name": "", "address": ""}
+	profile = {"id": "", "name": "", "address": "", "style": {}}
 	if FileAccess.file_exists(profile_path):
 		var json := JSON.new()
 		if json.parse(FileAccess.get_file_as_string(profile_path)) == OK and json.data is Dictionary:
-			for key: String in profile:
+			for key: String in ["id", "name", "address"]:
 				profile[key] = str(json.data.get(key, "")).left(64)
+			if json.data.get("style") is Dictionary:
+				profile.style = Looks.clean(json.data.style)
+	if profile.style.is_empty():
+		profile.style = Looks.newcomer()
 	profile.name = clean_name(profile.name)
 	if profile.id.is_empty():
 		profile.id = Crypto.new().generate_random_bytes(8).hex_encode()
@@ -184,6 +193,26 @@ func save_profile() -> void:
 	var file := FileAccess.open(profile_path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(profile))
+
+
+func _me() -> Dictionary:
+	return {"name": profile.name, "color": 0, "style": profile.style, "won": 0}
+
+
+## 내 모습을 바꾼다. 함께하는 중이면 모두에게 알린다.
+func set_style(style: Dictionary) -> void:
+	profile.style = Looks.clean(style)
+	if role == Role.GUEST:
+		_restyle.rpc_id(HOST_ID, profile.style)
+	else:
+		_change_style(HOST_ID, profile.style)
+	style_changed.emit()
+
+
+func _change_style(id: int, style: Dictionary) -> void:
+	if people.has(id):
+		people[id].style = style
+		_people_changed()
 
 
 ## 방에 들어가 있지 않을 때만 바꿀 수 있다.
@@ -297,7 +326,7 @@ func _leave(reason: String, reachable := true) -> void:
 		_parting = false
 	_hang_up()
 	role = Role.ALONE
-	people = {HOST_ID: {"name": profile.name, "color": 0, "won": 0}}
+	people = {HOST_ID: _me()}
 	occupants.clear()
 	asked = 0
 	left.emit(reason)
@@ -321,7 +350,7 @@ func _hang_up() -> void:
 # ------------------------------------------------------------------ 문 두드리기
 func _on_knock(id: int) -> void:
 	if joining:
-		var hello := {"game": "grip-grow", "version": version(), "id": profile.id, "name": profile.name}
+		var hello := {"game": "grip-grow", "version": version(), "id": profile.id, "name": profile.name, "style": profile.style}
 		(multiplayer as SceneMultiplayer).send_auth(id, JSON.stringify(hello).to_utf8_buffer())
 
 
@@ -346,7 +375,7 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 			if role == Role.HOST and api.get_authenticating_peers().has(id):
 				api.disconnect_peer(id))
 		return
-	_waiting[id] = {"id": _guest_id(str(json.data.get("id", "")).left(32)), "name": clean_name(str(json.data.get("name", "")))}
+	_waiting[id] = {"id": _guest_id(str(json.data.get("id", "")).left(32)), "name": clean_name(str(json.data.get("name", ""))), "style": Looks.clean(json.data.get("style"))}
 	api.complete_auth(id)
 
 
@@ -381,7 +410,7 @@ func _on_arrived(id: int) -> void:
 	var color := 0
 	while people.values().any(func(person: Dictionary) -> bool: return person.color == color):
 		color += 1
-	people[id] = {"name": info.name, "color": color, "won": 0}
+	people[id] = {"name": info.name, "color": color, "style": info.style, "won": 0}
 	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 	if line:
 		line.set_timeout(32, 5000, 12000)
@@ -392,7 +421,7 @@ func _on_arrived(id: int) -> void:
 	for key: String in ["settings", "guests", "learned"]:
 		shop.erase(key)
 	shop.merge(Game.guest(info.id), true)
-	_welcome.rpc_id(id, {"game": shop, "people": people, "occupants": occupants, "belts": stage.belt_items() if stage else {}})
+	_welcome.rpc_id(id, {"game": shop, "people": people, "occupants": occupants})
 	person_came.emit(info.name)
 
 
@@ -526,17 +555,18 @@ func win(key: String, doll: int, by_clerk := false) -> void:
 ## 행운의 기계에서는 여러 개로 센다. 점원(by가 0)이 뽑은 인형은 피버 타임의 불빛을 채우지 않는다.
 func _count_win(key: String, doll: int, by: int) -> void:
 	var copies := Game.doll_copies(key if by > 0 else "")
+	var fresh := Game.collected[doll] == 0
 	for i in copies:
 		Game.win_doll(doll)
 		Game.add_to_tray(key, doll)
 	if by > 0 and people.size() > 1:
 		_tell(_score, [by, int(people[by].won) + copies])
 		_set_score(by, int(people[by].won) + copies)
-	_tell(_won, [key, doll, by])
+	_tell(_won, [key, doll, by, fresh])
 	if by > 0:
 		Game.warm_up()
 	if by != HOST_ID and stage:
-		stage.show_win(key, doll, by)
+		stage.show_win(key, doll, by, fresh)
 
 
 ## 사람이 기계로 솜씨를 보였다. value가 0 이상이면 이어서 해낸 횟수, 아니면 한 번 더 해낸 것이다.
@@ -589,11 +619,38 @@ func _hand_doll(doll: int, by: int) -> bool:
 	return false
 
 
-func tell_belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
-	_tell(_belt, [belt, doll, from, distance])
+## 거북이 직원의 위치를 손님들에게 알린다.
+func send_turtle(place: Vector2, yaw: float) -> void:
+	if role == Role.HOST:
+		for id: int in _members:
+			_turtle.rpc_id(id, place, yaw)
 
 
-func send_pose(place: Vector2, yaw: float, working: bool) -> void:
+## 크레딧을 던졌다. 날아가는 모습은 저마다의 화면에서 그린다.
+func throw_credit(from: Vector3, speed: Vector3) -> void:
+	if role == Role.GUEST:
+		_throw.rpc_id(HOST_ID, from, speed)
+	elif role == Role.HOST:
+		_tell(_thrown, [HOST_ID, from, speed])
+
+
+## 내가 던진 크레딧에 누가 맞았다. what은 맞은 것의 이름(사람은 번호), line은 맞은 쪽이 할 말의 번호다.
+func hit(what: String, line: int) -> void:
+	if role == Role.GUEST:
+		_hit.rpc_id(HOST_ID, what, line)
+	else:
+		_pass_hit(what, line, HOST_ID)
+
+
+func _pass_hit(what: String, line: int, by: int) -> void:
+	if what == "water" and stage:
+		line = stage.count_drop()
+	_tell(_struck, [what, line, by])
+	if stage:
+		stage.show_hit(what, line, by)
+
+
+func send_pose(place: Vector3, yaw: float, working: bool) -> void:
 	if role == Role.GUEST:
 		_pose.rpc_id(HOST_ID, place, yaw, working)
 	elif role == Role.HOST:
@@ -634,6 +691,28 @@ func _pass_wave(from: int, to: int) -> void:
 	_tell(_waved, [from, to])
 	if stage:
 		stage.show_wave(from, to)
+
+
+## 세게 달려가 다른 사람과 부딪쳤다. push는 상대가 날아가는 속도다.
+func bump(to: int, push: Vector3) -> void:
+	if role == Role.GUEST:
+		_bump.rpc_id(HOST_ID, to, push)
+	elif role == Role.HOST:
+		_pass_bump(HOST_ID, to, push)
+
+
+func _pass_bump(from: int, to: int, push: Vector3) -> void:
+	_tell(_bumped, [from, to, push])
+	if stage:
+		stage.show_bump(from, to, push)
+
+
+## 소품에서 나온 스타를 받는다. 금액은 방 주인이 정한다.
+func tip() -> void:
+	if role == Role.GUEST:
+		_tip.rpc_id(HOST_ID)
+	else:
+		Game.take_tip()
 
 
 func send_machine(key: String, data: PackedByteArray) -> void:
@@ -681,7 +760,8 @@ static func _is_doll(doll: int) -> bool:
 
 ## 가게 안의 위치로 바꾼다.
 static func _inside(at: Vector3) -> Vector3:
-	return at.clamp(Vector3(-20, 0, -10), Vector3(20, 4, 10)) if at.is_finite() else Vector3.ZERO
+	var room := Shop.bounds(Game.level("shop"))
+	return at.clamp(Vector3(room.position.x, 0, room.position.y), Vector3(room.end.x, Shop.SKY, room.end.y)) if at.is_finite() else Vector3.ZERO
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -728,7 +808,7 @@ func _take(key: String) -> void:
 		return
 	var bag: Array = _record(id).bag
 	var doll := -1
-	if bag.size() < Game.bag_size() and Game.trays.has(key) and not key.begins_with("belt"):
+	if bag.size() < Game.bag_size() and Game.trays.has(key) and key != Turtle.TRAY:
 		doll = Game.take_from_tray(key)
 	if doll >= 0:
 		bag.append(doll)
@@ -834,11 +914,11 @@ func _look(look: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _pose(place: Vector2, yaw: float, working: bool) -> void:
+func _pose(place: Vector3, yaw: float, working: bool) -> void:
 	var id := _asker()
 	if id == 0 or not place.is_finite() or not is_finite(yaw):
 		return
-	place = place.clamp(Vector2(-20, -10), Vector2(20, 10))
+	place = _inside(place)
 	if stage:
 		stage.show_pose(id, place, yaw, working)
 	for other: int in _members:
@@ -909,7 +989,7 @@ func _shared(news: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _bought(id: String, by: int) -> void:
-	if role == Role.GUEST and by != my_id():
+	if role == Role.GUEST:
 		bought.emit(id, by)
 
 
@@ -948,9 +1028,9 @@ func _score(id: int, won: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _won(key: String, doll: int, by: int) -> void:
+func _won(key: String, doll: int, by: int, fresh: bool) -> void:
 	if role == Role.GUEST and by != my_id() and stage:
-		stage.show_win(key, doll, by)
+		stage.show_win(key, doll, by, fresh)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -969,10 +1049,48 @@ func _found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
 	found.emit(id, by, doll, fresh, bagged)
 
 
-@rpc("authority", "call_remote", "reliable")
-func _belt(belt: String, doll: int, from: Vector3, distance: float) -> void:
+@rpc("authority", "call_remote", "unreliable_ordered", 3)
+func _turtle(place: Vector2, yaw: float) -> void:
 	if role == Role.GUEST and stage:
-		stage.show_belt(belt, doll, from, distance)
+		stage.show_turtle(place, yaw)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _restyle(style: Dictionary) -> void:
+	var id := _asker()
+	if id:
+		_change_style(id, Looks.clean(style))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _throw(from: Vector3, speed: Vector3) -> void:
+	var id := _asker()
+	if id == 0 or not from.is_finite() or not speed.is_finite():
+		return
+	from = _inside(from)
+	speed = speed.limit_length(ThrownCredit.SPEED * 2.0)
+	if stage:
+		stage.show_throw(from, speed)
+	_tell(_thrown, [id, from, speed])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _thrown(by: int, from: Vector3, speed: Vector3) -> void:
+	if role == Role.GUEST and by != my_id() and stage:
+		stage.show_throw(from, speed)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _hit(what: String, line: int) -> void:
+	var id := _asker()
+	if id and what.length() < 20:
+		_pass_hit(what, absi(line) % 1000, id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _struck(what: String, line: int, by: int) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_hit(what, line, by)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1000,6 +1118,28 @@ func _waved(from: int, to: int) -> void:
 		stage.show_wave(from, to)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _bump(to: int, push: Vector3) -> void:
+	var id := _asker()
+	if id and people.has(to) and to != id and push.is_finite():
+		_pass_bump(id, to, push.limit_length(Player.FARTHEST_PUSH))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _bumped(from: int, to: int, push: Vector3) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_bump(from, to, push)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _tip() -> void:
+	var id := _asker()
+	# 소품은 한참 쉬어야 다시 스타를 내므로, 이보다 자주 오는 부탁은 받지 않는다.
+	if id and Time.get_ticks_msec() - _tipped.get(id, -TIP_MSEC) >= TIP_MSEC:
+		_tipped[id] = Time.get_ticks_msec()
+		Game.take_tip()
+
+
 @rpc("authority", "call_remote", "reliable")
 func _friend_look(id: int, look: Dictionary) -> void:
 	if role == Role.GUEST and stage:
@@ -1007,7 +1147,7 @@ func _friend_look(id: int, look: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
-func _friend_pose(id: int, place: Vector2, yaw: float, working: bool) -> void:
+func _friend_pose(id: int, place: Vector3, yaw: float, working: bool) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_pose(id, place, yaw, working)
 

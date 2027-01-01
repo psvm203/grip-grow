@@ -1,6 +1,6 @@
 class_name HoopMachine
 extends Machine
-## 농구: 좌우로 움직이는 골대에 공을 던져 넣는다. 동전 1개로 공을 여러 개 던진다.
+## 농구: 좌우로 움직이는 골대에 공을 던져 넣는다. 공은 늘 가운데에서 날아가고 던지는 방향만 바꾼다. 동전 1개로 공을 여러 개 던진다.
 ## 골을 넣을 때마다 골대에 앉은 인형이 기울고, 등급마다 정해진 만큼 넣으면 떨어진다.
 
 const GRAVITY := 7.5
@@ -14,8 +14,8 @@ const SWING := 0.6
 const PACE := 0.55
 const START_Y := 1.105
 const START_Z := 0.55
-## 겨눈 곳과 공, 카메라가 한 줄에 놓이게 공의 자리를 안쪽으로 모으는 비율.
-const SPREAD := 0.73
+## 겨눈 쪽을 알려 주는 화살촉의 자리: 공에서 떨어진 거리와 높이.
+const ARROWS: Array[Vector2] = [Vector2(0.14, 0.13), Vector2(0.26, 0.22), Vector2(0.38, 0.3)]
 const LIFT := 4.2
 ## 힘을 모은 정도(0~1)에 따른 속력의 비율과, 다 모으는 데 걸리는 시간(초).
 const POWER := Vector2(0.8, 1.15)
@@ -84,6 +84,7 @@ var _spring: MeshInstance3D
 var _ready_ball: MeshInstance3D
 var _gauge: Node3D
 var _needle: MeshInstance3D
+var _arrows: Array[MeshInstance3D] = []
 
 
 func _build() -> void:
@@ -112,6 +113,11 @@ func _build() -> void:
 	add_child(_spring)
 	_ready_ball = Toys.make("machines/basketball")
 	add_child(_ready_ball)
+	for i in ARROWS.size():
+		var arrow := Toys.make("machines/bowl_arrow", 0.13 - i * 0.012)
+		arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(arrow)
+		_arrows.append(arrow)
 	_gauge = Node3D.new()
 	add_child(_gauge)
 	for part: Array in [[Vector3(0.062, 0.36, 0.02), 0.5, Color("fffaf4")], [Vector3(0.04, 0.34, 0.03), 0.5, Color("c9bfe2")], [Vector3(0.04, 0.34 * 0.26, 0.036), sweet() + 0.02, Color("8fe0b0")]]:
@@ -128,21 +134,21 @@ func _build() -> void:
 
 # ------------------------------------------------------------------ 규칙
 func ball_total() -> int:
-	return Data.BALL_COUNT[Game.level("hoop_count")]
+	return Data.BALL_COUNT[level("hoop_count")]
 
 
 func rim_radius() -> float:
-	return RIM * Game.boost("hoop_size")
+	return RIM * boost("hoop_size")
 
 
 func reload_time() -> float:
-	return 1.3 * Game.boost("hoop_reload")
+	return 1.3 * boost("hoop_reload")
 
 
 ## 골대가 1초에 움직이는 정도(라디안). 귀한 인형이 앉으면 빨라진다.
 func hoop_rate() -> float:
 	var grade: int = Data.DOLLS[rider].grade if rider >= 0 else 0
-	return PACE / SWING * Game.boost("hoop_slow") * (1.0 + 0.1 * grade)
+	return PACE / SWING * boost("hoop_slow") * (1.0 + 0.1 * grade)
 
 
 func goals_needed() -> int:
@@ -161,6 +167,11 @@ func rim_center() -> Vector3:
 static func seat_place(seat: int) -> Vector3:
 	var at := SEATS[seat]
 	return Vector3(at.x * (0.41 if at.y == 0 else 0.23), STANDS[at.y].x, STANDS[at.y].y)
+
+
+## 가운데에서 겨눈 곳을 바라보는 각도(라디안). 왼쪽이 양수다.
+func heading() -> float:
+	return atan2(-aim, START_Z - rim_center().z)
 
 
 ## 골대 가운데에 닿을 만큼 힘을 모은 정도.
@@ -253,7 +264,7 @@ func _throw() -> void:
 
 
 func _launch(point: float, power: float, fire: int) -> void:
-	var start := Vector3(point * SPREAD, START_Y, START_Z)
+	var start := Vector3(0, START_Y, START_Z)
 	var time := flight_time()
 	var pace := lerpf(POWER.x, POWER.y, power)
 	var node := Toys.make("machines/basketball")
@@ -263,7 +274,7 @@ func _launch(point: float, power: float, fire: int) -> void:
 		_ignite(node, fire)
 	_balls.append({
 		"node": node, "at": start, "fire": fire, "live": true, "scored": false, "age": 0.0, "bounces": 0,
-		"vel": Vector3((point - start.x) / time, LIFT, (rim_center().z - START_Z) / time) * pace,
+		"vel": Vector3(point / time, LIFT, (rim_center().z - START_Z) / time) * pace,
 	})
 
 
@@ -325,7 +336,7 @@ func _fly(ball: Dictionary, delta: float) -> void:
 		# 자석은 공이 림 높이에 닿을 때 골대 가운데에 오도록 당긴다.
 		var time := maxf(0.04, (vel.y + sqrt(vel.y * vel.y + 2.0 * GRAVITY * (at.y - RIM_Y))) / GRAVITY)
 		var need := (flat + Vector2(vel.x - hoop_speed, vel.z) * time) * -2.0 / (time * time)
-		need = need.limit_length(MAGNET * Game.level("hoop_magnet"))
+		need = need.limit_length(MAGNET * level("hoop_magnet"))
 		vel += Vector3(need.x, 0, need.y) * delta
 	var before := at.y
 	at += vel * delta
@@ -415,7 +426,7 @@ func _score() -> void:
 		return
 	_scores = (_scores + 1) % 256
 	goals += 1 + hot
-	hot = mini(hot + 1, Game.level("hoop_fire"))
+	hot = mini(hot + 1, level("hoop_fire"))
 	_in_a_row += 1
 	trick("streak_hoop", _in_a_row)
 	if hot > 0:
@@ -551,18 +562,22 @@ func _draw_all(delta: float) -> void:
 
 func _draw_launcher() -> void:
 	var press := maxf(0.0, charge)
-	var x := aim * SPREAD
-	_spring.position = Vector3(x, FLOOR + 0.01, START_Z)
+	_spring.position = Vector3(0, FLOOR + 0.01, START_Z)
 	var pop := clampf(_reload / maxf(0.01, reload_time()), 0.0, 1.0)
 	_spring.scale = Vector3(1.0, 1.0 - 0.62 * press + 0.3 * maxf(0.0, pop - 0.7) * 3.0, 1.0)
 	_ready_ball.visible = _reload <= 0.0 and (ammo > 0 or not _in_attempt)
-	_ready_ball.position = Vector3(x, START_Y - 0.062 * press, START_Z)
-	_ready_ball.rotation = Vector3(0, aim * 3.0, -aim * 5.0)
+	_ready_ball.position = Vector3(0, START_Y - 0.062 * press, START_Z)
+	_ready_ball.rotation = Vector3(0, heading(), 0)
 	_ready_ball.scale = Vector3(1.0 + 0.07 * press, 1.0 - 0.1 * press, 1.0 + 0.07 * press)
 	_ready_ball.set_instance_shader_parameter("tint", Color(1.0, 0.72, 0.5) if hot > 0 else Color.WHITE)
 	_ready_ball.set_instance_shader_parameter("glow", 0.3 + 0.25 * hot + 0.2 * sin(_time * 14.0) if hot > 0 else 0.0)
 	_gauge.visible = played or charge >= 0.0
-	_gauge.position = Vector3(x + (0.17 if x < 0.45 else -0.17), FLOOR + 0.05, START_Z + 0.05)
+	_gauge.position = Vector3(0.36, FLOOR + 0.05, START_Z + 0.05)
+	for i in _arrows.size():
+		_arrows[i].visible = _gauge.visible
+		_arrows[i].position = Vector3(tan(-heading()) * ARROWS[i].x, START_Y + ARROWS[i].y, START_Z - ARROWS[i].x)
+		_arrows[i].rotation = Vector3(1.0, heading(), 0)
+		_arrows[i].set_instance_shader_parameter("glow", 0.25 + 0.35 * maxf(0.0, sin(_time * 6.0 - i * 0.9)))
 	_needle.position = Vector3(0, press * 0.34, 0.01)
 
 
@@ -599,7 +614,7 @@ func _load_state(data: Dictionary) -> void:
 		crowd[i] = _known(saved[i])
 	ammo = clampi(int(data.get("ammo", 0)), 0, ball_total())
 	_in_attempt = ammo > 0
-	hot = clampi(int(data.get("hot", 0)), 0, Game.level("hoop_fire"))
+	hot = clampi(int(data.get("hot", 0)), 0, level("hoop_fire"))
 	_phase = wrapf(float(data.get("phase", 0.0)), -PI, PI)
 
 
@@ -620,7 +635,7 @@ func _round() -> Dictionary:
 func _set_round(saved: Dictionary) -> void:
 	ammo = mini(int(saved.get("ammo", 0)), ball_total())
 	_in_attempt = ammo > 0
-	hot = mini(int(saved.get("hot", 0)), Game.level("hoop_fire"))
+	hot = mini(int(saved.get("hot", 0)), level("hoop_fire"))
 	_in_a_row = int(saved.get("row", 0))
 	charge = -1.0
 	_reload = 0.0
@@ -632,7 +647,7 @@ func _set_round(saved: Dictionary) -> void:
 ## 점원은 공을 두 손으로 눌러 힘을 모으고, 놓으면서 팔을 번쩍 든다.
 func grips() -> Array[Vector3]:
 	var up := 0.4 * maxf(0.0, 1.0 - _last[3] / 0.35) if _throws >= 0 else 0.0
-	var at := Vector3(aim * SPREAD * 0.5, 1.06 - 0.07 * maxf(0.0, charge) + up, 1.05)
+	var at := Vector3(0, 1.06 - 0.07 * maxf(0.0, charge) + up, 1.05)
 	return [at + Vector3(-0.13, 0, 0), at + Vector3(0.13, 0, 0)]
 
 

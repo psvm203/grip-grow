@@ -64,8 +64,9 @@ func _ready() -> void:
 	await _wait(1.5)
 	await _shot("start")
 	# 이름, 서 있는 곳, 바라보는 각도(도). 0도는 기계가 있는 안쪽, 180도는 입구 쪽이다.
-	for spot: Array in [["atm", Vector3(-14.75, 0, 3.4), 90], ["exchange", Vector3(-14.4, 0, -4.9), 0], ["back_row", Vector3(0, 0, 1.5), 0], ["front_row", Vector3(0, 0, -1.5), 180],
-			["counter", main.COUNTER_AT + Vector3(Shop.extra(shop), 0, -1.5), 180], ["new_row", Vector3(21.0, 0, 1.5), 0], ["left", Vector3(8, 0, 0.5), 90], ["right", Vector3(-6, 0, 1.0), -90], ["door", Vector3(-9, 0, 0), 150], ["machine", Vector3(-1.5, 0, -3.95), 0]]:
+	for spot: Array in [["atm", main.stations.atm.to_global(Vector3(0.5, 0, 2.6)), 90], ["exchange", main.stations.exchange.to_global(Vector3(0.5, 0, 2.6)), 0], ["back_row", Vector3(0, 0, 4.6), 0], ["front_row", Vector3(0, 0, -4.4), 180],
+			["counter", main.stations.counter.to_global(Vector3(0, 0, 2.6)), 180], ["counter_side", main.stations.counter.to_global(Vector3(2.6, 0, 3.0)), 215], ["left", Vector3(9, 0, 0.5), 90], ["right", Vector3(-9, 0, 0.5), -90], ["door", Vector3(-9, 0, 0), 150], ["machine", main.stations.claw.pad_position(), 0],
+			["corner", Vector3(-15.5, 0, 0.0), -62], ["corner_2", Vector3(15.5, 0, 0.5), 62]]:
 		if not _wants(spot[0]):
 			continue
 		main.player.global_position = spot[1]
@@ -142,8 +143,9 @@ func _ready() -> void:
 		if kind == "gun" and _wants("gun_load"):
 			var gun: GunMachine = main.current
 			main.set_physics_process(true)
-			while gun.loading() < 0.6:
-				gun.input_fire = gun.loading() < 0.0
+			gun.input_fire = true
+			while not gun.is_loading():
+				gun.input_fire = true
 				await get_tree().physics_frame
 			await _shot("gun_load")
 		if kind == "yut" and _wants("yut_scenes"):
@@ -277,6 +279,11 @@ func _ready() -> void:
 		await _wait(0.5)
 		await _shot("run_side", "run")
 		Input.action_release("left")
+		main.turn_view(-PI / 2, -1.35)
+		Input.action_press("up")
+		await _wait(0.6)
+		await _shot("run_down", "run")
+		Input.action_release("up")
 	if _wants("aura"):
 		for kind in Data.KINDS.filter(func(one: String) -> bool: return main.machines.has(one)):
 			main.player.global_position = main.stations[kind].pad_position()
@@ -302,16 +309,16 @@ func _ready() -> void:
 			main.turn_view(PI + [0.0, 0.25, 0.0][i], -0.06)
 			await _wait(0.4)
 			await _shot("front_%d" % i, "front")
-	if _wants("rocket") and shop == 5:
-		main.player.global_position = Vector3(-13.0, 0, -4.4)
+	if _wants("rocket") and shop == 6:
+		main.player.global_position = Vector3(9.0, 0, -3.6)
 		main.player.reset_physics_interpolation()
-		main.turn_view(0.62, 0.22)
+		main.turn_view(-0.65, 0.22)
 		await _wait(0.3)
 		main.shop.poke(main.shop.toys.find_custom(func(toy: Dictionary) -> bool: return toy.kind == "rocket"))
 		await _wait(0.8)
-		await _shot("rocket_1", "rocket")
-		await _wait(1.55)
-		await _shot("rocket_2", "rocket")
+		for i in 24:
+			await _shot("rocket_%02d" % i, "rocket")
+			await _wait(0.4)
 	if _wants("haul"):
 		var many := mini(Game.bag_size(), 30)
 		while Game.bag.size() < many:
@@ -375,25 +382,108 @@ func _ready() -> void:
 				await _wait(0.1)
 			await _shot(item[0], "page")
 			main.hud.album.close()
+	if _wants("looks"):
+		for i in LooksWindow.TABS.size():
+			Net.set_style(Looks.clean([{}, {"hair": 4, "hat": 0, "clothes": 2, "clothes_color": 0}, {"face": 1, "hat": 5}, {"glasses": 3, "hat": 6, "hair": 5}, {"clothes": 1, "clothes_color": 4, "hat": 2, "hat_color": 3, "hair": 2}, {"hair": 9, "hat": 0, "clothes": 3}][i % 6]))
+			main.hud.looks._tab = i
+			main.hud.looks.open()
+			await _wait(0.5)
+			await _shot("looks_%d" % i, "looks")
+			main.hud.looks.close()
+	if _wants("third"):
+		Game.settings.third = true
+		main._update_frozen()
+		Net.set_style(Looks.clean({"hat": 5, "clothes": 1, "clothes_color": 3}))
+		main.player.global_position = Vector3(-8, 0, 1.5)
+		main.player.reset_physics_interpolation()
+		main.turn_view(-PI / 2, -0.1)
+		await _wait(0.8)
+		await _shot("third_still", "third")
+		Input.action_press("up")
+		await _wait(0.9)
+		await _shot("third_run", "third")
+		main.turn_view(0.4, -0.1)
+		await _wait(0.5)
+		await _shot("third_turn", "third")
+		Input.action_release("up")
+		main.player.global_position = main.stations.claw.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, -0.1)
+		await _wait(0.8)
+		await _shot("third_machine", "third")
+		main.player.global_position = main.stations.counter.pad_position()
+		main.player.reset_physics_interpolation()
+		main.turn_view(main.stations.counter.global_rotation.y, -0.1)
+		await _wait(0.8)
+		await _shot("third_counter", "third")
+		Game.settings.third = false
+		main._update_frozen()
+	if _wants("bubbles"):
+		Game.order = {"id": 1, "wants": [[0, 2], [3, 1], [9, 2]], "who": 5, "wear": 1, "color": 2}
+		Game.order_wait = 300.0
+		Game.order_changed.emit(false)
+		await _wait(2.4)
+		var counter: CounterShow = main.counter_show
+		for i in 4:
+			main.player.global_position = counter.to_global([Vector3(0, 0, 2.6), Vector3(3.8, 0, 3.2), Vector3(-2.4, 0, 3.0), Vector3(2.5, 0, 3.2)][i])
+			main.player.reset_physics_interpolation()
+			var way: Vector3 = counter.to_global(Vector3(1.0, 0, 0)) - main.player.global_position
+			main.turn_view(atan2(-way.x, -way.z), 0.05)
+			counter._speak("이 인형은 정말 멋져요!\n많이 가져왔네요!")
+			await _wait(0.6)
+			await _shot("bubbles_%d" % i, "bubbles")
+	if _wants("lake") and main.lake:
+		main.player.global_position = main.shop.water.at + Vector3(1.6, 0, 4.4)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.3, -0.06)
+		await _wait(0.4)
+		await _shot("lake_0", "lake")
+		main.feed_lake(LakeMonster.GOAL + 1, Net.my_id())
+		for i in 4:
+			await _wait([1.25, 0.9, 1.3, 1.2][i])
+			await _shot("lake_%d" % (i + 1), "lake")
+	if _wants("throw"):
+		main.player.global_position = Vector3(0, 0, 0.8)
+		main.player.reset_physics_interpolation()
+		main.turn_view(0.0, 0.0)
+		await _wait(0.3)
+		main._throw()
+		for i in 5:
+			await _wait(0.12)
+			await _shot("throw_%d" % i, "throw")
+	if _wants("turtle"):
+		Game.levels.turtle = maxi(1, Game.level("turtle"))
+		Game.upgraded.emit("turtle")
+		await _wait(0.5)
+		for i in 3:
+			Game.add_to_tray("claw", Data.dolls_of("claw")[i])
+		for i in 10:
+			var way: Vector3 = main.turtle.global_position - main.player.global_position
+			main.player.global_position = Vector3(main.turtle.global_position.x + 1.6, 0, main.turtle.global_position.z + 3.0)
+			main.player.reset_physics_interpolation()
+			way = main.turtle.global_position + Vector3(0, 0.4, 0) - main.player.global_position - Vector3(0, 1.6, 0)
+			main.turn_view(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
+			await _wait(0.7)
+			await _shot("turtle_%d" % i, "turtle")
 	for item: Array in [["upgrade", main.hud.upgrades], ["album", main.hud.album], ["settings", main.hud.settings]]:
 		if _wants(item[0]):
 			item[1].open()
 			await _wait(0.5)
 			await _shot(item[0])
 			item[1].close()
-	for tab: String in ["money", "doll", "claw", "push", "gun", "yut", "hoop", "shop"]:
+	for tab: String in ["move", "money", "doll", "claw", "push", "dart", "gun", "clip", "yut", "bowl", "hoop", "shop"]:
 		if _wants(tab + "_up"):
 			main.hud.upgrades.category = tab
 			main.hud.upgrades.open()
 			await _wait(0.4)
 			await _shot(tab + "_up")
-			(main.hud.upgrades._grid.get_parent() as ScrollContainer).scroll_vertical = 9999
+			(main.hud.upgrades._grid.get_parent().get_parent() as ScrollContainer).scroll_vertical = 9999
 			await _wait(0.1)
 			await _shot(tab + "_up_end", tab + "_up")
 			main.hud.upgrades.close()
 	if _wants("together"):
 		main.hud.open_together()
-		Net.lobby.rooms = {"a": {"address": "192.168.0.7:24750", "name": "곰돌이", "shop": 2, "dolls": 812, "people": 2, "version": Net.version(), "seen": 1e9},
+		Net.lobby.rooms = {"a": {"address": "192.168.0.7:24750", "name": "곰돌이", "shop": 3, "dolls": 812, "people": 2, "version": Net.version(), "seen": 1e9},
 			"b": {"address": "192.168.0.9:24750", "name": "토끼", "shop": 0, "dolls": 31, "people": 4, "version": Net.version(), "seen": 1e9}}
 		Net.lobby.rooms_changed.emit()
 		await _wait(0.5)
@@ -401,12 +491,21 @@ func _ready() -> void:
 		main.hud.close_windows()
 	if _wants("friends"):
 		await _show_friends()
+	# 앞 가게에서 이 가게로 이사 오는 지도
+	if _wants("map") and Game.level("shop") > 0:
+		main.hud.map.play(Game.level("shop") - 1, Game.level("shop"))
+		main._update_frozen()
+		for i in 9:
+			await _wait(0.12 if i == 0 else 0.72)
+			await _shot("map_%d" % i, "map")
+		main.hud.map.skip()
+		await _wait(0.6)
 	if _wants("ending"):
 		Game.total_dolls = Data.GOAL
 		Game.play_seconds = 12345.0
 		main.hud.refresh_goal()
 		main.hud._on_goal()
-		for i in 14:
+		for i in 24:
 			await _wait(0.95)
 			await _shot("ending_%02d" % i, "ending")
 	print("SHOTS fps=%d draw=%d prims=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
@@ -417,6 +516,8 @@ func _ready() -> void:
 func _measure() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
+	var screen := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(screen, true)
 	for busy: bool in [false, true]:
 		if busy:
 			Game.call_customer()
@@ -428,6 +529,7 @@ func _measure() -> void:
 		main.turn_view(-1.1, -0.05)
 		await _wait(2.0)
 		var frames: Array[float] = []
+		var parts := [0.0, 0.0, 0.0, 0.0]
 		var began := Time.get_ticks_usec()
 		var last := began
 		while last - began < 3000000:
@@ -435,6 +537,11 @@ func _measure() -> void:
 			var now := Time.get_ticks_usec()
 			frames.append((now - last) / 1000.0)
 			last = now
+			parts[0] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			parts[1] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+			parts[2] += RenderingServer.viewport_get_measured_render_time_cpu(screen) + RenderingServer.get_frame_setup_time_cpu()
+			parts[3] += RenderingServer.viewport_get_measured_render_time_gpu(screen)
+		print("SHOTS perf 게임 %.2f 물리 %.2f 그리기준비 %.2f GPU %.2f (ms)" % parts.map(func(sum: float) -> float: return sum / frames.size()))
 		frames.sort()
 		print("SHOTS perf busy=%s 평균 %.2fms, 99%% %.2fms, 최악 %.2fms, 그리기 %d" % [busy, (last - began) / 1000.0 / frames.size(), frames[int(frames.size() * 0.99)], frames[-1], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	await _shot("perf")
@@ -597,6 +704,9 @@ func _hoop_scenes(hoop: HoopMachine) -> void:
 ## 연결하지 않고 함께하는 사람이 있는 것처럼 꾸며 찍는다.
 func _show_friends() -> void:
 	Net.people = {1: {"name": "나나", "color": 0, "won": 12}, 2: {"name": "곰돌이", "color": 1, "won": 31}, 3: {"name": "토끼", "color": 2, "won": 0}, 4: {"name": "펭귄", "color": 3, "won": 8}}
+	var styles: Array[Dictionary] = [{}, {"hat": 4, "hat_color": 7, "hair": 2, "hair_color": 3, "clothes": 1, "clothes_color": 4}, {"hat": 5, "hat_color": 8, "hair": 3, "hair_color": 1, "clothes": 2, "clothes_color": 0, "face": 1}, {"hat": 2, "hat_color": 3, "hair": 1, "clothes": 3, "clothes_color": 1, "glasses": 1}]
+	for id: int in Net.people:
+		Net.people[id].style = Looks.clean(styles[id - 1])
 	Net.role = Net.Role.HOST
 	Game.players = 4
 	Net.room_changed.emit()
@@ -609,9 +719,9 @@ func _show_friends() -> void:
 	main.player.reset_physics_interpolation()
 	main.turn_view(0.35, -0.12)
 	for i in 30:
-		stage.show_pose(2, Vector2(at.x - 1.7 + i * 0.03, at.z + 1.0), -PI / 2, false)
-		stage.show_pose(3, Vector2(at.x + 1.5, at.z + 0.9), PI - 0.4, false)
-		stage.show_pose(4, Vector2(at.x, at.z), 0.0, true)
+		stage.show_pose(2, Vector3(at.x - 1.7 + i * 0.03, 0, at.z + 1.0), -PI / 2, false)
+		stage.show_pose(3, Vector3(at.x + 1.5, 0, at.z + 0.9), PI - 0.4, false)
+		stage.show_pose(4, Vector3(at.x, 0, at.z), 0.0, true)
 		await _wait(0.05)
 		if i == 25:
 			await _shot("friends")
@@ -634,7 +744,7 @@ func _twins() -> void:
 		if not main.machines.has(kind) or not (kinds.is_empty() or kinds.has(kind)):
 			continue
 		for id: String in ["_clerk", "_add"]:
-			Game.levels[kind + id] = 1
+			Game.levels[kind + id] = Data.upgrade(kind + id).max
 			Game.upgraded.emit(kind + id)
 		main.machines[kind].set_played(true)
 	main.player.global_position = Vector3(1.0, 0, -1.6)
@@ -647,6 +757,13 @@ func _twins() -> void:
 	main.turn_view(PI + 0.45, -0.18)
 	await _wait(1.5)
 	await _shot("twin_near", "twin")
+	for i in 5:
+		main.player.global_position = [Vector3(-11, 0, -0.8), Vector3(-3, 0, 0), Vector3(5, 0, 0), Vector3(13, 0, 0), Vector3(22, 0, 0)][i]
+		main.player.reset_physics_interpolation()
+		for side in 2:
+			main.turn_view(PI * side, -0.12)
+			await _wait(0.4)
+			await _shot("twin_%d_%d" % [i, side], "twin")
 	for kind in Data.KINDS:
 		if main.machines.has(kind):
 			main.machines[kind].set_played(false)

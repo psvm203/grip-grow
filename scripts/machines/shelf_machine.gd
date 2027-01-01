@@ -33,6 +33,8 @@ const SWING := 38.0
 const SWING_BRAKE := 1.5
 const TIERS := 2
 const TIER_GAP := 0.7
+## 빈자리가 여럿일 때 인형을 하나씩 채우는 간격(초).
+const REFILL := 0.2
 ## 줄 수에 따른 인형 크기. 줄이 많으면 인형이 작고 가벼워져 더 잘 밀리고, 뒤쪽에 떨어질 자리도 남는다.
 const SIZES: Array[float] = [0.31, 0.29, 0.275, 0.26]
 
@@ -56,7 +58,7 @@ func _build_tool() -> void:
 
 
 func _build_shelf() -> void:
-	lines = 1 + Game.level(kind + "_lines")
+	lines = 1 + level(kind + "_lines")
 	size = SIZES[lines - 1]
 	radius = size * 0.42
 	shelf_back = SHELF_FRONT - 0.13 - lines * radius * 2.0
@@ -69,7 +71,8 @@ func _build_shelf() -> void:
 		board.position = Vector3(0, tier_floor(tier) - 0.018, (SHELF_FRONT + shelf_back) / 2)
 		add_child(board)
 		_boards.append(board)
-		var edge := Toys.box(Vector3(2.04, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), 0.5)
+		# 옆면이 선반과 겹쳐 깜박이지 않게 조금 길게 만든다.
+		var edge := Toys.box(Vector3(2.05, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), 0.5)
 		edge.position = Vector3(0, tier_floor(tier) - 0.018, SHELF_FRONT)
 		add_child(edge)
 		_boards.append(edge)
@@ -85,7 +88,7 @@ func column_gap() -> float:
 
 
 func target_count() -> int:
-	return TIERS * columns() * (1 + Game.level(kind + "_lines"))
+	return TIERS * columns() * (1 + level(kind + "_lines"))
 
 
 func tier_floor(tier: int) -> float:
@@ -119,12 +122,22 @@ func standing(tier := -1) -> Array[Toy]:
 	return toys.filter(func(toy: Toy) -> bool: return not toy.falling and (tier < 0 or toy.tier == tier))
 
 
+## 부딪힐 수 있는 인형. 새로 들어와 내려앉는 중인 인형은 아직 없는 것으로 친다.
+func solid() -> Array[Toy]:
+	return toys.filter(func(toy: Toy) -> bool: return not toy.falling and toy.pop >= 1.0)
+
+
 func _step(delta: float) -> void:
+	_restock(delta)
+	_step_tool(delta)
+	_step_toys(delta)
+
+
+## 빈자리를 채운다.
+func _restock(delta: float) -> void:
 	_refill_wait -= delta
 	if _refill_wait <= 0.0:
 		refill()
-	_step_tool(delta)
-	_step_toys(delta)
 
 
 func _step_tool(_delta: float) -> void:
@@ -166,7 +179,7 @@ func _push_neighbors(toy: Toy, depth: int) -> void:
 	if depth > 5:
 		return
 	for other in toys:
-		if other == toy or other.falling or other.tier != toy.tier:
+		if other == toy or other.falling or other.pop < 1.0 or other.tier != toy.tier:
 			continue
 		var gap := Vector2(other.x - toy.x, other.z - toy.z)
 		var distance := gap.length()
@@ -243,7 +256,7 @@ func refill(instant := false) -> void:
 			return
 		_add_toy(next_doll(), int(spot.y), spot.x, spot.z).pop = 1.0 if instant else 0.0
 		if not instant:
-			_refill_wait = 0.2
+			_refill_wait = REFILL
 			return
 
 

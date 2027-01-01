@@ -1,5 +1,5 @@
 shader_type spatial;
-// 모든 모델이 함께 쓰는 재질. 정점 색을 그대로 쓰고, 알파가 1이면 보송한 천, 0이면 반짝이는 플라스틱이 된다.
+// 모든 모델이 함께 쓰는 재질. 정점 색을 그대로 쓰고, 알파가 1이면 보송한 천, 0.5면 매끈하고 은은한 비닐(인형), 0이면 반짝이는 플라스틱이 된다.
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform float fuzz : hint_range(0.0, 1.0) = 0.6;
@@ -52,7 +52,8 @@ void vertex() {
 }
 
 void fragment() {
-	float cloth = COLOR.a;
+	float cloth = smoothstep(0.55, 0.95, COLOR.a);
+	float vinyl = smoothstep(0.1, 0.4, COLOR.a) - cloth;
 	vec3 base = paint * tint.rgb;
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float detail = noise(local_position * 70.0) * 0.6 + noise(local_position * 160.0) * 0.4;
@@ -70,13 +71,15 @@ void fragment() {
 	NORMAL = normalize(abs(area) * NORMAL - sign(area) * (dFdx(nap) * across + dFdy(nap) * along));
 	// 가장자리의 보송한 털. 위쪽 가장자리가 더 환해 뒤에서 빛이 드는 듯하다.
 	float rim = pow(1.0 - facing, 2.6) * fuzz * cloth * mix(0.4, 1.1, smoothstep(-0.5, 0.6, NORMAL.y));
-	ROUGHNESS = mix(0.22, 0.92, cloth);
-	SPECULAR = mix(0.6, 0.15, cloth);
+	// 비닐은 가장자리로 갈수록 색이 짙고 따뜻해져 속이 비치는 듯하다.
+	base = mix(base, base * mix(vec3(1.0), sqrt(max(base, vec3(0.0))), 0.35), vinyl * pow(1.0 - facing, 2.0));
+	ROUGHNESS = mix(mix(0.22, 0.52, vinyl), 0.92, cloth);
+	SPECULAR = mix(mix(0.6, 0.38, vinyl), 0.15, cloth);
 	vec3 sheen = vec3(0.0);
 	if (shiny > 0.5) {
 		// 어두운 눈과 입은 알아볼 수 있게 남기고 밝은 곳만 금빛으로 바꾼다.
 		float light = dot(base, vec3(0.3, 0.59, 0.11));
-		base = mix(base, mix(vec3(0.3, 0.09, 0.01), vec3(1.0, 0.56, 0.07), smoothstep(0.03, 0.75, light)), 0.8);
+		base = mix(base, mix(vec3(0.3, 0.09, 0.01), vec3(1.0, 0.56, 0.07), smoothstep(0.025, 0.28, light)), 0.88);
 		float sweep = fract((local_position.y + local_position.x * 0.5) * 0.7 - TIME * 0.45);
 		vec3 cell = floor(local_position * 24.0);
 		float glint = step(0.9, hash(cell)) * pow(max(0.0, sin(TIME * 2.6 + hash(cell + 5.0) * 6.283)), 10.0);
@@ -87,6 +90,6 @@ void fragment() {
 		SPECULAR = 0.7;
 	}
 	ALBEDO = mix(base, mix(base, vec3(1.0), 0.65), rim * (1.0 - shiny * 0.7));
-	BACKLIGHT = base * 0.12 * cloth;
+	BACKLIGHT = base * (0.12 * cloth + 0.2 * vinyl);
 	EMISSION = base * glow + base * rim * 0.10 + sheen;
 }

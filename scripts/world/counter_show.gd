@@ -7,13 +7,13 @@ signal paid(price: float)
 signal star_arrived(streak: int)
 
 const TOP := 0.99
-const SPOTS: Array[Vector3] = [Vector3(0.0, TOP, 0.24), Vector3(-0.8, TOP, 0.2), Vector3(-0.4, TOP, 0.32), Vector3(0.2, TOP, 0.0), Vector3(-1.05, TOP, -0.05)]
-const REGISTER := Vector3(0.82, 1.06, -0.1)
-const KEEPER := Vector3(-0.42, 0, -1.02)
+const SPOTS: Array[Vector3] = [Vector3(0.0, TOP, 0.24), Vector3(0.8, TOP, 0.2), Vector3(0.4, TOP, 0.32), Vector3(-0.2, TOP, 0.0), Vector3(1.05, TOP, -0.05)]
+const REGISTER := Vector3(-0.82, 1.06, -0.1)
+const KEEPER := Vector3(0.42, 0, -1.02)
 ## 점원의 눈높이
 const EYES := 1.5
 ## 가게마다 다른 점원: [인형, 옷, 옷 색]
-const KEEPERS := [["bear", 2, 0], ["cat", 7, 3], ["shiba", 6, 1], ["panda", 1, 0], ["fox", 5, 2], ["unicorn", 3, 4]]
+const KEEPERS := [["bear", 2, 0], ["shiba", 6, 1], ["panda", 1, 0], ["cat", 7, 3], ["fox", 5, 2], ["ginger", 1, 1], ["unicorn", 3, 4]]
 const MAX_TOYS := 16
 const MAX_STARS := 36
 ## 점원이 말을 걸 만큼 가까운 거리(m)와, 한꺼번에 많이 판다고 여기는 인형 수.
@@ -95,12 +95,12 @@ func _ready() -> void:
 		coin.rotation = Vector3(-1.1, 0.3 * i, 0)
 		_drawer.add_child(coin)
 	_display = Toys.label("", 0.09, Color("ffe48a"))
-	_display.position = Vector3(0.82, 1.385, -0.183)
+	_display.position = Vector3(-0.82, 1.385, -0.183)
 	_display.rotation.x = deg_to_rad(-14)
 	add_child(_display)
 	_display_jelly = Jelly.new(_display)
 	_bubble = SpeechBubble.new()
-	_bubble.position = KEEPER + Vector3(0.1, 2.12, 0.4)
+	_bubble.position = KEEPER + Vector3(-0.1, 2.12, 0.4)
 	add_child(_bubble)
 
 
@@ -198,8 +198,8 @@ func _speak(line: String) -> void:
 
 
 ## 점원을 바라보고 있는지 알려 준다.
-func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return Shop.aim_gap(self, AABB(KEEPER + Vector3(-0.45, 0.3, -0.45), Vector3(0.9, 1.6, 0.9)), from, way) < Shop.POKE_REACH
+func is_aimed(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> bool:
+	return Shop.aim_gap(self, AABB(KEEPER + Vector3(-0.45, 0.3, -0.45), Vector3(0.9, 1.6, 0.9)), from, way) < reach
 
 
 ## 점원을 톡 건드린다. 깡충거리며 한마디 한다.
@@ -209,6 +209,13 @@ func poke() -> void:
 	Effects.burst(self, to_global(KEEPER + Vector3(0, 1.62, 0.5)), Color.WHITE, 5, "heart", 1.8, 0.14)
 	if _talk_wait <= 0.6:
 		_speak(KeeperTalk.poked(Game.level("shop"), _said))
+
+
+## 던진 크레딧에 맞았다.
+func hit(line: int) -> void:
+	_joy = maxf(_joy, 0.5)
+	_keeper_jelly.kick(3.0)
+	_speak(KeeperTalk.hit(Game.level("shop"), line))
 
 
 ## 이어서 판 금액을 계산대에 더해서 보여 준다.

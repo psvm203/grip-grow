@@ -1,13 +1,13 @@
 class_name Customer
 extends Node3D
-## 인형을 주문하러 온 손님. 판매대 옆에 서서 말풍선으로 원하는 인형을 보여 주고, 모두 받으면 안고 돌아간다.
+## 인형을 주문하러 온 손님. 판매대 오른쪽에 서서 말풍선으로 원하는 인형을 보여 주고, 모두 받으면 안고 돌아간다.
 ## 여러 개를 주문했으면 나누어 가져다주어도 되고, 받을 때마다 남은 인형을 다시 보여 준다.
 ## 판매대의 자식으로 쓴다.
 
-const SPOT := Vector3(-1.72, 0, 1.2)
-const DOOR := Vector3(-0.9, 0, 4.6)
+const SPOT := Vector3(1.86, 0, 1.0)
+const DOOR := Vector3(1.0, 0, 4.6)
 ## 주문한 인형을 받을 때는 잘 보이게 판매대 위로 뛰어오른다.
-const STAGE := Vector3(-1.02, 0.99, -0.02)
+const STAGE := Vector3(1.02, 0.99, -0.02)
 const SIZE := 1.25
 ## 뛰는 횟수와 걸리는 시간(초): [오갈 때, 판매대에 오르내릴 때]
 const HOPS: Array[int] = [5, 1]
@@ -37,6 +37,8 @@ var _from := DOOR
 var _to := SPOT
 var _phase := 0.0
 var _wait := 0.0
+## 크레딧에 맞아 하는 말이 끝날 때까지 남은 시간(초).
+var _talk := 0.0
 
 
 func _ready() -> void:
@@ -73,8 +75,8 @@ func go() -> void:
 
 
 ## 손님을 바라보고 있는지 알려 준다.
-func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return mood == Mood.WAITING and Shop.aim_gap(self, AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, SIZE, 0.9)), from, way) < Shop.POKE_REACH
+func is_aimed(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> bool:
+	return mood == Mood.WAITING and Shop.aim_gap(self, AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, SIZE, 0.9)), from, way) < reach
 
 
 ## 손님을 톡 건드린다.
@@ -84,9 +86,18 @@ func poke() -> void:
 	Effects.burst(get_parent(), to_global(Vector3(0, SIZE, 0.2)), Color.WHITE, 5, "heart", 1.8, 0.14)
 
 
+## 던진 크레딧에 맞았다. 한마디 한 뒤에 원하는 인형을 다시 보여 준다.
+func hit(line: int) -> void:
+	_jelly.kick(3.0)
+	Sfx.play("talk", 0.0, randf_range(1.1, 1.4))
+	_bubble.position = Vector3(-0.1, SIZE + 0.42, 0)
+	_bubble.say(HitTalk.customer(line))
+	_talk = SpeechBubble.time_for(HitTalk.customer(line)) + 0.4
+
+
 ## 인형을 안는 자리(판매대 기준).
 static func arms() -> Vector3:
-	return STAGE + Vector3(0.1, 0.4, 0.4)
+	return STAGE + Vector3(-0.1, 0.4, 0.4)
 
 
 ## 기다리던 인형을 품에 안았다.
@@ -104,7 +115,7 @@ func receive(doll: int) -> void:
 	if _toys.size() > HOLD.size():
 		_toys.pop_front().queue_free()
 	_jelly.kick(1.6)
-	_bubble.position = Vector3(0.55, SIZE + 0.16, 0.2)
+	_bubble.position = Vector3(-0.55, SIZE + 0.16, 0.2)
 	_bubble.say(THANKS.pick_random())
 	Effects.burst(get_parent(), to_global(Vector3(0, 1.2, 0.3)), Color.WHITE, 18, "heart", 3.0, 0.2)
 	Effects.burst(get_parent(), to_global(Vector3(0, 0.8, 0.3)), Color("ffe28a"), 22, "sparkle", 3.2, 0.18)
@@ -135,9 +146,14 @@ func _stay() -> void:
 	mood = Mood.WAITING
 	position = SPOT
 	_wait = LAST_WAIT
+	_talk = 0.0
+	_ask()
+
+
+func _ask() -> void:
 	if Game.order.is_empty():
 		return
-	_bubble.position = Vector3(0.1, SIZE + 0.72, 0)
+	_bubble.position = Vector3(-0.1, SIZE + 0.72, 0)
 	_bubble.ask(Game.order.wants.map(func(want: Array) -> Array: return ["doll_" + String(Data.DOLLS[want[0]].id), wish(want[0], want[1])]))
 
 
@@ -189,6 +205,10 @@ func _process(delta: float) -> void:
 			var peek := smoothstep(0.75, 1.0, sin(_phase * 0.9))
 			_body.position.y = absf(sin(_phase * 8.0)) * 0.07 * peek
 			_body.rotation.z = sin(_phase * 1.6) * 0.03
+			if _talk > 0.0:
+				_talk -= delta
+				if _talk <= 0.0:
+					_ask()
 			# 주문이 끝났는데 인형이 오지 않으면 돌아간다.
 			_wait = _wait - delta if Game.order.is_empty() else LAST_WAIT
 			if _wait <= 0.0:

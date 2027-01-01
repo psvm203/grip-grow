@@ -5,14 +5,18 @@ extends CanvasLayer
 signal start_pressed
 signal restart_pressed
 signal leave_pressed
+signal trial_pressed
 signal window_changed
 
 var upgrades: UpgradeWindow
 var album: AlbumWindow
 var settings: SettingsWindow
 var together: TogetherWindow
+var trials: TrialWindow
+var looks: LooksWindow
 var drawer: DrawerPanel
 var ending: Ending
+var map: MapShow
 
 ## 아직 날아오는 중이라 화면의 숫자에 더하지 않은 스타.
 var stars_on_the_way := 0.0
@@ -44,9 +48,6 @@ var _crosshair: Panel
 var _machine_card: PanelContainer
 var _machine_title: Label
 var _corks: Array[TextureRect] = []
-## 코르크를 다시 채우는 동안 기계 이름 위에 보여 주는 막대.
-var _load_card: PanelContainer
-var _load_bar: ProgressBar
 var _machine_hint: Label
 var _leave: Button
 var _pop: Label
@@ -62,11 +63,13 @@ var _title: Control
 var _fade: ColorRect
 var _fade_label: Label
 var _dot_wait := 0.0
+var _prepared := false
 var _pop_tween: Tween
 var _fade_tween: Tween
 
 
 func _ready() -> void:
+	Ui.preload_pictures()
 	_root = Control.new()
 	_root.theme = Ui.theme()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -87,16 +90,25 @@ func _ready() -> void:
 	_root.add_child(drawer)
 	upgrades = UpgradeWindow.new()
 	album = AlbumWindow.new()
-	settings = SettingsWindow.new()
-	for window: GameWindow in [upgrades, album, settings]:
+	for window: GameWindow in [upgrades, album]:
 		_root.add_child(window)
 		window.closed.connect(func() -> void: window_changed.emit())
+	# 업그레이드 창을 연 동안에는 스타를 보여 주는 칸이 창과 함께 앞으로 나온다.
+	upgrades.visibility_changed.connect(func() -> void:
+		_money_card.z_index = 1 if upgrades.visible else 0
+		_menu.modulate.a = 0.0 if upgrades.visible else 1.0
+		if upgrades.visible:
+			_trim_toasts(1))
 	_build_toasts()
 	_build_title()
 	# 제목 화면에서도 열 수 있게 제목보다 위에 둔다.
+	settings = SettingsWindow.new()
 	together = TogetherWindow.new()
-	_root.add_child(together)
-	together.closed.connect(func() -> void: window_changed.emit())
+	looks = LooksWindow.new()
+	trials = TrialWindow.new()
+	for window: GameWindow in [settings, together, looks, trials]:
+		_root.add_child(window)
+		window.closed.connect(func() -> void: window_changed.emit())
 	together.room_opened.connect(func() -> void:
 		if title_open():
 			start_pressed.emit())
@@ -104,6 +116,8 @@ func _ready() -> void:
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
 	_build_fade()
+	map = MapShow.new()
+	_root.add_child(map)
 	Game.doll_won.connect(func(doll: int, _kind: String) -> void:
 		refresh_goal()
 		if Data.is_shiny(doll) and Game.collected[doll] == 1:
@@ -116,7 +130,7 @@ func _ready() -> void:
 	Net.score_changed.connect(_on_score)
 	Net.person_came.connect(func(who: String) -> void: toast("%s 님이 들어왔어요!" % who, Color("5fb98e"), "ui_friends"))
 	Net.person_gone.connect(func(who: String) -> void: toast("%s 님이 나갔어요" % who, Ui.SOFT, "ui_friends"))
-	Net.bought.connect(_on_friend_bought)
+	Net.bought.connect(_on_bought)
 	refresh_all()
 
 
@@ -142,6 +156,13 @@ func _process(delta: float) -> void:
 		_dot.visible = UpgradeWindow.any_affordable()
 	_update_fever(delta)
 	_update_lucky()
+	if not _prepared:
+		_prepared = _prepare()
+
+
+## 창에 쓰는 그림과 카드를 한 프레임에 조금씩 미리 만든다. 처음 여는 창에서 화면이 멈칫하지 않는다.
+func _prepare() -> bool:
+	return Ui.collect_pictures() and upgrades.prepare() and album.prepare()
 
 
 # ------------------------------------------------------------------ 만들기
@@ -218,9 +239,12 @@ func _on_score(crowned: bool) -> void:
 		toast("%s 뽑기왕이 되었어요!" % ("내가" if champion == Net.my_id() else Net.name_of(champion) + " 님이"), Net.color_of(champion), "wear_crown")
 
 
-func _on_friend_bought(id: String, by: int) -> void:
-	if id != "shop":
-		toast("%s 님이 %s 샀어요" % [Net.name_of(by), Data.with_eul(Data.title(id, Game.level(id) - 1))], Color("b07ad0"), Data.picture(id, Game.level(id) - 1))
+## 나와 친구가 산 업그레이드를 위쪽에 알린다. 가게를 옮기면 화면이 바뀌며 따로 알린다.
+func _on_bought(id: String, by: int) -> void:
+	if id == "shop":
+		return
+	var who := "" if by == Net.my_id() else "%s 님이 " % Net.name_of(by)
+	toast(who + Data.bought_text(id, Game.level(id)), Color("5fb98e") if who.is_empty() else Color("b07ad0"), Data.picture(id, Game.level(id) - 1))
 
 
 func _build_goal() -> void:
@@ -283,21 +307,30 @@ func _make_mission() -> Dictionary:
 	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar, "type": ""}
 
 
+## 메뉴 단추의 폭. 다섯 개를 놓아도 가운데의 안내와 겹치지 않는다.
+const MENU_WIDTH := 100
+
+
 func _build_menu() -> void:
-	_menu = Ui.row(12)
+	_menu = Ui.row(8)
 	_menu.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_menu.offset_right = -24
 	_menu.offset_bottom = -22
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_play.add_child(_menu)
-	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together]]:
-		var button := Ui.button("%s" % item[0], item[3], 20)
+	for item: Array in [["업그레이드", "up_shop", "1", Ui.PINK, open_upgrades], ["도감", "ui_album", "2", Ui.LILAC, open_album], ["설정", "ui_settings", "3", Ui.SKY, open_settings], ["함께하기", "ui_friends", "4", Ui.MINT, open_together], ["시험 도구", "ui_mission", "4", Ui.MINT, open_together], ["꾸미기", "ui_looks", "5", Ui.GOLD, open_looks]]:
+		var button := Ui.button("%s" % item[0], item[3], 19)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var style := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+			style.content_margin_left = 6
+			style.content_margin_right = 6
+			button.add_theme_stylebox_override(state, style)
 		button.icon = Ui.texture(item[1])
 		button.expand_icon = true
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.custom_minimum_size = Vector2(122, 116)
+		button.custom_minimum_size = Vector2(MENU_WIDTH, 112)
 		button.pressed.connect(item[4])
 		_menu.add_child(button)
 		var key := Ui.label(item[2], 16, Color.WHITE)
@@ -307,6 +340,7 @@ func _build_menu() -> void:
 			_dot = _add_dot(button)
 		elif item[2] == "2":
 			_album_dot = _add_dot(button)
+	show_practice(false)
 
 
 ## 단추 모서리에 볼 것이 있다고 알리는 점을 붙인다.
@@ -314,7 +348,7 @@ func _add_dot(button: Button) -> Panel:
 	var dot := Panel.new()
 	dot.add_theme_stylebox_override("panel", Ui.box(Color("ff6f8f"), 13, 0, 4))
 	dot.size = Vector2(28, 28)
-	dot.position = Vector2(102, -8)
+	dot.position = Vector2(MENU_WIDTH - 20, -8)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.visible = false
 	button.add_child(dot)
@@ -433,7 +467,7 @@ func _build_machine() -> void:
 	texts.add_child(top)
 	_machine_title = Ui.label("", 28)
 	top.add_child(_machine_title)
-	# 사격과 농구에서 남은 코르크와 공은 글 대신 그림으로 보여 준다.
+	# 사격과 다트, 볼링, 농구에서 남은 것은 글 대신 그림으로 보여 준다.
 	var corks := Ui.row(2)
 	top.add_child(corks)
 	for i in Data.CORK_COUNT[-1]:
@@ -452,22 +486,6 @@ func _build_machine() -> void:
 	_pop.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_pop.modulate.a = 0.0
 	_play.add_child(_pop)
-	_load_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 20, 12, 8)
-	_load_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_load_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_load_card.offset_bottom = -138
-	_load_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_load_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_load_card.visible = false
-	_play.add_child(_load_card)
-	var load_row := Ui.row(12)
-	_load_card.add_child(load_row)
-	load_row.add_child(Ui.icon("ui_cork", 30))
-	load_row.add_child(Ui.label("장전 중", 22))
-	_load_bar = Ui.bar(Ui.GOLD, 18)
-	_load_bar.custom_minimum_size.x = 300
-	_load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	load_row.add_child(_load_bar)
 
 
 ## 피버 타임: 화면 가장자리의 무지갯빛과, 위쪽의 남은 시간.
@@ -499,7 +517,7 @@ func _update_lucky() -> void:
 	_lucky.visible = not Game.lucky.is_empty()
 	if _lucky.visible:
 		var left := ceili(Game.lucky_left)
-		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky].name, Data.LUCKY_COPIES, left / 60, left % 60]
+		_lucky_label.text = "%s ×%d  %d:%02d" % [Data.MACHINES[Game.lucky.get_slice("_", 0)].name, Data.LUCKY_COPIES, left / 60, left % 60]
 
 
 func _update_fever(delta: float) -> void:
@@ -555,6 +573,13 @@ func _build_title() -> void:
 	name_rows.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_title.add_child(name_rows)
 	name_rows.add_child(Ui.outlined(Ui.label("Grip & Grow", 128, Color("ff8fb3"), HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 36))
+	var trial := Ui.button("기계 시험장", Color("b9a9d6"), 20)
+	trial.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	trial.offset_left = 28
+	trial.offset_bottom = -28
+	trial.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	trial.pressed.connect(func() -> void: trial_pressed.emit())
+	_title.add_child(trial)
 	name_rows.add_child(Ui.outlined(Ui.label("인형을 뽑아 가게를 키워요", 34, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 14))
 
 
@@ -583,16 +608,22 @@ func show_title(has_save: bool, notice := "") -> void:
 		info.add_child(Ui.outlined(Ui.label("%s · 인형 %s개 ·" % [Data.SHOPS[Game.level("shop")], Data.comma(Game.total_dolls)], 24), Color.WHITE, 10))
 		info.add_child(Ui.icon("ui_star", 30))
 		info.add_child(Ui.outlined(Ui.label(Data.short(Game.money), 24), Color.WHITE, 10))
-	var friends := Ui.button("함께하기", Ui.MINT, 26)
-	friends.custom_minimum_size = Vector2(340, 62)
-	friends.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	friends.pressed.connect(open_together)
-	rows.add_child(friends)
+	# 나머지 단추는 두 개씩 나란히 놓는다. 저장된 가게가 없으면 새로하기가 없어 세 개를 한 줄에 놓는다.
+	var grid := GridContainer.new()
+	grid.columns = 2 if has_save else 3
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	rows.add_child(grid)
+	for item: Array in [["함께하기", Ui.MINT, open_together], ["캐릭터 꾸미기", Ui.GOLD, open_looks], ["설정", Ui.SKY, open_settings]]:
+		var button := Ui.button(item[0], item[1], 26)
+		button.custom_minimum_size = Vector2(230, 62)
+		button.pressed.connect(item[2])
+		grid.add_child(button)
 	if has_save:
 		var fresh := Ui.button("새로하기", Ui.LILAC, 26)
-		fresh.custom_minimum_size = Vector2(340, 62)
-		fresh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		rows.add_child(fresh)
+		fresh.custom_minimum_size = Vector2(230, 62)
+		grid.add_child(fresh)
 		# 기록이 사라지므로 한 번 더 확인한다.
 		var sure := [false]
 		fresh.pressed.connect(func() -> void:
@@ -601,8 +632,17 @@ func show_title(has_save: bool, notice := "") -> void:
 				restart_pressed.emit()
 				return
 			sure[0] = true
-			fresh.text = "기록을 지우고 새로 할까요?"
+			fresh.text = "정말 지울까요?"
 			Ui.paint_button(fresh, Color("f0a3ad")))
+
+
+## 기계 시험장에서는 목표와 미션, 업그레이드, 도감, 함께하기를 감춘다.
+## 시험장에서는 함께하기 대신 시험 도구를 둔다. 미션은 방이 아닌 가게를 둘러볼 때만 보인다.
+func show_practice(on: bool) -> void:
+	if _missions:
+		(_missions.get_parent() as Control).visible = not Game.in_trial_room()
+	(_menu.get_child(3) as Control).visible = not on
+	(_menu.get_child(4) as Control).visible = on
 
 
 func hide_title() -> void:
@@ -697,27 +737,27 @@ func set_hint(text: String, angle := NAN) -> void:
 		_compass.angle = angle
 
 
+## 남은 것을 그림으로 보여 주는 기계의 그림.
+const SHOTS := {"gun": "ui_cork", "dart": "ui_dart", "bowl": "ui_bowl", "hoop": "ui_ball"}
+
+
 func show_machine(machine: Machine) -> void:
 	_machine_card.visible = machine != null
 	_menu.visible = machine == null
 	if machine:
-		var info: Dictionary = Data.MACHINES[machine.kind]
+		var info := Machine.info(machine.kind)
 		_machine_title.text = info.name
 		_machine_title.add_theme_color_override("font_color", info.color)
 		for cork in _corks:
-			cork.texture = Ui.texture("ui_ball" if machine.kind == "hoop" else "ui_cork")
+			cork.texture = Ui.texture(SHOTS.get(machine.kind, "ui_cork"))
 			cork.visible = false
 		update_machine(machine)
 		_machine_hint.text = info.hint
 	else:
 		_pop.modulate.a = 0.0
-		_load_card.visible = false
 
 
 func update_machine(machine: Machine) -> void:
-	var loaded := machine.loading()
-	_load_card.visible = loaded >= 0.0
-	_load_bar.value = loaded
 	var shots := machine.shots()
 	if shots.is_empty():
 		return
@@ -744,10 +784,8 @@ func pop_message(text: String, color: Color) -> void:
 
 ## picture는 글 앞에, tail은 글 뒤에 붙일 아이콘이다.
 func toast(text: String, color: Color, picture := "", tail := "") -> void:
-	while _toasts.get_child_count() >= (TOASTS_PLAYING if _machine_card.visible else TOASTS):
-		var oldest := _toasts.get_child(0)
-		_toasts.remove_child(oldest)
-		oldest.queue_free()
+	# 업그레이드 창에서는 목록을 가리지 않게 마지막 것만 보여 준다.
+	_trim_toasts(0 if upgrades.visible else TOASTS_PLAYING - 1 if _machine_card.visible else TOASTS - 1)
 	var card := Ui.panel(Color(1, 0.985, 0.97, 0.97), 24, 12, 12)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -767,22 +805,30 @@ func toast(text: String, color: Color, picture := "", tail := "") -> void:
 	tween.tween_callback(card.queue_free)
 
 
+## 알림을 최근 것부터 count개만 남긴다.
+func _trim_toasts(count: int) -> void:
+	while _toasts.get_child_count() > count:
+		var oldest := _toasts.get_child(0)
+		_toasts.remove_child(oldest)
+		oldest.queue_free()
+
+
 func _on_album(doll: int, step: int) -> void:
 	_album_dot.visible = true
 	var info := Data.DOLLS[doll]
-	toast("새 인형 %s! 수입 +%d%%p" % [info.name, Data.ALBUM_BONUS[0]] if step == 0 else "%d개 달성!" % Data.ALBUM_STEPS[step], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
+	toast("새 인형 %s! 수입 +%d%%" % [info.name, Data.ALBUM_BONUS[0]] if step == 0 else "%d개 달성!" % Data.ALBUM_STEPS[step], Data.GRADE_COLORS[info.grade], "doll_" + info.id)
 
 
 # ------------------------------------------------------------------ 창
 func open_window() -> GameWindow:
-	for window: GameWindow in [upgrades, album, settings, together, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, trials, ending]:
 		if window.visible:
 			return window
 	return null
 
 
 func close_windows() -> void:
-	for window: GameWindow in [upgrades, album, settings, together, ending]:
+	for window: GameWindow in [upgrades, album, settings, together, looks, trials, ending]:
 		window.close()
 
 
@@ -808,4 +854,8 @@ func open_settings() -> void:
 
 
 func open_together() -> void:
-	_toggle(together)
+	_toggle(trials if Game.practicing else together)
+
+
+func open_looks() -> void:
+	_toggle(looks)

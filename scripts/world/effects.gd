@@ -2,50 +2,62 @@ class_name Effects
 extends RefCounted
 ## 반짝이, 떠오르는 글자 같은 짧은 연출.
 
-
 const SPRITES := {"sparkle": "res://assets/kenney/sprites/sparkle.png", "heart": "res://assets/effects/heart.png"}
+
+## 한번 만든 모양과 곡선은 다시 쓴다. 반짝이마다 재질을 새로 만들면 그때마다 화면이 멈칫한다.
+static var _meshes := {}
+static var _fade: Curve
+static var _paper_material: StandardMaterial3D
+static var _paper_fade: Curve
+static var _colors: Gradient
 
 
 static func sprite_mesh(path: String, size: float) -> QuadMesh:
+	size = snappedf(size, 0.01)
+	var key := "%s|%.2f" % [path, size]
+	if _meshes.has(key):
+		return _meshes[key]
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = load(path)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.vertex_color_use_as_albedo = true
-	quad.material = material
+	if not _meshes.has(path):
+		var material := StandardMaterial3D.new()
+		material.albedo_texture = load(path)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.vertex_color_use_as_albedo = true
+		_meshes[path] = material
+	quad.material = _meshes[path]
+	_meshes[key] = quad
 	return quad
 
 
+## 반짝이나 하트가 튀어 오른다. GPU 파티클은 사라지는 순간에 그래픽 장치가 멎어 게임이 꺼질 수 있어 쓰지 않는다.
 static func burst(parent: Node3D, at: Vector3, color: Color, amount := 18, sprite := "sparkle", power := 2.6, size := 0.2) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var particles := GPUParticles3D.new()
+	if _fade == null:
+		_fade = Curve.new()
+		for point: Vector2 in [Vector2(0, 1), Vector2(0.6, 0.9), Vector2(1, 0)]:
+			_fade.add_point(point)
+	var particles := CPUParticles3D.new()
+	particles.mesh = sprite_mesh(SPRITES[sprite], size)
 	particles.amount = amount
 	particles.lifetime = 0.9
 	particles.one_shot = true
 	particles.explosiveness = 0.95
-	var process := ParticleProcessMaterial.new()
-	process.direction = Vector3.UP
-	process.spread = 70.0
-	process.initial_velocity_min = power * 0.5
-	process.initial_velocity_max = power
-	process.gravity = Vector3(0, -5.0, 0)
-	process.angle_min = -180.0
-	process.angle_max = 180.0
-	process.scale_min = 0.5
-	process.scale_max = 1.2
-	var fade := CurveTexture.new()
-	fade.curve = Curve.new()
-	fade.curve.add_point(Vector2(0, 1))
-	fade.curve.add_point(Vector2(0.6, 0.9))
-	fade.curve.add_point(Vector2(1, 0))
-	process.scale_curve = fade
-	process.color = color
-	particles.process_material = process
-	particles.draw_pass_1 = sprite_mesh(SPRITES[sprite], size)
+	particles.direction = Vector3.UP
+	particles.spread = 70.0
+	particles.initial_velocity_min = power * 0.5
+	particles.initial_velocity_max = power
+	particles.gravity = Vector3(0, -5.0, 0)
+	particles.angle_min = -180.0
+	particles.angle_max = 180.0
+	particles.scale_amount_min = 0.5
+	particles.scale_amount_max = 1.2
+	particles.scale_amount_curve = _fade
+	particles.color = color
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
 	particles.global_position = at
 	particles.emitting = true
@@ -56,19 +68,8 @@ static func burst(parent: Node3D, at: Vector3, color: Color, amount := 18, sprit
 static func confetti(parent: Node3D, at: Vector3, amount := 40, size := 1.0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var paper := QuadMesh.new()
-	paper.size = Vector2(0.075, 0.05) * size
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	# 눈앞까지 날아온 종이가 화면을 가리지 않게 한다.
-	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-	material.distance_fade_min_distance = 0.45
-	material.distance_fade_max_distance = 0.8
-	paper.material = material
 	var particles := CPUParticles3D.new()
-	particles.mesh = paper
+	particles.mesh = _paper(size)
 	particles.amount = amount
 	particles.lifetime = 1.8
 	particles.one_shot = true
@@ -84,20 +85,39 @@ static func confetti(parent: Node3D, at: Vector3, amount := 40, size := 1.0) -> 
 	particles.angular_velocity_max = 420.0
 	particles.angle_max = 360.0
 	particles.particle_flag_rotate_y = true
-	var colors := Gradient.new()
-	colors.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
-	colors.colors = PackedColorArray([Color("ff9fbd"), Color("ffd45c"), Color("8ed9b5"), Color("9ccbf7"), Color("c9b7f5")])
-	colors.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	particles.color_initial_ramp = colors
-	var fade := Curve.new()
-	for point: Vector2 in [Vector2(0, 1), Vector2(0.75, 1), Vector2(1, 0)]:
-		fade.add_point(point)
-	particles.scale_amount_curve = fade
+	particles.color_initial_ramp = _colors
+	particles.scale_amount_curve = _paper_fade
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(particles)
 	particles.global_position = at
 	particles.emitting = true
 	particles.finished.connect(particles.queue_free)
+
+
+static func _paper(size: float) -> QuadMesh:
+	if _colors == null:
+		_colors = Gradient.new()
+		_colors.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
+		_colors.colors = PackedColorArray([Color("ff9fbd"), Color("ffd45c"), Color("8ed9b5"), Color("9ccbf7"), Color("c9b7f5")])
+		_colors.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		_paper_fade = Curve.new()
+		for point: Vector2 in [Vector2(0, 1), Vector2(0.75, 1), Vector2(1, 0)]:
+			_paper_fade.add_point(point)
+		_paper_material = StandardMaterial3D.new()
+		_paper_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_paper_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_paper_material.vertex_color_use_as_albedo = true
+		# 눈앞까지 날아온 종이가 화면을 가리지 않게 한다.
+		_paper_material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		_paper_material.distance_fade_min_distance = 0.45
+		_paper_material.distance_fade_max_distance = 0.8
+	var key := "paper|%.2f" % size
+	if not _meshes.has(key):
+		var paper := QuadMesh.new()
+		paper.size = Vector2(0.075, 0.05) * size
+		paper.material = _paper_material
+		_meshes[key] = paper
+	return _meshes[key]
 
 
 ## 다른 물건에 가려지지 않고 늘 화면을 바라보는 글자.

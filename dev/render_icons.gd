@@ -1,7 +1,7 @@
 extends Node
 ## 모델을 그려 assets/icons에 그림으로 저장한다. 화면이 필요하므로 --headless 없이 실행한다.
 ##   godot --path . res://dev/render_icons.tscn [-- ui_star up_coin]   이름을 주면 그것만 그린다.
-##   -- look=폴더 rabbit player/player_head   인형이나 다른 모델의 파일을 바로 읽어 앞, 비스듬한 앞, 바로 옆모습을 폴더에 크게 그린다. 에셋은 건드리지 않는다.
+##   -- look=폴더 rabbit look/hair_bob   인형이나 다른 모델의 파일을 바로 읽어 앞, 비스듬한 앞, 바로 옆모습을 폴더에 크게 그린다. 에셋은 건드리지 않는다.
 
 const SIZE := 192
 
@@ -18,7 +18,7 @@ func _ready() -> void:
 	# 별이나 화살표처럼 앞이 납작한 그림은 칙칙해지지 않게 앞에서도 비춘다.
 	var front := DirectionalLight3D.new()
 	front.rotation_degrees = Vector3(-10, -8, 0)
-	front.light_energy = 0.3
+	front.light_energy = 0.42
 	front.light_specular = 0.0
 	front.visible = false
 	viewport.add_child(front)
@@ -26,6 +26,9 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	viewport.add_child(camera)
 	var only := OS.get_cmdline_user_args()
+	if not only.is_empty() and only[0].begins_with("people="):
+		await _people(viewport, camera, environment, only[0].get_slice("=", 1), only.slice(1))
+		return
 	if not only.is_empty() and only[0].begins_with("look="):
 		await _look(viewport, camera, environment, only[0].get_slice("=", 1), only.slice(1))
 		return
@@ -54,22 +57,112 @@ func _ready() -> void:
 				viewport.get_texture().get_image().save_png("res://assets/icons/%s%s%s.png" % [folder[1], name_only, ending])
 				saved += 1
 			node.queue_free()
+	saved += await _looks(viewport, camera, only)
 	if only.is_empty() or only.has("ui_friends"):
-		# 함께하기 아이콘은 모자 색이 다른 두 사람의 얼굴로 만든다.
+		# 함께하기 아이콘은 모습이 다른 두 사람의 얼굴로 만든다.
 		for i in 2:
-			var avatar := Avatar.create([3, 0][i], false)
-			viewport.add_child(avatar)
-			avatar.position = Vector3([0.24, -0.24][i], [0.1, 0.0][i], [-0.5, 0.0][i])
-			avatar.rotation.y = [-0.3, 0.3][i]
-			for part: MeshInstance3D in avatar.find_children("*", "MeshInstance3D", true, false):
-				part.visible = part.mesh == Toys.mesh("player/player_head")
-		camera.size = 1.22
-		camera.position = Vector3(0, 1.04, 6)
+			var head := _head([{"hair": 1, "hair_color": 1, "face": 0, "hat": 2, "hat_color": 6, "glasses": 0}, {}][i])
+			viewport.add_child(head)
+			head.position = Vector3([0.3, -0.26][i], Avatar.NECK + [0.1, 0.0][i], [-0.5, 0.0][i])
+			head.rotation.y = [-0.3, 0.3][i]
+		camera.size = 1.62
+		camera.position = Vector3(0.05, Avatar.NECK + 0.42, 6)
 		for i in 3:
 			await RenderingServer.frame_post_draw
 		viewport.get_texture().get_image().save_png("res://assets/icons/ui_friends.png")
 		saved += 1
 	print("아이콘 %d개 저장" % saved)
+	get_tree().quit()
+
+
+## 사람의 머리. style에 적지 않은 것은 처음 모습이다.
+func _head(style: Dictionary) -> Node3D:
+	var looks := Looks.clean(style)
+	var node := Node3D.new()
+	for part in Looks.head(looks):
+		node.add_child(part)
+	return node
+
+
+## 꾸미기 창의 그림. 모자, 머리, 안경은 얼굴에 얹어 그린다.
+func _looks(viewport: SubViewport, camera: Camera3D, only: PackedStringArray) -> int:
+	var saved := 0
+	for field: String in Looks.SHAPES:
+		for shape: Array in Looks.SHAPES[field]:
+			if shape[0].is_empty() or not (only.is_empty() or only.has("look_" + shape[0]) or only.has("looks")):
+				continue
+			var which: int = Looks.SHAPES[field].find(shape)
+			var paint: Color = Looks.BRIGHT[[0, 6, 3, 4, 7, 2, 1, 5][which % 8]]
+			var node := Node3D.new()
+			if field == "clothes":
+				var outfit := Looks.clean({"clothes": which, "clothes_color": Looks.BRIGHT.find(paint)})
+				for part in Looks.body(outfit).slice(1):
+					node.add_child(part)
+				for side in [-1.0, 1.0]:
+					for limb in [0, 2]:
+						var cloth := Looks.cloth(outfit, limb)
+						if cloth:
+							cloth.position = Vector3(side * Avatar.SHOULDER.x, Avatar.SHOULDER.y, 0) if limb == 0 else Vector3(side * Avatar.THIGH, 0, 0)
+							cloth.rotation.z = side * Avatar.ARM_OUT if limb == 0 else 0.0
+							node.add_child(cloth)
+			else:
+				var style := Looks.clean({"hair": 0, "hair_color": 0, "face": 0, "hat": 0, "glasses": 0})
+				style[field] = which
+				style.hat_color = [0, 6, 3, 4, 7, 2, 1, 5][which % 8]
+				for part in Looks.head(style):
+					node.add_child(part)
+			viewport.add_child(node)
+			node.rotation = Vector3(0.1, 0.3, 0)
+			var box := AABB()
+			for part: MeshInstance3D in node.get_children():
+				var mine := node.transform * part.transform * part.mesh.get_aabb()
+				box = mine if box.size == Vector3.ZERO else box.merge(mine)
+			camera.size = maxf(box.size.x, box.size.y) * 1.08
+			camera.position = box.get_center() + Vector3(0, 0, 6)
+			for i in 3:
+				await RenderingServer.frame_post_draw
+			viewport.get_texture().get_image().save_png("res://assets/icons/look_%s.png" % shape[0])
+			saved += 1
+			node.queue_free()
+	return saved
+
+
+## 온몸을 앞, 비스듬한 앞, 옆, 뒤에서 그린다. 모습은 hair:3,hat:1처럼 적고, 적지 않은 것은 처음 모습이다.
+## shoes:2는 신발, pack:3은 인형을 채운 가방의 단계(0이면 맨손), note:1000과 coin:1은 손에 든 돈, go:1은 걷는 자세다.
+func _people(viewport: SubViewport, camera: Camera3D, environment: Environment, path: String, styles: PackedStringArray) -> void:
+	viewport.size = Vector2i(1680, 560)
+	viewport.transparent_bg = false
+	environment.background_color = Color("f3ecf6")
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = 15.0
+	camera.position = Vector3(0, 1.0, 6.3)
+	camera.look_at_from_position(camera.position, Vector3(0, 0.72, 0))
+	Game.reset()
+	for item in styles:
+		var style := {}
+		for word in item.split(",", false):
+			style[word.get_slice(":", 0)] = int(word.get_slice(":", 1))
+		Game.levels.speed = style.get("shoes", 0)
+		Game.levels.bag = style.get("pack", 0)
+		var people: Array[Avatar] = []
+		for i in 4:
+			var avatar := Avatar.create(Looks.clean(style))
+			viewport.add_child(avatar)
+			if style.has("pack"):
+				avatar.show_dolls([0, 4, 9])
+			avatar.show_money(style.get("note", 0), style.get("coin", 0))
+			var way: float = [0.0, 0.5, PI / 2.0, PI][i] - (i - 1.5) * 1.24 * 0.16
+			if style.has("go"):
+				for step in 30:
+					avatar.animate(0.05, way - PI, 3.0 * style.go)
+			avatar.position.x = (i - 1.5) * 1.24
+			avatar.rotation.y = way
+			people.append(avatar)
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		viewport.get_texture().get_image().save_png(path.path_join(item.replace(":", "").replace(",", "_") + ".png"))
+		for avatar in people:
+			avatar.free()
 	get_tree().quit()
 
 

@@ -28,7 +28,10 @@ signal lucky_changed
 ## 5: 따로 놓던 자동 기계 대신 인형 점원이 원래 기계를 조작한다.
 ## 6: 교환이 끝날 때까지 교환기 앞에서 기다리므로, 교환기에 남겨 두던 돈과 크레딧이 없어졌다.
 ## 7: 손님이 인형을 여러 개 주문한다. 선물 풍선, 뽑기 대회, 돌림판, 스티커 북이 없어졌다.
-const SAVE_VERSION := 7
+## 8: 가게를 옮겨도 인형값이 2배가 되지 않는다. 컨베이어 대신 거북이 직원이 인형을 나르고, 행운은 기계 한 대에만 온다.
+## 9: 지역이 일곱 곳으로 늘고 차례가 바뀌었다. 다트와 볼링의 인형이 늘어 반짝이 인형의 번호가 밀렸다. 기계는 종류마다 2대까지만 놓는다.
+## 10: 거북이 수레 업그레이드가 없어지고, 수레의 크기가 인형 가방을 따른다.
+const SAVE_VERSION := 10
 const AUTOSAVE_SECONDS := 15.0
 const DRAWER_CELLS := 12
 ## 기록을 남겨 두는 손님 수. 넘치면 가장 오래전에 온 손님부터 지운다.
@@ -42,6 +45,12 @@ var players := 1
 var started := false
 ## 다른 사람의 가게에 놀러 가 있는지. 그동안 내 저장 파일은 건드리지 않는다.
 var visiting := false
+## 기계 시험장에 와 있는지. 여기에서 한 일은 저장하지 않는다.
+var practicing := false
+## 시험장에서 있는 곳. TRIAL_ROOM이면 시험할 기계를 모아 둔 방이고, 0부터는 그 지역의 가게다.
+const TRIAL_ROOM := -1
+var practice_place := TRIAL_ROOM
+var _events_before := true
 var quitting := false
 
 var money := 0.0
@@ -67,12 +76,15 @@ var mission_left: Array[int] = []
 var mission_round := 0
 ## 이어서 해야 하는 미션을 사람마다 어디까지 했는지: 종류 → {사람: 횟수}.
 var _tries := {}
+## 이어서 한 횟수 가운데 이미 미션에 다 쓴 만큼: 종류 → {사람: 횟수}.
+var _spent := {}
 var drawer: Array[Dictionary] = []
 ## 이미 해 봐서 더는 길을 안내하지 않는 일.
 var learned: Array[String] = []
-## 피버 타임까지 뽑은 인형 수, 지금까지 피버 타임을 연 횟수, 남은 시간(초).
+## 피버 타임까지 뽑은 인형 수, 지금까지 피버 타임을 연 횟수, 불빛을 새로 채우기 시작했을 때의 인원, 남은 시간(초).
 var heat := 0
 var fevers := 0
+var fever_crowd := 1
 var fever_left := 0.0
 ## 손님의 주문: {"id", "wants": [[원하는 인형, 남은 수], ...], "who": 손님의 모습, "wear", "color"}. 손님이 없으면 비어 있다.
 var order := {}
@@ -82,18 +94,19 @@ var orders_done := 0
 ## 소품 뒤에 숨은 인형: {id, doll, spot(어느 소품인지, 0~1)}. 숨지 않았으면 비어 있다.
 var hider := {}
 var hider_wait := 0.0
-## 행운의 기계의 종류(없으면 빈칸)와 남은 시간, 다음 행운까지 남은 시간.
+## 행운이 온 기계(없으면 빈칸)와 남은 시간, 다음 행운까지 남은 시간.
 var lucky := ""
 var lucky_left := 0.0
 var lucky_wait := 0.0
-var _last_lucky := ""
+## 기계마다 요즘 사람이 쓴 시간(초). 방 주인만 센다.
+var used := {}
 ## 마지막 반짝이 인형 뒤로 나온 인형 수.
 var shiny_wait := 0
 ## 내 가게에 놀러 왔던 손님의 지폐, 크레딧, 가방. 다시 오면 돌려준다.
 var guests := {}
-var settings := {"music": 0.6, "sound": 0.8, "look": 1.0, "fullscreen": false}
+var settings := {"music": 0.6, "sound": 0.8, "look": 1.0, "fullscreen": false, "third": false}
 
-## 기계와 컨베이어가 저장 직전에 자신의 상태를 machine_states, trays에 적는다.
+## 기계가 저장 직전에 자신의 상태를 machine_states에 적는다.
 signal saving
 
 var saving_enabled := true
@@ -166,10 +179,12 @@ func reset() -> void:
 	mission_left = []
 	mission_round = 0
 	_tries = {}
+	_spent = {}
 	learned = []
 	guests = {}
 	heat = 0
 	fevers = 0
+	fever_crowd = players
 	fever_left = 0.0
 	order = {}
 	order_wait = 25.0
@@ -179,7 +194,7 @@ func reset() -> void:
 	lucky = ""
 	lucky_left = 0.0
 	lucky_wait = 40.0
-	_last_lucky = ""
+	used = {}
 	# 첫 반짝이 인형은 조금 일찍 만난다.
 	shiny_wait = 45
 	_change = 0.0
@@ -214,7 +229,7 @@ func is_max(id: String) -> bool:
 
 
 func has_machine(kind: String) -> bool:
-	return level("shop") >= int(Data.MACHINES[kind].shop)
+	return Data.MACHINES.has(kind) and level("shop") >= int(Data.MACHINES[kind].shop)
 
 
 ## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
@@ -225,11 +240,30 @@ func is_locked(id: String) -> bool:
 	return item.has("need") and not item.need.all(is_max)
 
 
-## 화면에는 보이지만 먼저 사야 하는 업그레이드. 바로 살 수 있으면 비어 있다.
-## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있다.
+## 화면에는 보이지만 먼저 갖춰야 할 것이 있는 업그레이드의 조건. 바로 살 수 있으면 비어 있다.
+## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있고, 가게를 옮기려면 지금 지역의 인형을 종류마다 하나씩은 뽑아야 한다.
 func missing(id: String) -> String:
+	if is_max(id):
+		return ""
+	if id == "shop":
+		var dolls := local_dolls()
+		var found := dolls.filter(func(doll: int) -> bool: return collected[doll] > 0).size()
+		return "" if found == dolls.size() else "이 지역 인형 모두 뽑기 (%d/%d)" % [found, dolls.size()]
 	var first: String = Data.upgrade(id).get("alone", "")
-	return first if not first.is_empty() and players < 2 and not is_max(id) and level(first) == 0 else ""
+	return "%s 필요" % Data.upgrade(first).name if not first.is_empty() and players < 2 and level(first) == 0 else ""
+
+
+## 지금 지역에서 처음 나온 기계들.
+func local_kinds() -> Array:
+	return Data.KINDS.filter(func(kind: String) -> bool: return int(Data.MACHINES[kind].shop) == level("shop"))
+
+
+## 지금 지역에서 처음 나온 기계들의 인형 가운데 이 지역에서 뽑을 수 있는 것. 종류마다 하나씩 뽑으면 다음 지역으로 옮길 수 있다.
+func local_dolls() -> Array[int]:
+	var result: Array[int] = []
+	for kind: String in local_kinds():
+		result.append_array(Data.dolls_of(kind).filter(func(doll: int) -> bool: return int(Data.DOLLS[doll].grade) <= Data.top_grade(level("shop"))))
+	return result
 
 
 func can_buy(id: String) -> bool:
@@ -273,9 +307,23 @@ func album_steps(doll: int) -> int:
 	return Data.ALBUM_STEPS.filter(func(goal: int) -> bool: return collected[doll] >= goal).size()
 
 
+## 도감과 지역이 더해 주는 수입(%).
+func bonus_percent() -> int:
+	return album_percent() + Data.SHOP_BONUS * level("shop")
+
+
+## 도감을 채운 정도(0~1). 모든 인형을 100개씩 모아야 1이 된다.
+func album_progress() -> float:
+	var most: int = Data.ALBUM_STEPS[-1]
+	var sum := 0
+	for doll in Data.PLAIN_DOLLS.size():
+		sum += mini(collected[doll], most)
+	return float(sum) / (Data.PLAIN_DOLLS.size() * most)
+
+
 func income_factor() -> float:
 	if _income_factor < 0.0:
-		_income_factor = Data.PRICE_MULT[level("price")] * Data.BET[level("bet")] * pow(2.0, level("shop")) * (1.0 + album_percent() / 100.0)
+		_income_factor = Data.PRICE_MULT[level("price")] * Data.BET[level("bet")] * (1.0 + bonus_percent() / 100.0)
 	return _income_factor
 
 
@@ -283,6 +331,11 @@ func income_factor() -> float:
 func doll_price(doll: int) -> float:
 	var info := Data.DOLLS[doll]
 	return Data.BASE_PRICE * Data.worth(doll) * Data.MACHINES[info.kind].mult * income_factor()
+
+
+## 소품을 건드리면 나오는 스타.
+func tip_stars() -> float:
+	return Data.nice(maxf(1.0, mean_price() * Data.TIP_WORTH))
 
 
 ## 지금 조건에서 인형 1개의 평균 판매 가격.
@@ -299,6 +352,15 @@ func add_money(amount: float) -> void:
 	total_earned += amount
 	progress_missions(["earn"], amount)
 	money_changed.emit()
+
+
+## 소품에서 나온 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
+func take_tip() -> float:
+	var stars := tip_stars()
+	money += stars
+	total_earned += stars
+	money_changed.emit()
+	return stars
 
 
 ## 가게를 비운 동안 인형 점원이 번 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
@@ -395,11 +457,26 @@ func pay_play() -> bool:
 
 # ------------------------------------------------------------------ 인형
 func roll_doll(kind: String) -> int:
-	return maybe_shiny(doll_of(kind, _roll_grade()))
+	return maybe_shiny(doll_of(kind, _roll_grade(kind)))
 
 
-func _roll_grade() -> int:
+## 기계에 새로 들어오는 인형의 등급별 확률. 지금 지역에서 아직 뽑지 못한 인형은 조금 더 자주 나온다.
+func chances_of(kind: String) -> Array[float]:
 	var chances := Data.grade_chances(level("shop"), level("luck"))
+	if not local_kinds().has(kind):
+		return chances
+	var more := 0.0
+	for doll: int in Data.dolls_of(kind):
+		var grade: int = Data.DOLLS[doll].grade
+		if grade > 0 and grade <= Data.top_grade(level("shop")) and collected[doll] == 0 and chances[grade] < Data.LOCAL_CHANCE:
+			more += Data.LOCAL_CHANCE - chances[grade]
+			chances[grade] = Data.LOCAL_CHANCE
+	chances[0] -= more
+	return chances
+
+
+func _roll_grade(kind: String) -> int:
+	var chances := chances_of(kind)
 	var pick := randf()
 	for grade in chances.size():
 		pick -= chances[grade]
@@ -435,7 +512,7 @@ func stock_doll(kind: String, inside: Array, room: int) -> int:
 func open_gift(kind: String) -> int:
 	var best := 0
 	for i in Data.GIFT_ROLLS:
-		best = maxi(best, _roll_grade())
+		best = maxi(best, _roll_grade(kind))
 	var doll := doll_of(kind, best)
 	return Data.shiny(doll) if randf() < Data.GIFT_SHINY else doll
 
@@ -537,9 +614,9 @@ func in_fever() -> bool:
 	return fever_left > 0.0
 
 
-## 다음 피버 타임까지 뽑아야 하는 인형 수. 할 때마다 조금씩 늘어난다.
+## 다음 피버 타임까지 뽑아야 하는 인형 수. 할 때마다 조금씩 늘어나고, 불빛을 새로 채우기 시작했을 때의 인원만큼 곱한다.
 func heat_goal() -> int:
-	return mini(Data.FEVER_FIRST + Data.FEVER_MORE * fevers, Data.FEVER_MOST)
+	return mini(Data.FEVER_FIRST + Data.FEVER_MORE * fevers, Data.FEVER_MOST) * fever_crowd
 
 
 func fever_time() -> float:
@@ -563,6 +640,7 @@ func warm_up(amount := 1) -> void:
 func start_fever() -> void:
 	heat = 0
 	fevers += 1
+	fever_crowd = players
 	fever_left = fever_time()
 	progress_missions(["fever"], 1.0)
 	wallet_changed.emit()
@@ -595,7 +673,17 @@ func doll_copies(key := "") -> int:
 
 
 func is_lucky(key: String) -> bool:
-	return not lucky.is_empty() and key.trim_suffix("_2") == lucky
+	return not lucky.is_empty() and key == lucky
+
+
+## 그 종류의 설치한 기계들: claw, claw_2, claw_3, ...
+func machine_keys(kind: String) -> Array[String]:
+	var keys: Array[String] = []
+	if has_machine(kind):
+		keys.append(kind)
+		for number in level(kind + "_add"):
+			keys.append("%s_%d" % [kind, number + 2])
+	return keys
 
 
 # ------------------------------------------------------------------ 손님
@@ -615,23 +703,39 @@ func _run_visitors(delta: float) -> void:
 			send_hider()
 		else:
 			_end_hider()
+	_watch_machines(delta)
 	if lucky.is_empty():
 		lucky_wait -= delta
 		if lucky_wait <= 0.0:
 			bring_luck()
 
 
-## 지난번과 다른 기계에 행운이 온다. 기계가 한 종류뿐이면 오지 않는다.
+## 사람이 기계를 쓰는 시간을 센다. 오래된 것일수록 적게 남는다.
+func _watch_machines(delta: float) -> void:
+	for key: String in used:
+		used[key] *= pow(0.5, delta / Data.USED_HALF)
+	for key: String in Net.occupants:
+		used[key] = used.get(key, 0.0) + delta
+
+
+## 요즘 가장 덜 쓴 종류를 고르고, 그 종류에서 가장 덜 쓴 기계에 행운이 온다. 기계가 한 종류뿐이면 오지 않는다.
 func bring_luck() -> void:
+	lucky_wait = Data.LUCKY_REST
 	var kinds := Data.KINDS.filter(has_machine)
-	kinds.erase(_last_lucky)
-	lucky_wait = randf_range(Data.LUCKY_REST.x, Data.LUCKY_REST.y)
-	if kinds.size() < 2 and _last_lucky.is_empty():
+	if kinds.size() < 2:
 		return
-	lucky = kinds.pick_random()
-	_last_lucky = lucky
+	var use := func(key: String) -> float: return used.get(key, 0.0)
+	var kind: String = _least(kinds, func(name: String) -> float:
+		return machine_keys(name).map(use).reduce(func(sum: float, seconds: float) -> float: return sum + seconds, 0.0))
+	lucky = _least(machine_keys(kind), use)
 	lucky_left = Data.LUCKY_TIME
 	lucky_changed.emit()
+
+
+## 값이 가장 작은 것. 비슷하게 작은 것이 여럿이면 그 가운데 아무거나 고른다.
+static func _least(list: Array, value: Callable) -> Variant:
+	var low: float = list.map(value).min()
+	return list.filter(func(item: Variant) -> bool: return value.call(item) <= low + 1.0).pick_random()
 
 
 ## 함께하는 사람의 화면에서도 남은 시간을 세지만, 끝내는 것은 방 주인이다.
@@ -704,11 +808,15 @@ func _end_order(happy: bool) -> void:
 
 
 ## 인형 하나가 소품 뒤에 숨는다. 도감에 없는 인형이 있으면 그 가운데 가장 흔한 인형이, 없으면 아무나 숨는다.
+## 너무 귀한 인형은 숨지 않지만, 다음 지역으로 가려면 뽑아야 하는 인형은 귀해도 숨는다.
 func send_hider() -> void:
 	var grades := _open_grades()
 	var dolls: Array[int] = []
 	for kind in Data.KINDS.filter(has_machine):
 		dolls.append_array(Data.dolls_of(kind).filter(func(doll: int) -> bool: return grades.has(int(Data.DOLLS[doll].grade))))
+	for doll in local_dolls():
+		if collected[doll] == 0 and not dolls.has(doll):
+			dolls.append(doll)
 	var missing := dolls.filter(func(doll: int) -> bool: return collected[doll] == 0)
 	if not missing.is_empty():
 		var easiest: int = missing.map(func(doll: int) -> int: return Data.DOLLS[doll].grade).min()
@@ -748,11 +856,15 @@ const YUT_MISSION := 0.2
 const TRICKS := {
 	"claw": [["streak_claw", 2, 4, "인형 뽑기에서 %d번 이어서 뽑기"]],
 	"push": [["top_push", 1, 8, "위 선반의 인형 %d개 밀어내기"]],
+	"dart": [["streak_dart", 2, 5, "다트로 풍선 %d번 이어서 맞히기"]],
 	"clip": [["exact_clip", 2, 9, "빨래집게 %d번 활짝 벌리기"]],
 	"gun": [["head_gun", 3, 14, "코르크로 머리 %d번 맞히기"]],
 	"yut": [["far_yut", 3, 6, "윷놀이에서 %d번 상품까지 가기"]],
+	"bowl": [["multi_bowl", 2, 4, "볼링공 하나로 인형 %d개 쓰러뜨리기"]],
 	"hoop": [["streak_hoop", 2, 5, "농구공 %d번 이어서 넣기"]],
 }
+## 센 것을 더하지 않고, 한 번에 얼마나 해냈는지를 그대로 적는 미션.
+const RECORDS: Array[String] = ["streak_claw", "streak_dart", "far_yut", "multi_bowl", "streak_hoop"]
 ## 가게에서 벌어지는 일로 채우는 미션: 종류 → [처음 목표, 가장 큰 목표, 할 일].
 const EVENTS := {
 	"fever": [1, 1, "피버 타임 %d번 열기"], "order": [1, 4, "손님 주문 %d번 들어주기"],
@@ -809,8 +921,12 @@ func _round_mission(nth: int) -> Array:
 	return [event, EVENTS[event][1], 10.0 * scale]
 
 
+## 여럿이 함께할 때 만든 미션은 인원만큼 목표와 보상이 커진다. 이어서 하는 미션은 한 번에 할 횟수(each)를 그대로 두고 여러 번 하게 한다.
 func _make_mission(type: String, goal: float, dolls: float) -> Dictionary:
-	return {"type": type, "goal": float(goal), "now": 0.0, "reward": Data.nice(maxf(Data.BASE_PRICE, dolls * mean_price() * MISSION_REWARD))}
+	var mission := {"type": type, "goal": float(goal) * players, "now": 0.0, "reward": Data.nice(maxf(Data.BASE_PRICE, dolls * mean_price() * MISSION_REWARD) * players)}
+	if type in RECORDS:
+		mission.each = float(goal)
+	return mission
 
 
 ## 솜씨와 사건 미션의 [처음 목표, 가장 큰 목표, 할 일]. 그 밖의 미션이면 비어 있다.
@@ -835,7 +951,8 @@ static func _mission_task(mission: Dictionary) -> String:
 	var type: String = mission.type
 	var special := _special(type)
 	if not special.is_empty():
-		return special[2] % int(goal)
+		var each := int(mission.get("each", goal))
+		return special[2] % each + (" ×%d" % (int(goal) / each) if each < int(goal) else "")
 	if type == "earn":
 		return "%s 벌기" % Data.short(goal)
 	if type == "sell":
@@ -863,19 +980,38 @@ func progress_missions(types: Array, amount: float) -> void:
 ## 이어서 해낸 횟수처럼 지금까지의 값을 그대로 적는 미션. 함께할 때는 가장 잘하고 있는 사람의 값을 모두에게 보여 준다.
 func reach_mission(type: String, value: float, who := 1) -> void:
 	var tries: Dictionary = _tries.get_or_add(type, {})
-	tries[who] = value
-	var best: float = tries.values().max()
+	# 한 번 해내서 이미 센 횟수는 빼고 센다.
+	var spent: Dictionary = _spent.get_or_add(type, {})
+	if value < spent.get(who, 0.0):
+		spent.erase(who)
+	tries[who] = value - spent.get(who, 0.0)
 	for i in missions.size():
-		if missions[i].type == type and missions[i].now != minf(missions[i].goal, best):
-			missions[i].now = minf(missions[i].goal, best)
+		var mission := missions[i]
+		if mission.type != type:
+			continue
+		var each: float = mission.get("each", mission.goal)
+		# 여러 번 해야 하는 미션은 한 번 해낼 때마다 그만큼을 채워 두고, 그 사람은 처음부터 다시 센다.
+		var done: float = mission.get("done", 0.0)
+		var best: float = tries.values().max()
+		if best >= each:
+			done += each
+			mission.done = done
+			tries[who] = 0.0
+			if type.begins_with("streak_"):
+				spent[who] = value
+			best = 0.0 if done >= mission.goal else tries.values().max()
+		var now := minf(mission.goal, done + best)
+		if mission.now != now:
+			mission.now = now
 			_finish_missions()
 			missions_changed.emit()
-			return
+		return
 
 
 ## 방을 나간 사람이 이어서 하던 것은 미션에서 뺀다.
 func forget_tries(who: int) -> void:
 	for type: String in _tries:
+		_spent.get(type, {}).erase(who)
 		if (_tries[type] as Dictionary).erase(who):
 			reach_mission(type, 0.0, 0)
 
@@ -940,13 +1076,11 @@ func is_cell_value(index: int, field: String, value: int) -> bool:
 func shared() -> Dictionary:
 	var boxes := {}
 	for key: String in trays:
-		# 벨트 위의 인형은 가게마다 따로 움직여 보여 준다.
-		if not key.begins_with("belt"):
-			boxes[key] = trays[key]
+		boxes[key] = trays[key]
 	return {
 		"money": money, "levels": levels, "collected": collected, "trays": boxes, "missions": missions, "drawer": drawer,
 		"totals": [total_dolls, total_sold, total_earned, missions_done, goal_done],
-		"fever": [heat, fevers, in_fever()], "order": [order, orders_done], "hider": hider, "lucky": lucky,
+		"fever": [heat, fevers, in_fever(), fever_crowd], "order": [order, orders_done], "hider": hider, "lucky": lucky,
 	}
 
 
@@ -1024,6 +1158,7 @@ func apply_shared(news: Dictionary) -> void:
 func _apply_fever(state: Array) -> void:
 	heat = state[0]
 	fevers = state[1]
+	fever_crowd = state[3]
 	if state[2] and not in_fever():
 		fever_left = fever_time()
 		wallet_changed.emit()
@@ -1069,8 +1204,63 @@ func visit(data: Dictionary) -> void:
 	visiting = true
 
 
+## 기계 시험장에 들어간다. 크레딧 없이 놀 수 있고, 안내와 이벤트는 나오지 않는다.
+func start_practice() -> void:
+	var kept := settings.duplicate()
+	reset()
+	settings = kept
+	practicing = true
+	_events_before = events_enabled
+	total_sold = 1
+	levels.card = 1
+	levels.speed = 3
+	levels.bag = 3
+	practice_at(TRIAL_ROOM)
+	for step: String in ["atm", "exchange", "pickup", "counter", "upgrade", "leave", "hider", "cheer", "fever"] + TrialMachine.KINDS:
+		learn(step)
+
+
+## 시험할 기계를 모아 둔 방에 있는지.
+func in_trial_room() -> bool:
+	return practicing and practice_place == TRIAL_ROOM
+
+
+## 시험장에서 다른 곳으로 옮긴다. 가게에서는 손님과 피버 타임 같은 일도 벌어진다.
+func practice_at(place: int) -> void:
+	practice_place = place
+	levels.shop = 1 if place == TRIAL_ROOM else place
+	events_enabled = _events_before and place != TRIAL_ROOM
+	_income_factor = -1.0
+
+
+## 시험장에서 모든 업그레이드를 한꺼번에 끝까지 올리거나 처음으로 되돌린다. 지금 있는 지역은 바꾸지 않는다.
+func practice_upgrades(on: bool) -> void:
+	if not practicing:
+		return
+	for item in Data.UPGRADES:
+		if item.id != "shop":
+			levels[item.id] = int(item.max) if on else 0
+	while bag.size() > bag_size():
+		bag.pop_back()
+	_income_factor = -1.0
+	money_changed.emit()
+
+
+## 시험장에서 도감을 가득 채운다.
+func practice_dolls() -> void:
+	if not practicing:
+		return
+	for doll in collected.size():
+		collected[doll] = maxi(collected[doll], Data.ALBUM_STEPS[-1])
+	_income_factor = -1.0
+	money_changed.emit()
+
+
 ## 내 가게로 돌아온다.
 func go_home() -> void:
+	if practicing:
+		practicing = false
+		events_enabled = _events_before
 	visiting = false
 	started = false
 	players = 1
@@ -1088,9 +1278,9 @@ func to_dict() -> Dictionary:
 		"collected": _collected_by_id(), "total_dolls": total_dolls, "total_sold": total_sold, "total_earned": total_earned,
 		"play_seconds": play_seconds, "goal_done": goal_done, "trays": trays, "machines": machine_states,
 		"missions": missions, "missions_done": missions_done, "mission_stage": mission_stage, "mission_left": mission_left, "mission_round": mission_round, "drawer": drawer, "settings": settings, "guests": guests,
-		"heat": heat, "fevers": fevers, "fever_left": fever_left, "order": order, "order_wait": order_wait, "orders_done": orders_done,
+		"heat": heat, "fevers": fevers, "fever_crowd": fever_crowd, "fever_left": fever_left, "order": order, "order_wait": order_wait, "orders_done": orders_done,
 		"hider": hider, "hider_wait": hider_wait, "shiny_wait": shiny_wait,
-		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait,
+		"lucky": lucky, "lucky_left": lucky_left, "lucky_wait": lucky_wait, "used": used,
 	}
 
 
@@ -1154,15 +1344,21 @@ func from_dict(data: Dictionary) -> void:
 func _load_visitors(data: Dictionary) -> void:
 	heat = int(data.get("heat", heat))
 	fevers = int(data.get("fevers", fevers))
+	fever_crowd = clampi(int(data.get("fever_crowd", 1)), 1, Net.MAX_PEOPLE)
 	fever_left = clampf(float(data.get("fever_left", 0.0)), 0.0, fever_time())
 	shiny_wait = int(data.get("shiny_wait", shiny_wait))
 	order_wait = float(data.get("order_wait", order_wait))
 	orders_done = int(data.get("orders_done", 0))
 	hider_wait = float(data.get("hider_wait", hider_wait))
 	lucky_wait = float(data.get("lucky_wait", lucky_wait))
-	if String(data.get("lucky", "")) in Data.KINDS:
+	var installed: Array[String] = []
+	for kind in Data.KINDS:
+		installed.append_array(machine_keys(kind))
+	for key: String in data.get("used", {}):
+		if installed.has(key):
+			used[key] = float(data.used[key])
+	if String(data.get("lucky", "")) in installed:
 		lucky = data.lucky
-		_last_lucky = lucky
 		lucky_left = clampf(float(data.get("lucky_left", 0.0)), 0.0, Data.LUCKY_TIME)
 	_load_order(data.get("order", {}))
 	var hidden: Dictionary = data.get("hider", {})
@@ -1207,17 +1403,62 @@ static func _upgrade_save(old: Dictionary) -> Dictionary:
 		(data.get("machines", {}) as Dictionary).erase("push")
 		# 이미 해 본 일은 다시 안내하지 않는다.
 		if int(data.get("total_sold", 0)) > 0:
-			data.learned = ["atm", "exchange", "pickup", "counter"] + Data.KINDS.filter(
-				func(kind: String) -> bool: return int(data.get("levels", {}).get("shop", 0)) >= int(Data.MACHINES[kind].shop))
+			data.learned = ["atm", "exchange", "pickup", "counter"] + OLD_KINDS.slice(0, int(data.get("levels", {}).get("shop", 0)) + 1)
 	if version < 5:
 		_hire_clerks(data)
 	if version < 6:
 		_empty_exchanger(data)
+	if version < 8:
+		_reprice(data)
+	if version < 9:
+		_move_regions(data)
+	if version < 10:
+		_return_cart(data)
+	return data
+
+
+## 없어진 거북이 수레 업그레이드에 쓴 스타를 돌려준다.
+static func _return_cart(data: Dictionary) -> void:
+	var levels: Dictionary = data.get("levels", {})
+	for level in int(levels.get("turtle_load", 0)):
+		data.money = float(data.get("money", 0.0)) + Data.nice(12000.0 * pow(5.0, level))
+	levels.erase("turtle_load")
+
+
+## 예전 지역이 지금의 어느 지역인지: 골목, 문방구, 오락실, 쇼핑몰, 놀이공원, 우주. 쓰던 기계를 모두 그대로 쓸 수 있는 곳으로 옮긴다.
+const OLD_SHOPS: Array[int] = [0, 1, 3, 3, 4, 6]
+const OLD_DOLLS := 48
+## 지역마다 기계가 하나씩 열리던 때의 차례.
+const OLD_KINDS: Array[String] = ["claw", "push", "clip", "gun", "yut", "hoop"]
+
+
+## 지역과 인형이 늘면서 달라진 번호를 고친다. 기계 속 인형은 새로 채운다.
+static func _move_regions(data: Dictionary) -> void:
 	# 하나씩만 주문하던 때의 손님
 	var order: Dictionary = data.get("order", {})
 	if order.has("doll"):
 		order.wants = [[order.doll, 1]]
-	return data
+	var levels: Dictionary = data.get("levels", {})
+	levels.shop = OLD_SHOPS[clampi(int(levels.get("shop", 0)), 0, OLD_SHOPS.size() - 1)]
+	data.levels = levels
+	data.machines = {}
+	data.mission_stage = -1
+	var move := func(value: Variant) -> int: return _move_doll(int(value))
+	for box: Dictionary in [data] + (data.get("guests", {}) as Dictionary).values():
+		box.bag = (box.get("bag", []) as Array).map(move)
+	var trays: Dictionary = data.get("trays", {})
+	for key: String in trays:
+		trays[key] = (trays[key] as Array).map(move)
+	for want: Array in order.get("wants", []):
+		want[0] = move.call(want[0])
+	for cell: Dictionary in (data.get("drawer", []) as Array) + [data.get("hider", {})]:
+		if cell.has("doll"):
+			cell.doll = move.call(cell.doll)
+
+
+## 반짝이 인형과 선물 상자의 번호는 새로 생긴 인형의 수만큼 밀린다.
+static func _move_doll(doll: int) -> int:
+	return doll + doll / OLD_DOLLS * (Data.PLAIN_DOLLS.size() - OLD_DOLLS) if doll >= 0 else doll
 
 
 ## 교환기에 남아 있던 돈과 크레딧을 모두 챙겨 준다. 인형을 뽑아 본 사람에게는 처음 뽑는 법을 다시 안내하지 않는다.
@@ -1229,6 +1470,27 @@ static func _empty_exchanger(data: Dictionary) -> void:
 		var learned: Array = wallet.get("learned", [])
 		if learned.has("pickup") or int(wallet.get("total_dolls", 0)) > 0:
 			wallet.learned = learned + ["catch", "leave"]
+
+
+## 가게를 옮길 때마다 인형값이 2배가 되던 것이 없어지고 물건값도 그만큼 싸졌다. 갖고 있던 스타도 같은 비율로 바꿔, 살 수 있는 것이 그대로이게 한다.
+## 컨베이어를 산 사람에게는 가장 빠른 거북이 직원이 온다. 벨트 위에 있던 인형은 거북이가 나른다.
+static func _reprice(data: Dictionary) -> void:
+	var levels: Dictionary = data.get("levels", {})
+	var rate := pow(2.0, int(levels.get("shop", 0)))
+	data.money = floorf(float(data.get("money", 0.0)) / rate)
+	for mission: Dictionary in data.get("missions", []):
+		for key: String in ["reward", "goal", "now"] if mission.type == "earn" else ["reward"]:
+			mission[key] = floorf(float(mission[key]) / rate) if key == "now" else maxf(1.0, roundf(float(mission[key]) / rate))
+	var bought := int(levels.get("conveyor", 0)) > 0
+	levels.erase("conveyor")
+	if bought:
+		levels.turtle = Data.upgrade("turtle").max
+	var trays: Dictionary = data.get("trays", {})
+	for key: String in ["belt", "belt_front"]:
+		if trays.has(key):
+			var goal := "turtle" if bought else "claw"
+			trays[goal] = trays.get(goal, []) + trays[key]
+			trays.erase(key)
 
 
 ## 따로 놓던 자동 기계를 없애고, 그 자리를 인형 점원으로 바꾼다. 앞에 나와 있던 인형은 원래 기계로 옮긴다.
@@ -1303,17 +1565,31 @@ static func _valid_dolls(list: Array) -> Array:
 
 func save_game() -> void:
 	_autosave = 0.0
-	if not saving_enabled or visiting:
+	if not saving_enabled or visiting or practicing:
 		return
 	saving.emit()
-	# 쓰는 도중 꺼져도 기존 저장이 남도록 임시 파일을 만든 뒤 바꾼다.
+	var data := to_dict()
+	data.saved_at = Time.get_unix_time_from_system()
+	_write(data)
+
+
+## 저장된 가게는 그대로 두고 설정만 바꾸어 적는다. 저장된 가게가 없으면 아무것도 하지 않는다.
+func save_settings() -> void:
+	if not saving_enabled or not FileAccess.file_exists(save_path):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
+	if data is Dictionary:
+		data.settings = settings
+		_write(data)
+
+
+## 쓰는 도중 꺼져도 기존 저장이 남도록 임시 파일을 만든 뒤 바꾼다.
+func _write(data: Dictionary) -> void:
 	var temp := save_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		push_error("저장 실패: %s" % error_string(FileAccess.get_open_error()))
 		return
-	var data := to_dict()
-	data.saved_at = Time.get_unix_time_from_system()
 	file.store_string(JSON.stringify(data))
 	file.close()
 	if FileAccess.file_exists(save_path):

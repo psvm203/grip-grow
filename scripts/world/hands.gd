@@ -5,6 +5,9 @@ extends Node3D
 ## 손바닥에 그리는 크레딧 수. 5개씩 한 더미로 쌓는다.
 const COINS := 15
 const PILE := 5
+## 팔의 크기와 어깨에서 손바닥까지의 길이.
+const ARM_SIZE := 1.12
+const PALM := 0.238
 
 ## 기계를 조작하는 중이면 크레딧을 든 오른손만 보여 준다.
 var busy := false:
@@ -13,13 +16,13 @@ var busy := false:
 			busy = value
 			refresh()
 
-var _arms: Array[MeshInstance3D] = []
+var _arms: Array[Node3D] = []
 var _bag: MeshInstance3D
 var _load: Array[MeshInstance3D] = []
 var _bills: Array[Bill] = []
 ## 오른손과 거기에 든 지폐, 크레딧.
 var _money: Node3D
-var _money_arm: MeshInstance3D
+var _money_arm: Node3D
 var _note := 0
 var _notes := 0
 var _pile: Node3D
@@ -33,8 +36,8 @@ var _amount := 0.0
 
 
 func _ready() -> void:
-	for side in [-1.0, 1.0]:
-		var arm := Toys.make("player/player_arm", 1.5)
+	for i in 2:
+		var arm := Node3D.new()
 		add_child(arm)
 		_arms.append(arm)
 	_bag = MeshInstance3D.new()
@@ -46,10 +49,9 @@ func _ready() -> void:
 		_load.append(toy)
 	_money = Node3D.new()
 	add_child(_money)
-	_money_arm = Toys.make("player/player_arm", 1.4)
+	_money_arm = Node3D.new()
 	# 오른쪽 아래에서 올라온 손이 크레딧을 받치고, 지폐는 아래쪽을 쥔다.
-	_money_arm.position = Vector3(0.43, -0.63, -0.5)
-	_money_arm.quaternion = Quaternion(Vector3.DOWN, (Vector3(0.3, -0.43, -0.74) - _money_arm.position).normalized())
+	_reach(_money_arm, Vector3(0.29, -0.405, -0.72), Vector3(-0.13, 0.2, -0.24))
 	_money.add_child(_money_arm)
 	for i in 2:
 		var bill := Bill.create(Data.ATM_NOTES[0][0])
@@ -71,11 +73,30 @@ func _ready() -> void:
 		_coins.append(coin)
 	_credit_label = _make_label(_money)
 	_doll_label = _make_label(self)
-	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dress()
+	Net.style_changed.connect(func() -> void:
+		_dress()
+		refresh())
 	Game.bag_changed.connect(refresh)
 	Game.upgraded.connect(func(_id: String) -> void: refresh())
 	refresh()
+
+
+## 꾸미기에서 고른 옷소매와 피부색을 입힌다.
+func _dress() -> void:
+	for arm: Node3D in _arms + [_money_arm]:
+		for child in arm.get_children():
+			child.free()
+		arm.add_child(Looks.arm(Net.profile.style))
+	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## 손이 spot에 오도록 way 쪽으로 팔을 뻗는다.
+static func _reach(arm: Node3D, spot: Vector3, way: Vector3) -> void:
+	arm.quaternion = Quaternion(Vector3.DOWN, way.normalized())
+	arm.scale = Vector3.ONE * ARM_SIZE
+	arm.position = spot - way.normalized() * PALM * ARM_SIZE
 
 
 func _make_label(parent: Node3D) -> Label3D:
@@ -91,16 +112,17 @@ func refresh() -> void:
 	var bag := Game.level("bag")
 	var held := 0 if busy else Game.bag.size()
 	_show_money()
-	_bag.visible = not busy
+	var hidden := bag > 0 and Looks.hides_bag(Net.profile.style)
+	_bag.visible = not busy and not hidden
 	_doll_label.visible = held > 0
 	_doll_label.text = "%d개" % held
 	_bag.mesh = Toys.mesh("player/bag_%d" % bag) if bag > 0 else null
 	for i in _load.size():
-		_load[i].visible = i < held and (bag > 0 or i == 0)
-		if _load[i].visible:
+		_load[i].visible = i < held and (bag > 0 or i == 0) and not hidden
+		if i < held:
 			Toys.set_doll(_load[i], Game.bag[held - 1 - i])
 	for i in 2:
-		_arms[i].visible = held > 0 if bag == 0 else i == 0 and not busy
+		_arms[i].visible = held > 0 if bag == 0 else i == 0 and not busy and not hidden
 	# 오른손에 돈을 들면 인형은 왼손으로만 안는다.
 	if _money_arm.visible:
 		_arms[1].visible = false
@@ -111,8 +133,7 @@ func refresh() -> void:
 		_load[0].rotation = Vector3(-0.2, 0.45, 0)
 		_doll_label.position = Vector3(-0.56, -0.1, -0.95)
 		for i in 2:
-			_arms[i].position = Vector3(-0.72 + i * 0.36, -0.5, -0.5)
-			_arms[i].rotation = Vector3(1.3, 0, 0.15 - i * 0.3)
+			_reach(_arms[i], Vector3(-0.71 + i * 0.3, -0.53, -0.84), Vector3(0.12 - i * 0.24, 0.1, -0.3))
 		return
 	# 가방은 메뉴에 가리지 않게 왼손에 들고, 인형이 가방 위로 고개를 내민다.
 	var size: float = [0.0, 0.8, 0.8, 0.7, 0.58, 0.5][bag]
@@ -126,8 +147,7 @@ func refresh() -> void:
 		_load[i].scale = Vector3.ONE * 0.2
 		_load[i].rotation = Vector3(-0.1, 0.45, 0)
 	_doll_label.position = at + Vector3(0, top + 0.2, 0)
-	_arms[0].position = Vector3(-0.66, -0.5, -0.5)
-	_arms[0].rotation = Vector3(1.3, 0, -0.15)
+	_reach(_arms[0], at + Vector3(0.17, -0.02, 0.07), Vector3(-0.08, 0.12, -0.3))
 
 
 ## 오른손에 든 지폐를 바꾼다.

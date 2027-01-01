@@ -44,15 +44,15 @@ def _ride(maker, *spot):
 
 
 def up_speed_1():
-    _ride(P.shoe_1, (0.1, 0, 0.75), (20, 0, 65), 3.2)
+    _ride(P.shoe_1, (0.1, 0, 0.8), (24, 0, 48), 3.3)
 
 
 def up_speed_2():
-    _ride(P.shoe_2, (0.1, 0, 0.6), (0, 0, 65), 3.0)
+    _ride(P.shoe_2, (0.1, 0, 0.72), (18, 0, 48), 3.3)
 
 
 def up_speed_3():
-    _ride(P.shoe_3, (0.1, 0, 0.68), (0, 0, 65), 3.0)
+    _ride(P.shoe_3, (0.1, 0, 0.74), (18, 0, 48), 3.1)
 
 
 def up_speed_4():
@@ -60,7 +60,7 @@ def up_speed_4():
 
 
 def up_speed_5():
-    _ride(P.shoe_5, (0.1, 0, 0.72), (0, 0, 65), 2.8)
+    _ride(P.shoe_5, (0.1, 0, 0.74), (12, 0, 48), 3.0)
     for x, y in ((0.02, 0.05), (0.16, -0.03)):
         cyl((x, y, -0.28), 0.1, 0.24, "#ffcf66", rot=(180, 0, 0), top=0.02, bevel=0.01, gloss=True)
 
@@ -87,12 +87,32 @@ def up_bag_5():
         prism(star_outline(0.09 * size, 0.045 * size), 0.06, "#ffe28a", pos=(x, y, z), bevel=0.012, gloss=True)
 
 
-def up_conveyor():
-    box((0, 0, 0.1), (1.3, 0.5, 0.2), "#9c94b8", 0.09)
-    for i in range(5):
-        cyl((-0.5 + i * 0.25, -0.24, 0.1), 0.07, 0.06, METAL, rot=(90, 0, 0), bevel=0.015)
-    _head((-0.15, 0, 0.42), 0.68, "#ffe3ea", "#ffb3c7")
-    straight_arrow((0.42, 0, 0.45), 90, "#7fcf9a", 0.8)
+def up_turtle():
+    """인형을 실은 수레를 끄는 거북이 직원."""
+    first = len(lib._parts)
+    part(P.turtle_cart, (0, 0.95, 0), scale=0.85)
+    for x in (-0.31, 0.31):
+        part(P.cart_wheel, (x, 0.95, 0.16), scale=0.85)
+    _head((0, 0.98, 0.62), 0.72, "#ffe3ea", "#ffb3c7")
+    part(P.turtle_clerk, scale=0.92)
+    matrix = lib._matrix((-0.2, 0, 0), (0, 0, 40))
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
+
+
+def up_turtle_load():
+    """인형을 산처럼 쌓은 수레."""
+    first = len(lib._parts)
+    part(P.turtle_cart, (0, 0, 0), scale=1.0)
+    for x in (-0.365, 0.365):
+        part(P.cart_wheel, (x, 0, 0.19), scale=1.0)
+    matrix = lib._matrix((0, 0, 0), (0, 0, 30))
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
+    mini_bear((-0.24, 0.08, 0.68), "#ffc2d4", 0.9)
+    mini_bear((0.24, 0.12, 0.68), "#b9dcf5", 0.9)
+    mini_bear((0, -0.16, 0.72), "#d8a878", 0.95)
+    mini_bear((0.02, 0.04, 1.08), "#ffe08f", 0.95)
 
 
 def up_atm():
@@ -158,6 +178,14 @@ def ui_cork():
     part(M.cork, (0, 0, 0.5), (62, 0, 28), 12)
 
 
+def ui_dart():
+    part(_big_dart, (0, 0, 0.5), (0, 0, 0), 1.0)
+
+
+def ui_bowl():
+    part(M.bowling_ball, (0, 0, 0.5), (0, 0, 0), 0.46)
+
+
 def ui_ball():
     part(M.basketball, (0, 0, 0.5), (20, 25, 0), 6)
 
@@ -183,6 +211,14 @@ def up_clip_add():
 
 def up_gun_add():
     _add(M.gun_cabinet)
+
+
+def up_dart_add():
+    _add(M.dart_cabinet)
+
+
+def up_bowl_add():
+    _add(M.bowl_cabinet)
 
 
 def up_yut_add():
@@ -273,6 +309,14 @@ def up_yut_clerk():
     _clerk(D.sapsal, "#ffcf7a", 0.07, lambda: [part(M.yut_stick, (0.3 + i * 0.11, -0.35 - i * 0.03, 0.22), (60, 72 + i * 14, 0), 1.6) for i in range(3)])
 
 
+def up_dart_clerk():
+    _clerk(D.windup, "#ff9fa6", 0.05, lambda: part(_big_dart, (0.33, -0.36, 0.24), (0, 10, 0), 0.52))
+
+
+def up_bowl_clerk():
+    _clerk(D.gummy, "#f0b0ee", 0.05, lambda: part(M.bowling_ball, (0.34, -0.36, 0.2), (0, 0, 0), 0.19))
+
+
 def up_hoop_clerk():
     _clerk(D.soccer, "#ffab8a", 0.06, lambda: part(M.basketball, (0.34, -0.35, 0.22), (20, 25, 0), 2.9))
 
@@ -320,8 +364,34 @@ def up_yut_wait():
     _clock("#ffcf7a")
 
 
+def up_dart_wait():
+    _clock("#ff9fa6")
+
+
+def up_bowl_wait():
+    _clock("#eeb0ec")
+
+
 def up_hoop_wait():
     _clock("#ffab8a")
+
+
+def _stock(color, bear):
+    """다시 들어온 인형 상자. 인형이 고개를 내민다."""
+    mini_bear((0, 0.02, 0.62), bear, 1.35)
+    box((0, 0, 0.24), (0.86, 0.6, 0.48), "#eec08f", 0.05)
+    for side in (-1, 1):
+        box((side * 0.5, 0, 0.5), (0.3, 0.56, 0.05), "#f8d9b4", 0.02, rot=(0, side * 32, 0))
+    box((0, -0.29, 0.24), (0.88, 0.04, 0.14), color, 0.015)
+    prism(heart_outline(0.13), 0.05, WHITE, pos=(0, -0.32, 0.24), bevel=0.018, all_edges=True, gloss=True)
+
+
+def up_push_stock():
+    _stock("#5cc6a0", "#ffc2d4")
+
+
+def up_clip_stock():
+    _stock("#6fb4f0", "#ffd98f")
 
 
 def up_claw_aim():
@@ -481,6 +551,52 @@ def up_gun_bounce():
     part(M.cork, (0, 0, 0.88), (0, 25, 0), 6)
 
 
+def _big_dart():
+    """왼쪽 위를 겨누어 비스듬히 날아가는 다트."""
+    part(M.dart, (0, 0, 0), (0, 58, 90), 4.6)
+
+
+def _balloon(pos, size, color):
+    x, y, z = pos
+    Skin(pos, (size, size, size * 1.14), lambda v: math.sqrt(max(0.0, 1 - v * v)) * (1 + 0.1 * v)).build(color, seg=24, gloss=True)
+    cyl((x, y, z - size * 1.18), size * 0.17, size * 0.16, color, top=size * 0.05, seg=12)
+    ball((x - size * 0.36, y - size * 0.8, z + size * 0.42), (size * 0.12, size * 0.06, size * 0.17), "#ffffff", rot=(0, 25, 0), gloss=True, seg=12)
+
+
+def up_dart_slow():
+    """풍선 위를 천천히 지나는 두 조준선."""
+    _balloon((0, 0.1, 0.5), 0.38, "#ff9fa6")
+    box((0.2, -0.36, 0.5), (0.07, 0.06, 1.1), "#5fa9ef", 0.025, gloss=True)
+    box((0, -0.36, 0.42), (1.1, 0.06, 0.07), "#5fa9ef", 0.025, gloss=True)
+    straight_arrow((-0.26, -0.4, 0.1), -90, "#8ed694", 0.7)
+
+
+def up_dart_size():
+    part(_big_dart, (0.05, 0, 0.55), scale=1.15)
+    part(_big_dart, (-0.36, -0.2, 0.16), scale=0.4)
+
+
+def up_dart_count():
+    for i in range(3):
+        part(_big_dart, (-0.16 + i * 0.16, -0.12 * i, 0.72 - i * 0.24), scale=0.85)
+
+
+def up_dart_reload():
+    points = [(math.cos(math.radians(a)) * 0.36, 0, 0.5 + math.sin(math.radians(a)) * 0.36) for a in range(60, 345, 15)]
+    tube(points, 0.075, "#ef6f7c")
+    straight_arrow((0.36, 0, 0.55), 5, "#ef6f7c", 0.9)
+    part(_big_dart, (0, -0.1, 0.5), scale=0.5)
+
+
+def up_dart_pop():
+    """터지는 풍선 옆에서 함께 터지려는 풍선들."""
+    outline = [(math.sin(math.radians(i * 22.5)) * (0.44 if i % 2 == 0 else 0.25), math.cos(math.radians(i * 22.5)) * (0.44 if i % 2 == 0 else 0.25)) for i in range(16)]
+    _balloon((-0.34, 0.16, 0.7), 0.27, "#9fd3ff")
+    _balloon((0.36, 0.16, 0.74), 0.25, "#a5e3a0")
+    prism(outline, 0.12, "#ffd35c", pos=(0, -0.1, 0.42), bevel=0.035, all_edges=True, gloss=True)
+    prism([(x * 0.62, z * 0.62) for x, z in outline], 0.12, "#ff8f9f", pos=(0, -0.17, 0.42), bevel=0.03, all_edges=True, gloss=True)
+
+
 def up_yut_speed():
     part(M.yut_horse, (0.12, 0, 0.0), (0, 14, 32), 1.0)
     lines(((-0.32, 0.3, 0.34), (-0.26, 0.58, 0.4), (-0.2, 0.86, 0.3)))
@@ -497,6 +613,52 @@ def up_yut_shield():
     prism(outline, 0.16, "#ffd35c", pos=(0, 0, 0.55), bevel=0.045, all_edges=True, gloss=True)
     prism([(x * 0.76, z * 0.76) for x, z in outline], 0.12, "#8fd0ff", pos=(0, -0.06, 0.55), bevel=0.03, all_edges=True, gloss=True)
     star_at((0, -0.14, 0.58), 0.42, smile=False)
+
+
+def _pin_doll(pos, tilt=0, color="#ffc2d4", size=0.7):
+    """기울어지는 핀 모양의 인형."""
+    first = len(lib._parts)
+    Skin((0, 0, 0.3), (0.22, 0.2, 0.32), egg(0.2)).build(WHITE, 24)
+    mini_bear((0, 0, 0.66), color, 0.95)
+    matrix = lib._matrix(pos, (0, tilt, 0), size)
+    for obj in lib._parts[first:]:
+        obj.data.transform(matrix)
+
+
+def up_bowl_power():
+    part(M.bowling_ball, (0, 0, 0.42), (0, 0, 0), 0.4)
+    prism([(-0.2, -0.13), (0.2, -0.13), (0.14, 0.13), (-0.14, 0.13)], 0.2, "#6f7896", pos=(0, 0.0, 0.93), bevel=0.03, all_edges=True, gloss=True)
+    ring((0, 0, 1.11), 0.075, 0.03, "#6f7896", rot=(90, 0, 0), gloss=True)
+
+
+def up_bowl_size():
+    part(M.bowling_ball, (0.08, 0, 0.54), (0, 0, 0), 0.48)
+    part(M.bowling_ball, (-0.44, -0.3, 0.17), (0, 0, 0), 0.16)
+
+
+def up_bowl_count():
+    for x, y, z in ((-0.28, 0, 0.27), (0.28, 0, 0.27), (0, 0.02, 0.74)):
+        part(M.bowling_ball, (x, y, z), (0, 0, 0), 0.265)
+
+
+def up_bowl_slow():
+    part(M.bowling_ball, (0, -0.1, 0.24), (0, 0, 0), 0.24)
+    for i, angle in enumerate((-38, 0, 38)):
+        a = math.radians(angle)
+        straight_arrow((math.sin(a) * 0.56, 0, 0.34 + math.cos(a) * 0.5), angle, ("#ffc9dc", "#ff7fa8", "#ffc9dc")[i], 0.85 if i == 1 else 0.65)
+
+
+def up_bowl_reload():
+    points = [(math.cos(math.radians(a)) * 0.36, 0, 0.5 + math.sin(math.radians(a)) * 0.36) for a in range(60, 345, 15)]
+    tube(points, 0.075, "#d987d6")
+    straight_arrow((0.36, 0, 0.55), 5, "#d987d6", 0.9)
+    part(M.bowling_ball, (0, -0.05, 0.5), (0, 0, 0), 0.2)
+
+
+def up_bowl_domino():
+    _pin_doll((-0.42, 0, 0.02), 40, "#ffc2d4", 0.8)
+    _pin_doll((0.0, 0.06, 0.0), 22, "#b9dcf5", 0.8)
+    _pin_doll((0.4, 0.12, 0.0), 4, "#ffe08f", 0.8)
 
 
 def up_hoop_size():
@@ -555,6 +717,16 @@ def ui_album():
     box((0, -0.11, 0.45), (0.76, 0.05, 0.9), "#b18cf0", 0.024)
     prism(heart_outline(0.2), 0.06, "#ffc2d4", pos=(0.03, -0.14, 0.46), bevel=0.02)
     box((-0.31, -0.13, 0.45), (0.05, 0.04, 0.9), "#9c82ea", 0.015)
+
+
+def ui_looks():
+    """옷걸이에 걸린 옷."""
+    tube(smooth([(0, 0, 0.86), (0, 0, 0.95), (0.075, 0, 1.0), (0.06, 0, 1.09), (-0.03, 0, 1.1), (-0.07, 0, 1.05)]), 0.028, METAL, gloss=True)
+    tube([(-0.36, 0, 0.7), (0, 0, 0.87), (0.36, 0, 0.7)], 0.035, "#eec08f")
+    half = [(0.13, 0.8), (0.3, 0.76), (0.58, 0.48), (0.42, 0.31), (0.31, 0.42), (0.33, 0.0)]
+    outline = [*half, *[(-x, z) for x, z in reversed(half)], (0, 0.7)]
+    prism(outline, 0.22, "#ff9fbd", pos=(0, 0, 0), bevel=0.06, all_edges=True)
+    prism(heart_outline(0.17), 0.08, WHITE, pos=(0, -0.13, 0.36), bevel=0.028, all_edges=True, gloss=True)
 
 
 def ui_mission():

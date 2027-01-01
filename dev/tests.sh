@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 GODOT="${GODOT_BIN%.exe}_console.exe"
 [ -f "$GODOT" ] || GODOT="$GODOT_BIN"
-groups="${*:-rules save loop machines games auto shows ending fun soak room relay move}"
+groups="${*:-rules save loop machines games auto shows ending fun lake trials soak room relay move}"
 logs=$(mktemp -d)
 for group in $groups; do
   if [ "$group" = room ] || [ "$group" = relay ] || [ "$group" = move ]; then

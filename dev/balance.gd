@@ -45,7 +45,8 @@ func _ready() -> void:
 		Game.levels[Machine.COUNT_UPGRADE[kind]] = dolls
 	Game.levels["shop"] = shop if shop >= 0 else int(Data.MACHINES[kind].shop)
 	Game.levels["luck"] = luck
-	Game.collected.fill(0)
+	# 처음 뽑는 귀한 인형이 자주 나오는 것은 빼고 잰다.
+	Game.collected.fill(1)
 	Game.events_enabled = false
 	for i in copies:
 		var machine := Machine.create(kind)
@@ -57,7 +58,7 @@ func _ready() -> void:
 		_machines.append(machine)
 		var bot := MachineBot.new(machine)
 		# 사람이 다음 목표를 고르는 시간
-		bot.think_time = think if think >= 0.0 else {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 0.6, "yut": 1.6, "hoop": 1.8}[kind]
+		bot.think_time = think if think >= 0.0 else {"claw": 3.4, "push": 5.4, "dart": 0.6, "gun": 0.6, "clip": 3.9, "yut": 1.6, "bowl": 2.0, "hoop": 1.8}[kind]
 		bot.aim_time = {"yut": 0.7, "hoop": 0.8}.get(kind, 1.1)
 		_bots.append(bot)
 
@@ -81,7 +82,7 @@ func _physics_process(delta: float) -> void:
 	# 인형마다 등급 가격을 더해, 인형을 뽑을 때 나오는 등급의 평균 가격으로 나눈다.
 	var worth := 0.0
 	for doll in Data.PLAIN_DOLLS.size():
-		worth += Game.collected[doll] * Data.GRADE_VALUE[Data.PLAIN_DOLLS[doll].grade]
+		worth += (Game.collected[doll] - 1) * Data.GRADE_VALUE[Data.PLAIN_DOLLS[doll].grade]
 	var chances := Data.grade_chances(Game.level("shop"), luck)
 	var mean := 0.0
 	for grade in chances.size():

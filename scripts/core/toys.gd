@@ -29,10 +29,10 @@ static func light_room(room: Node) -> Environment:
 	world.environment.background_mode = Environment.BG_COLOR
 	world.environment.background_color = Color(0, 0, 0, 0)
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color("f2ebff")
-	world.environment.ambient_light_energy = 0.44
+	world.environment.ambient_light_color = Color("fbeef0")
+	world.environment.ambient_light_energy = 0.47
 	room.add_child(world)
-	for lamp: Array in [[Vector3(-44, -42, 0), 0.96, "fff6ec"], [Vector3(-26, 146, 0), 0.62, "ffeef8"]]:
+	for lamp: Array in [[Vector3(-42, -38, 0), 0.7, "fff4e6"], [Vector3(-26, 146, 0), 0.42, "ffeee6"]]:
 		var light := DirectionalLight3D.new()
 		light.rotation_degrees = lamp[0]
 		light.light_energy = lamp[1]
@@ -155,8 +155,9 @@ static func _polish(node: MeshInstance3D, index: int) -> void:
 	lights.scale_amount_curve = swell
 	lights.color = Color("fff3b8")
 	if _twinkle == null:
-		_twinkle = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.34)
-		# 별빛의 크기를 인형의 크기에 맞춘다.
+		_twinkle = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.34).duplicate()
+		# 별빛의 크기를 인형의 크기에 맞춘다. 다른 반짝이와 함께 쓰는 재질은 건드리지 않는다.
+		_twinkle.material = _twinkle.material.duplicate()
 		(_twinkle.material as StandardMaterial3D).billboard_keep_scale = true
 	lights.mesh = _twinkle
 	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -3,21 +3,25 @@ extends GameWindow
 ## 소리, 화면, 저장 설정.
 
 signal restart_requested
+signal title_requested
 
 var _music: HSlider
 var _sound: HSlider
 var _look: HSlider
-var _screen: Button
+## 켜고 끄는 단추: 설정 이름 → 단추.
+var _switches := {}
 var _erase: Button
+var _title: Button
 var _confirming := false
 
 
 func _ready() -> void:
-	setup("설정", "ui_settings", Vector2(700, 500))
+	setup("설정", "ui_settings", Vector2(700, 560))
 	_music = _slider("배경음악", "music")
 	_sound = _slider("효과음", "sound")
 	_look = _slider("마우스 감도", "look")
-	_screen = _toggle("전체 화면", "fullscreen")
+	_toggle("전체 화면", "fullscreen")
+	_toggle("3인칭 시점 (V)", "third")
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(gap)
@@ -29,6 +33,9 @@ func _ready() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(space)
+	_title = Ui.button("타이틀로", Ui.MINT, 22)
+	_title.pressed.connect(func() -> void: title_requested.emit())
+	buttons.add_child(_title)
 	var quit := Ui.button("저장하고 끝내기", Ui.SKY, 22)
 	quit.pressed.connect(func() -> void: Game.quit())
 	buttons.add_child(quit)
@@ -75,7 +82,7 @@ func _slider(text: String, key: String) -> HSlider:
 	return slider
 
 
-func _toggle(text: String, key: String) -> Button:
+func _toggle(text: String, key: String) -> void:
 	var button := Ui.button("", Ui.MINT, 22)
 	button.custom_minimum_size.x = 120
 	button.pressed.connect(func() -> void:
@@ -84,7 +91,7 @@ func _toggle(text: String, key: String) -> Button:
 			apply_fullscreen()
 		refresh())
 	_line(text).add_child(button)
-	return button
+	_switches[key] = button
 
 
 static func apply_fullscreen() -> void:
@@ -96,12 +103,21 @@ func refresh() -> void:
 		var slider: HSlider = item[0]
 		slider.set_value_no_signal(to_shown(item[1], Game.settings[item[1]]))
 		(slider.get_meta("number") as Label).text = str(int(slider.value))
-	_screen.text = "켜짐" if Game.settings.fullscreen else "꺼짐"
-	Ui.paint_button(_screen, Ui.MINT if Game.settings.fullscreen else Color("cfc4d6"))
+	for key: String in _switches:
+		(_switches[key] as Button).text = "켜짐" if Game.settings[key] else "꺼짐"
+		Ui.paint_button(_switches[key], Ui.MINT if Game.settings[key] else Color("cfc4d6"))
 	_confirming = false
 	_erase.text = "새로하기"
-	# 함께하는 동안에는 가게를 지울 수 없다.
-	_erase.visible = not Net.is_online()
+	# 함께하는 동안에는 가게를 지울 수 없다. 제목 화면에는 새로하기가 따로 있다.
+	_erase.visible = Game.started and not Net.is_online() and not Game.practicing
+	_title.visible = Game.started
+
+
+func close() -> void:
+	# 가게를 열기 전에는 저장하지 않으므로, 바꾼 설정만 따로 적어 둔다.
+	if visible and not Game.started:
+		Game.save_settings()
+	super()
 
 
 func _ask_erase() -> void:

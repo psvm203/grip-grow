@@ -5,7 +5,7 @@ extends Node
 ## skip: 앞에서부터 이만큼의 구매를 이미 끝낸 상태로 시작한다(economy.gd의 싼 것부터 사는 순서).
 
 ## 사람이 다음 목표를 고르고 조준하는 시간(balance.gd와 같다).
-const THINK := {"claw": 3.4, "push": 5.4, "clip": 3.9, "gun": 3.0, "yut": 1.6, "hoop": 1.8}
+const THINK := {"claw": 3.4, "push": 5.4, "dart": 0.6, "clip": 3.9, "gun": 3.0, "yut": 1.6, "bowl": 2.0, "hoop": 1.8}
 
 ## 이만큼 모으면 팔러 간다.
 const ENOUGH := 20
@@ -52,7 +52,12 @@ func _ready() -> void:
 	Game.saving_enabled = false
 	seed(5)
 	for i in skip:
-		Game.levels[_cheapest()] += 1
+		var pick := _cheapest()
+		Game.levels[pick] += 1
+		if pick == "shop":
+			# 지역마다 인형을 모두 하나씩 뽑아야 다음 지역으로 갈 수 있다.
+			for doll in Game.local_dolls():
+				Game.collected[doll] += 1
 	Game._income_factor = -1.0
 	# 여기까지 왔다면 피버 타임도 여러 번 지났을 것이다.
 	Game.fevers = floori(skip / 6.0)
@@ -96,6 +101,8 @@ func _steer(way: Vector2) -> void:
 ## 해 보니 가장 많이 벌리는 기계. 이따금 다른 기계도 다시 해 본다.
 func _best_machine() -> String:
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return Game.has_machine(kind) and main.stations.has(kind))
+	if not Game.missing("shop").is_empty():
+		return Data.DOLLS[Game.local_dolls().filter(func(doll: int) -> bool: return Game.collected[doll] == 0)[0]].kind
 	for kind: String in kinds:
 		if time >= float(_retry.get(kind, 0.0)):
 			return kind
@@ -146,7 +153,7 @@ func _physics_process(delta: float) -> void:
 			main.set_physics_process(false)
 		bot.drive(delta)
 		_measure(machine.kind, delta)
-		var full := main.conveyor == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
+		var full := main.turtle == null and Game.tray(machine.key).size() + Game.bag.size() >= Game.bag_size()
 		if not machine.busy() and (_leave_now or full or not Game.can_play() or Game.can_buy(_cheapest())):
 			_leave_now = false
 			machine.clear_input()
@@ -202,7 +209,7 @@ func _done() -> bool:
 		"counter": return Game.bag.is_empty()
 	if _errand:
 		return Game.tray(_goal).is_empty() or Game.bag.size() >= Game.bag_size()
-	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.conveyor == null:
+	if not Game.tray(_goal).is_empty() and Game.bag.size() < Game.bag_size() and main.turtle == null:
 		return false
 	if Game.bag.size() >= Game.bag_size() or not Game.can_play():
 		return true

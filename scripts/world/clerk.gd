@@ -7,6 +7,7 @@ extends Node3D
 const LOOKS := {
 	"claw": ["rabbit", Color("ff9fbd"), Vector2(0.06, 0.09)], "push": ["pudding", Color("8fe0c0"), Vector2(0.13, 0)],
 	"clip": ["penguin", Color("9fd0ff"), Vector2(0.07, 0)], "gun": ["frog", Color("c4b0ff"), Vector2(-0.035, -0.02)],
+	"dart": ["windup", Color("ff9f9f"), Vector2(0.07, 0)], "bowl": ["gummy", Color("e3b3f0"), Vector2(0.07, 0)],
 	"yut": ["sapsal", Color("ffcf7a"), Vector2(0.08, 0)], "hoop": ["soccer", Color("ffab8a"), Vector2(0.07, 0)],
 }
 const CAP := 1.16
@@ -25,6 +26,7 @@ var machine: Machine
 
 var _body: Node3D
 var _jelly: Jelly
+var _bubble: SpeechBubble
 var _hands: Array[MeshInstance3D] = []
 ## 자리에 있는 정도, 기계를 잡은 정도, 조는 정도(0~1).
 var _here := 0.0
@@ -85,14 +87,25 @@ func is_here() -> bool:
 
 
 ## 점원을 바라보고 있는지 알려 준다.
-func is_aimed(from: Vector3, way: Vector3) -> bool:
-	return is_here() and Shop.aim_gap(_body, AABB(Vector3(-0.36, 0, -0.36), Vector3(0.72, SIZE + 0.2, 0.72)), from, way) < Shop.POKE_REACH
+func is_aimed(from: Vector3, way: Vector3, reach := Shop.POKE_REACH) -> bool:
+	return is_here() and Shop.aim_gap(_body, AABB(Vector3(-0.36, 0, -0.36), Vector3(0.72, SIZE + 0.2, 0.72)), from, way) < reach
 
 
 ## 점원을 톡 건드려 응원한다.
 func poke() -> void:
 	Game.learn("cheer")
 	Net.cheer(machine.key)
+
+
+## 던진 크레딧에 맞았다. 하던 일은 멈추지 않는다.
+func hit(line: int) -> void:
+	_jelly.kick(3.0)
+	if _bubble == null:
+		_bubble = SpeechBubble.new()
+		add_child(_bubble)
+	_bubble.position = _body.position + Vector3(0.1, SIZE + 0.55, 0.1)
+	_bubble.say(HitTalk.clerk(machine.kind, line))
+	Sfx.play("talk", 0.0, randf_range(1.25, 1.5))
 
 
 func cheer() -> void:

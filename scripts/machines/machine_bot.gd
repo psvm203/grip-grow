@@ -8,6 +8,10 @@ const CLIP_ERROR := 0.075
 const GUN_ERROR := Vector2(0.06, 0.07)
 ## 윷놀이에서 더 가는 것과 멈추는 것의 값어치를 잘못 어림하는 정도.
 const YUT_ERROR := 0.35
+## 다트의 줄을 멈추는 때를 빗맞히는 정도(초).
+const DART_ERROR := 0.06
+## 볼링에서 [공을 놓는 자리(m), 화살표가 가리키는 각도(라디안)]를 빗맞히는 정도.
+const BOWL_ERROR := Vector2(0.06, 0.11)
 ## 농구에서 [겨누는 곳(m), 모으는 힘(0~1)]을 빗맞히는 정도.
 const HOOP_ERROR := Vector2(0.12, 0.09)
 
@@ -35,7 +39,7 @@ func _init(owner: Machine) -> void:
 func drive(delta: float) -> void:
 	machine.input_move = Vector2.ZERO
 	machine.input_aiming = false
-	if machine.busy() and not (machine is GunMachine or machine is YutMachine or machine is HoopMachine):
+	if machine.busy() and not (machine is GunMachine or machine is YutMachine or machine is HoopMachine or machine is DartMachine or machine is BowlMachine):
 		_target = Vector2.INF
 		_think = think_time
 		_clip_error = INF
@@ -51,6 +55,10 @@ func drive(delta: float) -> void:
 		_drive_clip(machine)
 	elif machine is GunMachine:
 		_drive_gun(machine, delta)
+	elif machine is DartMachine:
+		_drive_dart(machine, delta)
+	elif machine is BowlMachine:
+		_drive_bowl(machine)
 	elif machine is YutMachine:
 		_drive_yut(machine)
 	elif machine is HoopMachine:
@@ -110,7 +118,7 @@ func _give_up_when_stuck(speed: float) -> void:
 func _drive_push(push: PushMachine) -> void:
 	if _target == Vector2.INF:
 		var best := INF
-		for toy in push.standing():
+		for toy in push.solid():
 			if not push.is_front(toy):
 				continue
 			var center := push.toy_center(toy)
@@ -152,13 +160,13 @@ func _drive_clip(clip: ClipMachine) -> void:
 
 
 func _drive_gun(gun: GunMachine, delta: float) -> void:
-	if gun.loading() >= 0.0 or gun.busy() and gun.ammo == 0:
+	if gun.is_loading() or gun.busy() and gun.ammo == 0:
 		_target = Vector2.INF
 		_think = think_time
 		return
 	if _target == Vector2.INF:
 		var best := -INF
-		for toy in gun.standing():
+		for toy in gun.solid():
 			if not gun.is_front(toy) or toy.tilt_target >= ShelfMachine.TOPPLE:
 				continue
 			var center := gun.toy_center(toy)
@@ -175,6 +183,57 @@ func _drive_gun(gun: GunMachine, delta: float) -> void:
 	_hold += delta
 	if gun.aim.distance_to(_target) < 0.03 and gun._reload <= 0.0 and _hold > aim_time:
 		gun.input_fire = true
+		_target = Vector2.INF
+
+
+## 맞힐 풍선을 정하고, 줄이 그 자리를 지날 때 멈춘다.
+func _drive_dart(dart: DartMachine, delta: float) -> void:
+	if dart.state == DartMachine.State.FLY or dart.busy() and dart.ammo == 0 and dart.state == DartMachine.State.SIDE:
+		_target = Vector2.INF
+		_think = think_time
+		return
+	if _target == Vector2.INF:
+		var best := -INF
+		for prize in dart.solid():
+			for i in DartMachine.BALLOONS[-1]:
+				if not prize.left & 1 << i:
+					continue
+				var score: float = randf() - Data.DOLLS[prize.doll].grade * 0.15 - _spare(prize.doll)
+				if score > best:
+					best = score
+					_target = dart.balloon_at(prize, i)
+		if _target == Vector2.INF:
+			return
+		_target += Vector2(randfn(0.0, DART_ERROR), randfn(0.0, DART_ERROR)) * dart.line_speed()
+		_target = _target.clamp(DartMachine.AREA.position + Vector2(0.02, 0.02), DartMachine.AREA.end - Vector2(0.02, 0.02))
+	var axis := 0 if dart.state == DartMachine.State.SIDE else 1
+	if absf(dart.line[axis] - _target[axis]) <= dart.line_speed() * delta * 0.55:
+		dart.input_fire = true
+
+
+## 앞에 선 인형 가운데 하나를 골라 그 앞에 공을 놓고, 화살표가 인형을 가리킬 때 굴린다.
+func _drive_bowl(bowl: BowlMachine) -> void:
+	bowl.input_aiming = _target != Vector2.INF
+	if bowl.state != BowlMachine.State.AIM or bowl.busy() and bowl.ammo == 0:
+		_target = Vector2.INF
+		_think = think_time if bowl.ammo == 0 else aim_time
+		return
+	if _target == Vector2.INF:
+		var best: ShelfMachine.Toy = null
+		var most := -INF
+		for toy in bowl.solid():
+			var score := toy.z * 1.2 + toy.tilt_target + randf() * 0.4 - _spare(toy.doll)
+			if score > most:
+				most = score
+				best = toy
+		if best == null:
+			return
+		var from := clampf(best.x * 0.6 + randfn(0.0, BOWL_ERROR.x), -BowlMachine.REACH, BowlMachine.REACH)
+		_target = Vector2(from, atan2(best.x - from, BowlMachine.START_Z - best.z) + randfn(0.0, BOWL_ERROR.y) * bowl.swing_speed() / BowlMachine.SWING_FAST)
+		_target.y = clampf(_target.y, -0.4, 0.4)
+	bowl.input_aim = Vector2(_target.x, 0.0)
+	if absf(bowl.ball.x - _target.x) < 0.02 and absf(bowl.angle() - _target.y) < 0.03:
+		bowl.input_fire = true
 		_target = Vector2.INF
 
 
@@ -209,7 +268,7 @@ static func yut_prize(yut: YutMachine, at: int) -> float:
 	var number := YutMachine.number_at(at)
 	if number == 0 or yut.prizes[number - 1] < 0:
 		return 0.0
-	return Data.GRADE_VALUE[Data.DOLLS[yut.prizes[number - 1]].grade]
+	return yut.prize_worth(number)
 
 
 ## 여기서 윷을 던지고 그 뒤로도 가장 좋은 때에 멈출 때 기대할 수 있는 값어치.

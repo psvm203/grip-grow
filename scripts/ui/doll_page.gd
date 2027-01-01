@@ -1,6 +1,6 @@
 class_name DollPage
 extends PanelContainer
-## 도감에서 인형을 고르면 나오는 쪽. 인형을 돌려 보고 콕 찔러 볼 수 있으며, 많이 모으면 비밀 이야기가 열린다.
+## 도감에서 인형을 고르면 나오는 쪽. 인형을 돌려 보고 콕 찔러 볼 수 있으며, 많이 모을수록 이야기가 더 열린다.
 
 signal closed
 
@@ -33,7 +33,7 @@ func _ready() -> void:
 	var row := Ui.row(26)
 	add_child(row)
 	var frame := PanelContainer.new()
-	_glow = Ui.box(Color.WHITE, 28, 0)
+	_glow = Ui.own_box(Color.WHITE, 28, 0)
 	frame.add_theme_stylebox_override("panel", _glow)
 	row.add_child(frame)
 	var view := SubViewportContainer.new()
@@ -49,7 +49,7 @@ func _ready() -> void:
 	for step: int in [-1, 1]:
 		_arrows.add_child(_make_arrow(step))
 	_words = Ui.column(12)
-	_words.custom_minimum_size = Vector2(470, 0)
+	_words.custom_minimum_size = Vector2(500, 0)
 	row.add_child(_words)
 
 
@@ -136,9 +136,13 @@ func _write() -> void:
 	price.add_child(Ui.icon("ui_star", 30))
 	price.add_child(Ui.label(Data.short(Game.doll_price(Data.shiny(doll) if _golden else doll)), 26, Color("c98a1e")))
 	_words.add_child(price)
-	_words.add_child(_story(DollStories.read(doll, false), true))
-	var secret := count >= DollStories.SECRET_AT
-	_words.add_child(_story(DollStories.read(doll, true) if secret else "%d개 모으면 비밀 이야기를 들려줘요. (%d/%d)" % [DollStories.SECRET_AT, count, DollStories.SECRET_AT], secret))
+	for chapter in DollStories.CHAPTERS.size():
+		var goal: int = Data.ALBUM_STEPS[chapter]
+		if count >= goal:
+			_words.add_child(_story(DollStories.read(doll, chapter), true))
+		else:
+			_words.add_child(_story("%d개 모으면 %s를 들려줘요 (%d/%d)" % [goal, DollStories.CHAPTERS[chapter], count, goal], false))
+			break
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_words.add_child(space)
@@ -163,9 +167,9 @@ func _write() -> void:
 
 func _story(text: String, open_yet: bool) -> Control:
 	var card := Ui.panel(Color("fff3f7") if open_yet else Color("f1ebf4"), 18, 14, 0)
-	var words := Ui.label(Ui.keep_words(text), 23, Ui.INK if open_yet else Ui.SOFT)
+	var words := Ui.label(Ui.keep_words(text), 21, Ui.INK if open_yet else Ui.SOFT)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.custom_minimum_size.x = 440
+	words.custom_minimum_size.x = 470
 	card.add_child(words)
 	return card
 

@@ -9,7 +9,6 @@ class Pin:
 	var falling := false
 	var fall_speed := 0.0
 	var fall_y := 0.0
-	var wait := 0.0
 	var pop := 1.0
 	var node: Node3D
 	var toy: MeshInstance3D
@@ -21,12 +20,16 @@ const RING_Y := 2.02
 const CENTER_Z := -0.05
 const SPEED := 0.95
 const DOLL := 0.42
+## 인형을 모두 뽑은 뒤 다시 채우기까지 걸리는 시간(초).
+const ALL_GONE := 0.9
 
 var pins: Array[Pin] = []
 var angle := 0.0
 
 var _time := 0.0
 var _cool := 0.0
+## 다음 인형을 걸 때까지 남은 시간.
+var _stock_wait := 0.0
 var _in_attempt := false
 var _ring: Node3D
 var _arrow: MeshInstance3D
@@ -85,27 +88,27 @@ func _make_pin(at: float) -> Pin:
 	return pin
 
 
-## 인형이 바로 떨어지는 반폭(m). 등급이 높으면 좁아진다. 고리가 빨리 도는 피버 타임에는 그만큼 넓어진다.
+## 인형이 바로 떨어지는 반폭(m). 등급이 높으면 좁아진다.
 func exact_half(grade: int) -> float:
-	return 0.0145 * Game.boost("clip_arrow") * (1.0 - 0.09 * grade) * Game.rush()
+	return 0.0145 * boost("clip_arrow") * (1.0 - 0.09 * grade)
 
 
 func near_half() -> float:
-	return (0.095 + 0.008 * Game.level("clip_arrow")) * Game.rush()
+	return 0.095 + 0.008 * level("clip_arrow")
 
 
 ## 빗맞혔을 때 한 번에 벌어지는 정도(최대 1).
 func loosen() -> float:
-	return 0.14 * Game.boost("clip_loose")
+	return 0.14 * boost("clip_loose")
 
 
 func busy() -> bool:
 	return _in_attempt
 
 
-## 시간에 따라 빨라졌다 느려진다.
+## 시간에 따라 빨라졌다 느려진다. 피버 타임에도 맞추기 어렵지 않게 같은 빠르기로 돈다.
 func ring_speed() -> float:
-	return SPEED * (1.0 + 0.35 * sin(_time * 0.9) + 0.12 * sin(_time * 2.3)) * Game.rush()
+	return SPEED * (1.0 + 0.35 * sin(_time * 0.9) + 0.12 * sin(_time * 2.3))
 
 
 func pin_angle(slot: int) -> float:
@@ -113,11 +116,12 @@ func pin_angle(slot: int) -> float:
 
 
 func _apply_levels() -> void:
-	_arrow.scale = Vector3.ONE * (0.8 + 0.12 * Game.level("clip_arrow"))
+	_arrow.scale = Vector3.ONE * (0.8 + 0.12 * level("clip_arrow"))
 
 
 func _step(delta: float) -> void:
 	_turn(delta)
+	_restock(delta)
 	if _in_attempt:
 		_cool -= delta * Game.rush()
 		if _cool <= 0.0 and not pins.any(func(pin: Pin) -> bool: return pin.falling):
@@ -126,6 +130,24 @@ func _step(delta: float) -> void:
 	elif input_fire and pay():
 		_press()
 	_draw(delta)
+
+
+## 빈 빨래집게에는 정해진 시간마다 하나씩 새 인형을 건다. 모두 뽑았으면 기다리지 않고 한꺼번에 채운다.
+func _restock(delta: float) -> void:
+	var empty := pins.filter(func(pin: Pin) -> bool: return pin.doll < 0)
+	if empty.is_empty():
+		_stock_wait = stock_time()
+		return
+	if empty.size() == pins.size():
+		_stock_wait = minf(_stock_wait, ALL_GONE)
+	# 기다리는 동안 재입고 시간을 줄이면 남은 시간도 바로 줄어든다.
+	_stock_wait = minf(_stock_wait, stock_time()) - delta
+	if _stock_wait > 0.0:
+		return
+	_stock_wait = stock_time()
+	for pin: Pin in empty if empty.size() == pins.size() else [empty.pick_random()]:
+		_hang(pin, next_doll(), 0.0)
+		pin.pop = 0.0
 
 
 func _turn(delta: float) -> void:
@@ -151,7 +173,7 @@ func _press() -> void:
 	_arrow_kick = 1.0
 	var order: Array[Dictionary] = []
 	for slot in pins.size():
-		if pins[slot].doll >= 0 and not pins[slot].falling:
+		if pins[slot].doll >= 0 and not pins[slot].falling and pins[slot].pop >= 1.0:
 			order.append({"pin": pins[slot], "distance": absf(pin_angle(slot)) * RING})
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
 	if order.is_empty() or order[0].distance > near_half():
@@ -160,7 +182,7 @@ func _press() -> void:
 	var error: float = order[0].distance
 	var exact := false
 	# 가운데 빨래집게만 바로 떨어질 수 있고, 함께 벌리는 나머지는 항상 조금씩 벌어진다.
-	for i in mini(order.size(), Data.CLIP_MULTI[Game.level("clip_multi")]):
+	for i in mini(order.size(), Data.CLIP_MULTI[level("clip_multi")]):
 		var pin: Pin = order[i].pin
 		if i == 0 and error <= exact_half(Data.DOLLS[pin.doll].grade):
 			pin.open = 1.0
@@ -185,12 +207,6 @@ func _step_pin(pin: Pin, delta: float) -> void:
 	for i in 2:
 		pin.halves[i].rotation.z = (0.08 + pin.shown * 0.42) * (1.0 if i == 0 else -1.0)
 	if pin.doll < 0:
-		if mirror:
-			return
-		pin.wait -= delta * Game.rush()
-		if pin.wait <= 0.0:
-			_hang(pin, next_doll(), 0.0)
-			pin.pop = 0.0
 		return
 	if pin.falling:
 		pin.fall_speed += 9.0 * delta
@@ -199,7 +215,6 @@ func _step_pin(pin: Pin, delta: float) -> void:
 			var doll := pin.doll
 			pin.falling = false
 			pin.doll = -1
-			pin.wait = 0.9
 			pin.toy.visible = false
 			if not mirror:
 				release(doll)
@@ -231,7 +246,7 @@ func refill(instant := false) -> void:
 
 
 func _save_state() -> Dictionary:
-	return {"angle": angle, "pins": pins.map(func(pin: Pin) -> Array:
+	return {"angle": angle, "wait": snappedf(_stock_wait, 0.1), "pins": pins.map(func(pin: Pin) -> Array:
 		return [-1, 0.0] if pin.falling else [pin.doll, snappedf(pin.open, 0.0001)])}
 
 
@@ -242,6 +257,7 @@ func _load_state(state: Dictionary) -> void:
 		if doll >= 0 and doll < Data.DOLLS.size():
 			_hang(pins[i], doll, saved[i][1])
 	angle = state.get("angle", angle)
+	_stock_wait = clampf(state.get("wait", stock_time()), 0.0, stock_time())
 
 
 # ------------------------------------------------------------------ 함께하기
@@ -289,7 +305,6 @@ func _clear_dropping() -> void:
 		if pin.falling:
 			pin.falling = false
 			pin.doll = -1
-			pin.wait = 0.9
 			pin.toy.visible = false
 
 

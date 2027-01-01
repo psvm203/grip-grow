@@ -169,6 +169,13 @@ def clap():
     return echo(mix(1.7, *layers), 0.05, 0.18, 2)
 
 
+def coin_hit():
+    """던진 크레딧에 사람이 맞았을 때: 띵 하고 튕긴 뒤 뿅 하고 놀라는 소리."""
+    t = times(0.3)
+    boing = np.sin(2 * np.pi * np.cumsum(330 * (1 + 1.1 * t / 0.3) * (1 + 0.16 * np.sin(2 * np.pi * 21 * t))) / RATE) * np.exp(-t * 9) * np.minimum(1, t * 200)
+    return echo(mix(0.75, (0, bell(96, 0.5, 1.6), 0.7), (0, bell(103, 0.4, 1.4), 0.4), (0, noise(0.03, 120, 2), 0.35), (0.05, boing, 0.95)), 0.07, 0.16, 2)
+
+
 def rattle():
     """선물 상자가 덜컹거리는 소리."""
     layers = []
@@ -231,8 +238,120 @@ def ride_jet():
     return (hum * 0.6 + air[:len(t)]) * wave
 
 
-SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle,
-          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet]
+def roll():
+    """볼링공이 데구루루 굴러가는 소리."""
+    t = times(1.1)
+    rumble = band(1.1, 90, 420, 11)[:len(t)] * (0.7 + 0.3 * np.sin(2 * np.pi * (9 * t - 1.5 * t ** 2)))
+    return rumble * np.minimum(1, t * 14) * np.minimum(1, (t[-1] - t) * 3.5)
+
+
+def pins():
+    """볼링핀이 와르르 쓰러지는 소리."""
+    layers = [(0, noise(0.05, 70, 4), 0.6)]
+    for i in range(11):
+        t = times(0.13)
+        f = rng.uniform(620, 1250)
+        knock = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.3 * t)) * np.exp(-t * 38) * np.minimum(1, t * 900)
+        layers.append((0.0 if i == 0 else rng.uniform(0.01, 0.42) ** 1.1, knock, rng.uniform(0.35, 0.8)))
+    return echo(mix(0.8, *layers), 0.06, 0.16, 2)
+
+
+def punch():
+    """퍽 하고 솜방망이로 치는 소리."""
+    return mix(0.3, (0, sweep(310, 60, 0.16) * np.exp(-times(0.16) * 16), 1.0), (0, noise(0.06, 55, 7), 0.9), (0.012, noise(0.04, 90, 2), 0.25))
+
+
+def crack():
+    """야구 방망이에 공이 딱 맞는 소리."""
+    t = times(0.16)
+    wood = (np.sin(2 * np.pi * 980 * t) + 0.7 * np.sin(2 * np.pi * 1630 * t)) * np.exp(-t * 40) * np.minimum(1, t * 1500)
+    return echo(mix(0.35, (0, wood, 0.9), (0, noise(0.03, 130, 1), 0.4), (0, sweep(420, 180, 0.08) * np.exp(-times(0.08) * 30), 0.5)), 0.09, 0.14, 2)
+
+
+def truck():
+    """이삿짐 트럭: 빵빵 울리고 통통통 달려간다."""
+    horn = sum(np.sin(2 * np.pi * f * times(0.13)) / (1 + k) for k, f in enumerate((523, 659, 1046))) * np.minimum(1, times(0.13) * 90) * np.minimum(1, (0.13 - times(0.13)) * 60)
+    layers = [(0.0, horn, 0.42), (0.19, horn, 0.42)]
+    for i in range(26):
+        t = times(0.09)
+        putt = np.sin(2 * np.pi * (74 + 10 * (i % 2)) * t + 1.4 * np.exp(-t * 70)) * np.exp(-t * 34) + noise(0.09, 60, 9) * 0.5
+        layers.append((0.32 + i * 0.086, putt, 0.85 * min(1.0, 0.4 + i * 0.1) * min(1.0, (26 - i) / 7)))
+    return mix(2.7, *layers)
+
+
+def heavy():
+    """크게 한 방 들어가는 소리: 묵직하게 울리고 바람이 스친다."""
+    return echo(mix(0.45, (0, sweep(240, 38, 0.26) * np.exp(-times(0.26) * 11), 1.0), (0, noise(0.09, 38, 9), 0.9), (0.0, noise(0.03, 120, 1), 0.3)), 0.07, 0.16, 2)
+
+
+def launch():
+    """위로 띄우는 소리: 휙 치솟는다."""
+    t = times(0.34)
+    whoosh = noise(0.34, 5, 5) * np.sin(np.pi * np.minimum(1, t / 0.34)) ** 1.5
+    return mix(0.5, (0, sweep(170, 760, 0.3, 0.7) * np.exp(-times(0.3) * 7), 0.7), (0.0, whoosh, 0.8), (0, sweep(260, 60, 0.12) * np.exp(-times(0.12) * 22), 0.9))
+
+
+def guard():
+    """장갑으로 막는 소리: 툭 하고 짧게 울린다."""
+    return mix(0.22, (0, sweep(420, 210, 0.1) * np.exp(-times(0.1) * 34), 0.8), (0, noise(0.05, 80, 5), 0.8), (0.005, bell(74, 0.2, 0.4), 0.12))
+
+
+def whistle():
+    """심판의 호루라기."""
+    t = times(0.42)
+    trill = 1 + 0.35 * np.sin(2 * np.pi * 34 * t)
+    tone = np.sin(2 * np.pi * (2350 + 60 * np.sin(2 * np.pi * 34 * t)) * t) * trill + 0.25 * noise(0.42, 0.1, 2)
+    return mix(0.46, (0, tone * np.minimum(1, t * 60) * np.minimum(1, (0.42 - t) * 30), 0.6))
+
+
+def kick_ball():
+    """공을 뻥 차는 소리."""
+    return mix(0.35, (0, sweep(330, 72, 0.2) * np.exp(-times(0.2) * 15), 1.0), (0, noise(0.03, 110, 3), 0.55))
+
+
+def spike():
+    """배구공을 세게 내리꽂는 소리."""
+    return echo(mix(0.35, (0, noise(0.05, 60, 2), 0.7), (0, sweep(520, 120, 0.14) * np.exp(-times(0.14) * 20), 1.0)), 0.06, 0.18, 2)
+
+
+def lines():
+    """블록 한 줄이 사라지는 소리: 또로롱 올라간다."""
+    return echo(mix(0.7, *[(i * 0.055, bell(note, 0.6), 0.6) for i, note in enumerate((72, 76, 79, 84, 88))]), 0.13, 0.25, 2)
+
+
+def bubbles():
+    """물속에서 방울이 보글보글 올라온다."""
+    layers = []
+    for i in range(16):
+        low = rng.uniform(260, 520)
+        long = rng.uniform(0.05, 0.1)
+        layers.append((i * 0.055 + rng.uniform(0, 0.03), sweep(low, low * rng.uniform(1.6, 2.4), long) * np.sin(np.pi * times(long) / long), rng.uniform(0.3, 0.8)))
+    return mix(1.1, *layers)
+
+
+def splash():
+    """커다란 것이 물 밖으로 솟구치는 소리."""
+    t = times(1.1)
+    spray = noise(1.1, 2.6, 3) * np.minimum(1, t * 30)
+    layers = [(0, sweep(180, 46, 0.35) * np.exp(-times(0.35) * 8), 1.0), (0.0, spray, 1.1)]
+    for i in range(18):
+        low = rng.uniform(600, 1500)
+        layers.append((0.35 + rng.uniform(0, 0.7), sweep(low, low * 1.7, 0.05) * np.sin(np.pi * times(0.05) / 0.05), rng.uniform(0.08, 0.25)))
+    return mix(1.3, *layers)
+
+
+def roar():
+    """호수의 괴물이 귀엽게 우는 소리: 뿌우우."""
+    t = times(0.95)
+    pitch = 150 + 95 * np.sin(np.pi * np.minimum(1, t / 0.95)) + 7 * np.sin(2 * np.pi * 7 * t)
+    phase = 2 * np.pi * np.cumsum(pitch) / RATE
+    body = sum(np.sin(phase * k + 0.5 * np.sin(phase)) / k ** 1.3 for k in range(1, 8))
+    return echo(mix(1.0, (0, body * np.minimum(1, t * 14) * np.minimum(1, (0.95 - t) * 8), 0.6)), 0.14, 0.2, 2)
+
+
+SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle, coin_hit,
+          step_slipper, step_sneaker, step_skate, ride_roll, ride_jet, roll, pins, punch, crack, truck,
+          heavy, launch, guard, whistle, kick_ball, spike, lines, bubbles, splash, roar]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

@@ -20,6 +20,9 @@ var vel := Vector2.ZERO
 var tip := HOME_Z
 
 var _timer := 0.0
+var _refused := false
+## 빈 선반을 한꺼번에 다시 채우는 중인지.
+var _restocking := false
 var _rod_node: Node3D
 var _carriage: Node3D
 var _bar: Node3D
@@ -76,20 +79,20 @@ func home() -> Vector2:
 
 ## 봉의 반지름.
 func thickness() -> float:
-	return Data.rod_radius(Game.level("push_head"))
+	return Data.rod_radius(level("push_head"))
 
 
 func move_speed() -> float:
-	return 0.5 * Game.boost("push_speed")
+	return 0.5 * boost("push_speed")
 
 
 func rod_speed() -> float:
-	return 0.5 * Game.boost("push_speed")
+	return 0.5 * boost("push_speed")
 
 
 ## 정중앙을 맞혔을 때 일반 인형이 밀리는 거리(m).
 func push_distance() -> float:
-	return 0.16 * Game.boost("push_force") * Game.boost("push_slick")
+	return 0.215 * boost("push_force") * boost("push_slick")
 
 
 func busy() -> bool:
@@ -100,6 +103,7 @@ func _step_tool(delta: float) -> void:
 	delta = hand_time(delta, move_speed()) if state == State.MOVE else delta * Game.rush()
 	match state:
 		State.MOVE:
+			_check_credit()
 			vel = vel.move_toward(Vector2(input_move.x, -input_move.y) * move_speed(), move_speed() * 6.0 * delta)
 			rod += vel * delta
 			var low := tier_floor(0) + 0.05
@@ -145,6 +149,16 @@ func _draw_rod() -> void:
 	_stick.rotation = Vector3(input_move.y * 0.35, 0, -input_move.x * 0.35)
 
 
+## 크레딧이 없으면 봉을 움직일 수도 없다. 움직이려고 할 때 한 번만 알려 준다.
+func _check_credit() -> void:
+	var moving := input_move != Vector2.ZERO
+	if moving and not free_play and not on_shift and not Game.can_play():
+		if not _refused:
+			refuse()
+		input_move = Vector2.ZERO
+	_refused = moving
+
+
 ## 봉이 선반 판에 걸리면 더 뻗지 못한다.
 func _touch_board() -> bool:
 	if tip > SHELF_FRONT:
@@ -173,7 +187,7 @@ func _reaches(toy: Toy) -> bool:
 
 func _first_contact() -> float:
 	var nearest := shelf_back
-	for toy in standing():
+	for toy in solid():
 		if _reaches(toy):
 			nearest = maxf(nearest, toy.z + radius)
 	return nearest
@@ -181,13 +195,13 @@ func _first_contact() -> float:
 
 func _touch_toys() -> bool:
 	var first := -INF
-	for toy in standing():
+	for toy in solid():
 		if _reaches(toy):
 			first = maxf(first, toy.z + radius)
 	if tip > first:
 		return false
 	var best := 0.0
-	for toy in standing():
+	for toy in solid():
 		# 굵은 봉은 비슷한 깊이에 있는 인형을 함께 민다.
 		if _reaches(toy) and toy.z + radius > first - 0.09:
 			best = maxf(best, 1.0 - absf(toy.x - rod.x) / (radius + thickness()))
@@ -218,16 +232,37 @@ func _on_fallen(toy: Toy) -> void:
 		trick("top_push")
 
 
+## 빈자리에는 정해진 시간마다 인형이 하나씩 들어온다. 모두 뽑아 선반이 비면 기다리지 않고 다시 다 채운다.
+func _restock(delta: float) -> void:
+	var count := toys.size()
+	if count >= target_count():
+		_restocking = false
+		_refill_wait = stock_time()
+		return
+	if count == 0 and not _restocking:
+		_restocking = true
+		_refill_wait = 0.5
+	# 기다리는 동안 재입고 시간을 줄이면 남은 시간도 바로 줄어든다.
+	_refill_wait = minf(_refill_wait, stock_time()) - delta
+	if _refill_wait > 0.0:
+		return
+	refill()
+	# 밀려난 인형이 자리를 막고 있으면 조금 뒤에 다시 넣어 본다.
+	_refill_wait = REFILL if _restocking else 1.0 if toys.size() == count else stock_time()
+
+
 func _save_state() -> Dictionary:
 	var result := super()
 	result.x = rod.x
 	result.y = rod.y
+	result.wait = snappedf(_refill_wait, 0.1)
 	return result
 
 
 func _load_state(state_data: Dictionary) -> void:
 	super(state_data)
 	rod = Vector2(state_data.get("x", rod.x), state_data.get("y", rod.y))
+	_refill_wait = clampf(state_data.get("wait", stock_time()), 0.0, stock_time())
 
 
 func _resume(state_data: Dictionary) -> void:

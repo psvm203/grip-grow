@@ -14,7 +14,7 @@ signal impact(at: Vector3, power: float, color: Color)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
 signal won(doll: int, boxed: bool)
 
-const CABINETS := {"claw": "claw", "push": "pusher", "clip": "clip", "gun": "gun", "yut": "yut", "hoop": "hoop"}
+const CABINETS := {"claw": "claw", "push": "pusher", "dart": "dart", "gun": "gun", "clip": "clip", "yut": "yut", "bowl": "bowl", "hoop": "hoop"}
 ## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
 const COUNT_UPGRADE := {"claw": "claw_count", "push": "push_lines", "gun": "gun_lines"}
 const TRAY_AT := Vector3(-0.66, 0.24, 1.13)
@@ -48,8 +48,8 @@ var mirror := false
 ## 이 기계를 맡은 인형 점원(고용하기 전에는 없다)과, 지금 점원이 조작하는 중인지.
 var clerk: Clerk
 var on_shift := false
-## 같은 종류로 한 대 더 놓은 기계. 점원 한 명이 둘 사이를 오가며 맡는다.
-var twin: Machine
+## 같은 종류의 다른 기계. 점원 한 명이 그 사이를 오가며 맡는다.
+var mates: Array[Machine] = []
 ## 몸통의 색을 색상환에서 돌리는 정도.
 var hue := 0.0
 
@@ -77,6 +77,9 @@ var _clerk_here := false
 ## 점원이 맡기 전에 사람이 하다 만 판. 사람이 다시 잡으면 돌려준다.
 var _kept := {}
 var _ready_to_run := false
+## 이번 판에 쓰는 업그레이드 단계. 판을 하는 동안 산 업그레이드는 그 판을 마친 뒤에 적용한다.
+var _levels := {}
+var _outdated := false
 ## 따라 보여 줄 때 지금 모습에서 새로 받은 모습까지 부드럽게 옮겨 간다.
 var _tool_from := PackedFloat32Array()
 var _tool_to := PackedFloat32Array()
@@ -89,13 +92,18 @@ var _sent := {}
 
 static func create(kind_name: String) -> Machine:
 	var machine: Machine
-	match kind_name:
-		"claw": machine = ClawMachine.new()
-		"push": machine = PushMachine.new()
-		"clip": machine = ClipMachine.new()
-		"gun": machine = GunMachine.new()
-		"yut": machine = YutMachine.new()
-		_: machine = HoopMachine.new()
+	if TrialMachine.INFO.has(kind_name):
+		machine = TrialMachine.make(kind_name)
+	else:
+		match kind_name:
+			"claw": machine = ClawMachine.new()
+			"push": machine = PushMachine.new()
+			"dart": machine = DartMachine.new()
+			"bowl": machine = BowlMachine.new()
+			"clip": machine = ClipMachine.new()
+			"gun": machine = GunMachine.new()
+			"yut": machine = YutMachine.new()
+			_: machine = HoopMachine.new()
 	machine.kind = kind_name
 	machine.key = kind_name
 	# 물리 주기(초당 60번)로 움직이는 부품을 화면 주사율에 맞춰 부드럽게 보여 준다.
@@ -103,12 +111,18 @@ static func create(kind_name: String) -> Machine:
 	return machine
 
 
+## 기계의 이름과 조작법, 색.
+static func info(kind_name: String) -> Dictionary:
+	return TrialMachine.INFO[kind_name] if TrialMachine.INFO.has(kind_name) else Data.MACHINES[kind_name]
+
+
 func _ready() -> void:
-	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind])
+	_read_levels()
+	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind] if CABINETS.has(kind) else "tests/cabinet")
 	cabinet.set_instance_shader_parameter("hue", hue)
 	add_child(cabinet)
 	_build_glass()
-	var sign_label := Toys.label(Data.MACHINES[kind].name, 0.24)
+	var sign_label := Toys.label(info(kind).name, 0.24)
 	sign_label.position = Vector3(0, 2.8, 1.04)
 	add_child(sign_label)
 	var lamp := OmniLight3D.new()
@@ -126,7 +140,7 @@ func _ready() -> void:
 	var state: Dictionary = Game.machine_states.get(key, {})
 	if not state.is_empty():
 		_load_state(state)
-	if not mirror:
+	elif not mirror:
 		refill(true)
 	Game.upgraded.connect(_on_upgraded)
 	Game.saving.connect(_store_state)
@@ -153,7 +167,7 @@ func _build_glass() -> void:
 		pane.rotation.y = PI / 2
 		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pane)
-	if kind == "gun":
+	if kind in ["gun", "mole"]:
 		return
 	var front := MeshInstance3D.new()
 	front.name = "FrontGlass"
@@ -178,6 +192,8 @@ func set_played(value: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _outdated and not in_round():
+		_adopt_levels()
 	if mirror:
 		on_shift = clerk != null and _clerk_here and not Net.occupants.has(key)
 		_follow(delta)
@@ -193,8 +209,54 @@ func _physics_process(delta: float) -> void:
 	input_stop = false
 
 
+# ------------------------------------------------------------------ 업그레이드
+## 이번 판에 적용된 이 기계의 업그레이드 단계와 배율.
+func level(id: String) -> int:
+	return _levels[id]
+
+
+func boost(id: String) -> float:
+	return pow(Data.BOOST[id], _levels[id])
+
+
+## 돈을 낸 판을 아직 마치지 않았는지. 하다 만 판을 두고 자리를 떠났으면 하는 중으로 치지 않는다.
+func in_round() -> bool:
+	return busy() and (in_use() or on_shift) or not settled()
+
+
+func _read_levels() -> void:
+	for item in Data.UPGRADES:
+		if item.get("kind", "") == kind:
+			_levels[item.id] = Game.level(item.id)
+
+
+func _on_upgraded(id: String) -> void:
+	if not _concerns(id):
+		return
+	_hire()
+	_outdated = true
+	if not in_round():
+		_adopt_levels()
+
+
+func _concerns(id: String) -> bool:
+	return Data.upgrade(id).get("kind", "") == kind
+
+
+## 그동안 산 업그레이드를 기계에 적용한다.
+func _adopt_levels() -> void:
+	_outdated = false
+	var before := target_count()
+	_read_levels()
+	if target_count() != before:
+		_layout_changed()
+		if not mirror:
+			refill(true)
+	_apply_levels()
+
+
 # ------------------------------------------------------------------ 인형 점원
-## 점원을 고용했으면 조작판 앞에 발판을 놓는다. 한 대 더 놓은 기계에도 놓아 두고, 점원은 둘 중 한 곳에만 선다.
+## 점원을 고용했으면 조작판 앞에 발판을 놓는다. 추가로 놓은 기계에도 놓아 두고, 점원은 그 가운데 한 곳에만 선다.
 func _hire() -> void:
 	if clerk or Game.level(kind + "_clerk") == 0:
 		return
@@ -209,10 +271,10 @@ func in_use() -> bool:
 	return played or Net.occupants.has(key)
 
 
-## 점원이 이 기계를 맡으러 올 수 있는지. 한 대 더 놓은 기계에는 원래 기계를 사람이 쓸 때 온다.
+## 점원이 이 기계를 맡으러 올 수 있는지. 추가로 놓은 기계에는 앞 번호의 기계를 모두 사람이 쓸 때 온다.
 ## 한번 온 점원은 누가 쓰겠다고 할 때까지 그 자리에서 계속 일한다.
 func _is_clerk_free() -> bool:
-	return twin == null or (not twin.on_shift and (key == kind or twin.in_use()))
+	return mates.all(func(mate: Machine) -> bool: return not mate.on_shift and (key < mate.key or mate.in_use()))
 
 
 ## 아무도 쓰지 않는 기계를 점원이 맡는다. 사람이 하다 만 판은 따로 챙겨 둔다.
@@ -240,7 +302,7 @@ func make_way() -> void:
 ## 한 판을 마치면 쉬었다가 다시 뽑는다.
 func _work(delta: float) -> void:
 	if busy():
-		_rest = Data.clerk_rest(Game.level(kind + "_wait"))
+		_rest = Data.clerk_rest(level(kind + "_wait"))
 	elif _rest > 0.0:
 		if _cheered:
 			_rest = minf(_rest, CHEER_REST)
@@ -271,11 +333,16 @@ func clear_input() -> void:
 	input_aiming = false
 
 
+## 크레딧이 모자란다고 알린다.
+func refuse() -> void:
+	message.emit("크레딧이 부족해요!", Color("ff7f8f"))
+	sound.emit("deny")
+
+
 ## 1회 비용을 낸다. 낼 돈이 없으면 false.
 func pay() -> bool:
 	if not free_play and not on_shift and not Game.pay_play():
-		message.emit("크레딧이 부족해요!", Color("ff7f8f"))
-		sound.emit("deny")
+		refuse()
 		return false
 	attempts += 1
 	_attempt_wins = 0
@@ -295,22 +362,28 @@ func trick(type: String, value := -1) -> void:
 		Net.trick(type, value)
 
 
+## 밀어내기와 빨래집게에 새 인형이 하나 들어오기까지 걸리는 시간(초).
+func stock_time() -> float:
+	return Data.STOCK_TIME * boost(kind + "_stock")
+
+
 ## 새로 채울 인형을 고른다. 점원이 하는 동안에는 선물 상자를 넣지 않는다.
 func next_doll() -> int:
 	return Game.roll_doll(kind) if on_shift else Game.stock_doll(kind, dolls_inside().map(func(pair: Array) -> int: return pair[0]), target_count())
 
 
-## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다.
-func release(doll: int) -> void:
-	wins += 1
-	_attempt_wins += 1
+## 인형이 배출구로 나왔다. 선물 상자는 나오면서 열린다. 윷놀이의 상품은 같은 인형이 count개일 수 있다.
+func release(doll: int, count := 1) -> void:
+	wins += count
+	_attempt_wins += count
 	var boxed := doll == Data.GIFT
 	if boxed:
 		doll = Game.open_gift(kind)
 		trick("gift")
 	won.emit(doll, boxed)
-	var copies := Game.doll_copies("" if on_shift else key)
-	Net.win(key, doll, on_shift)
+	var copies := Game.doll_copies("" if on_shift else key) * count
+	for i in count:
+		Net.win(key, doll, on_shift)
 	sound.emit("win")
 	var info := Data.DOLLS[doll]
 	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
@@ -332,15 +405,6 @@ func update_tray() -> void:
 	_tray_label.text = "%d개" % tray.size() if not tray.is_empty() else ""
 	# 셋까지는 한 줄로, 그보다 많으면 두 층으로 쌓이므로 그 위에 띄운다.
 	_tray_label.position = TRAY_AT + Vector3(0, 0.38 if tray.size() <= 3 else 0.56, 0.02)
-
-
-func _on_upgraded(id: String) -> void:
-	if id == COUNT_UPGRADE.get(kind, ""):
-		_layout_changed()
-		if not mirror:
-			refill(true)
-	_hire()
-	_apply_levels()
 
 
 func _store_state() -> void:
@@ -539,8 +603,6 @@ static func hand_time(delta: float, speed: float) -> float:
 
 ## 이번 판에 [남은, 전체] 코르크나 공의 수. 세지 않는 기계는 비어 있다.
 func shots() -> Array[int]: return []
-## 다 쏜 코르크를 다시 채운 정도(0~1). 채우는 중이 아니면 음수다.
-func loading() -> float: return -1.0
 
 
 ## 확대해서 보는 동안 화면을 클릭했다. 어디를 눌렀는지 알 수 있게 카메라에서 뻗은 선을 함께 받는다.
