@@ -1,7 +1,8 @@
 class_name FightTrial
 extends TrialMachine
 ## 철권: 호랑이가 되어 곰돌이와 겨룬다. 가만히 서 있으면 상단과 중단을 막고, 앉으면 하단을 막고 상단을 피한다.
-## 크게 휘두른 기술은 막히거나 빗나가면 한동안 움직이지 못한다. 그 틈에 바로 되받아치는 것이 딜레이 캐치다.
+## 기술은 철권8의 카즈야를 본뜬 풍신권(상단), 기원권(중단), 나락쓸기(하단) 세 가지다.
+## 막히거나 헛친 쪽은 한동안 굳는다. 그 틈에 들어가는 기술은 막을 수 없고, 이것이 딜레이 캐치다.
 
 const TIME := 45.0
 const HEALTH := 150.0
@@ -9,51 +10,64 @@ const EDGE := 0.84
 const SIZE := 0.62
 const GROUND := FLOOR + 0.07
 const WALK := 0.8
-## 둘 사이에 늘 두는 거리.
-const CLOSE := 0.4
+## 떨어져 서는 자리(가운데에서 잰 거리)와, 기술을 쓰며 파고드는 빠르기, 파고들어 붙는 거리, 기술이 닿는 거리.
+const HOME := 0.34
+const LUNGE := 2.6
+const CLOSE := 0.44
+const REACH := 0.72
 
 enum { HIGH, MID, LOW }
 
-## 기술. hit: 맞는 순간(초), end: 빗나갔을 때 다시 움직일 때까지(초), reach: 닿는 거리, hurt: 아픈 정도, push: 밀어내는 빠르기, level: 상단·중단·하단,
-## open: 막혔을 때 상대보다 늦게 움직이는 시간(초), next: 이어서 누르면 나가는 기술, lift: 띄우는 빠르기, down: 쓰러뜨리는지.
+const FRAME := 1.0 / 60.0
+## 소수를 더해 가다 생기는 오차로 한 프레임씩 밀리지 않게 두는 여유.
+const HALF := 0.5 * FRAME
+## 약경직과 대경직: 막은 쪽보다 늦게 움직이는 시간(초). 약경직에는 풍신권(11프레임)만, 대경직에는 세 기술이 모두 들어간다.
+const LIGHT := 12.0 * FRAME
+const HEAVY := 23.0 * FRAME
+## 기술. 철권8 카즈야의 프레임과 대미지다(https://wavu.wiki/t/Kazuya_movelist). 막혔을 때의 경직만 이 게임의 규칙을 따른다.
+## hit: 맞는 순간(초), end: 다시 움직일 때까지(초), hurt: 아픈 정도, push: 밀어내는 빠르기, open: 막혔을 때의 경직,
+## gain: 맞혔을 때 상대보다 먼저 움직이는 시간(초), lift: 그냥 맞혔을 때와 카운터로 맞혔을 때 띄우는 빠르기.
 const MOVES := {
-	"jab": {"hit": 0.1, "end": 0.3, "reach": 0.62, "hurt": 6.0, "push": 0.45, "level": HIGH, "open": -0.03, "next": "cross"},
-	"cross": {"hit": 0.1, "end": 0.38, "reach": 0.64, "hurt": 8.0, "push": 0.6, "level": HIGH, "open": 0.05, "next": "hook"},
-	"hook": {"hit": 0.2, "end": 0.72, "reach": 0.68, "hurt": 15.0, "push": 2.5, "level": MID, "open": 0.36, "down": true},
-	"kick": {"hit": 0.22, "end": 0.66, "reach": 0.74, "hurt": 16.0, "push": 1.9, "level": MID, "open": 0.3},
-	"rise": {"hit": 0.24, "end": 0.9, "reach": 0.62, "hurt": 13.0, "push": 0.35, "level": MID, "open": 0.55, "lift": 2.15},
-	"sweep": {"hit": 0.3, "end": 0.9, "reach": 0.7, "hurt": 11.0, "push": 0.8, "level": LOW, "open": 0.5, "down": true},
+	"high": {"name": "풍신권", "level": HIGH, "key": NORTH, "hit": 11 * FRAME, "end": 40 * FRAME, "hurt": 20.0, "push": 0.35, "open": LIGHT, "gain": 0.0, "lift": [2.15, 2.15]},
+	"mid": {"name": "기원권", "level": MID, "key": EAST, "hit": 14 * FRAME, "end": 46 * FRAME, "hurt": 22.0, "push": 1.4, "open": HEAVY, "gain": 5 * FRAME, "lift": [0.0, 2.3]},
+	"low": {"name": "나락쓸기", "level": LOW, "key": WEST, "hit": 16 * FRAME, "end": 57 * FRAME, "hurt": 15.0, "push": 0.8, "open": HEAVY, "gain": -3 * FRAME, "lift": [0.0, 1.3]},
 }
-## 막은 쪽이 굳는 시간과, 맞은 쪽이 비틀거리는 시간(초).
-const BLOCK := 0.2
-const STAGGER := 0.32
+## 상단, 중단, 하단의 이름과 색. 안내판과 기술을 쓸 때 튀는 불꽃이 같은 색이다.
+const LEVELS: Array[String] = ["상단", "중단", "하단"]
+const COLORS: Array[Color] = [Color("7db8ff"), Color("ffa94d"), Color("ff86ac")]
+## 막은 쪽이 굳는 시간(초).
+const BLOCK := 24.0 * FRAME
+## 상대가 기술을 쓰기 전에 몸을 움츠려 알려 주는 시간(초). 하단은 보고 앉을 수 있게 길다.
+const TELL: Array[float] = [14 * FRAME, 18 * FRAME, 24 * FRAME]
+## 내가 상단, 중단, 하단을 쓸 때 상대가 앉을 확률과, 내가 굳었을 때 상대가 되받아칠 확률(다른 기술을 썼을 때와 같은 기술을 되풀이했을 때).
+const DUCKS: Array[float] = [0.2, 0.35, 0.4]
+const ANSWER: Array[float] = [0.5, 0.9]
 ## 미리 누른 것을 이만큼(초) 기억했다가 움직일 수 있게 되는 순간 내보낸다. 막고 바로 되받아치기 쉽다.
 const BUFFER := 0.2
-## 상대가 이만큼 넘게 움직이지 못할 때 때리면 딜레이 캐치다.
-const PUNISH := 0.1
 const PUNISH_HURT := 1.3
 const COUNTER_HURT := 1.2
 ## 이어서 맞을수록 덜 아프다.
 const SCALE: Array[float] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35]
-const JUGGLES := 4
+const JUGGLES := 3
 const FALL := 5.4
 ## 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다.
 const RAGE := 0.25
 
-## 나와 상대. act: 하고 있는 것(기술 이름, block, open, hurt, air, wall, down, wake, step), left: act가 끝날 때까지 남은 시간.
+## 나와 상대. act: 하고 있는 것(기술 이름, block, open, hurt, air, wall, down, wake), left: act가 끝날 때까지 남은 시간.
 var fighters: Array[Dictionary] = []
 var _freeze := 0.0
 var _slow := 0.0
 ## 승부가 난 뒤 판을 끝낼 때까지 남은 시간. 아직이면 음수다.
 var _over := -1.0
-var _tap_time: Array[float] = [-9.0, -9.0]
-## 상대의 생각: 할 일, 다시 생각할 때까지 남은 시간, 이어서 칠 횟수, 되받아칠지.
+## 상대의 생각: 할 일, 다시 생각할 때까지 남은 시간, 이번 틈을 노릴지 이미 정했는지, 띄우고 한 번 더 때릴지.
 var _plan := ""
 var _think := 0.0
-var _string := 0
-var _answer := -1.0
-## 내가 시작한 기술을 상대가 막기로 했는지.
-var _reads := false
+var _judged := false
+var _more := false
+## 내가 시작한 기술에 상대가 앉기로 했는지와, 내가 바로 전에 쓴 기술, 그 기술을 되풀이했는지.
+var _ducks := false
+var _last := ""
+var _same := false
 var _bars: Array[MeshInstance3D] = []
 var _ghosts: Array[MeshInstance3D] = []
 var _notes: Array[Label3D] = []
@@ -79,10 +93,27 @@ func _set_up() -> void:
 		block(Vector3(0.84, 0.09, 0.03), Vector3(side * 0.47, 2.08, -0.8), Color("fffaf6"))
 		_ghosts.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.08, -0.79), Color("ffe28a")))
 		_bars.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.08, -0.78), Color("8fe0b0") if i == 0 else Color("ff9fb5")))
-		_notes.append(_words(0.15, Vector3(side * 0.62, 1.86, -0.3)))
-		_combos.append(_words(0.12, Vector3(side * 0.62, 1.7, -0.3)))
+		_notes.append(_words(0.13, Vector3(side * 0.8, 1.84, -0.3)))
+		_combos.append(_words(0.12, Vector3(side * 0.8, 1.69, -0.3)))
 		_marks.append(_words(0.2, Vector3.ZERO))
+	_put_guide()
 	_stand_ready()
+
+
+## 뒷벽의 안내판: 상단, 중단, 하단을 누르는 키와 기술 이름.
+func _put_guide() -> void:
+	block(Vector3(0.9, 0.4, 0.03), Vector3(0, 1.815, -0.84), Color("fffaf6"))
+	for id: String in MOVES:
+		var info: Dictionary = MOVES[id]
+		var y: float = 1.935 - 0.12 * info.level
+		block(Vector3(0.12, 0.1, 0.04), Vector3(-0.35, y, -0.82), COLORS[info.level])
+		var letter := Toys.label("ASWD"[info.key], 0.095, Color.WHITE, Color("6b5a78"))
+		letter.position = Vector3(-0.35, y, -0.79)
+		add_child(letter)
+		var words := Toys.label("%s %s" % [LEVELS[info.level], info.name], 0.1, Color("6b5a78"))
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		words.position = Vector3(-0.25, y, -0.81)
+		add_child(words)
 
 
 func _words(size: float, at: Vector3) -> Label3D:
@@ -97,7 +128,7 @@ func _words(size: float, at: Vector3) -> Label3D:
 func _stand_ready() -> void:
 	for i in 2:
 		fighters[i].merge({"x": -0.45 if i == 0 else 0.45, "y": 0.0, "push": 0.0, "rise": 0.0, "hp": HEALTH, "ghost": HEALTH, "act": "", "age": 0.0, "left": 0.0, "done": false, "flash": 0.0,
-			"crouch": false, "walk": 0.0, "want": "", "want_left": 0.0, "chain": "", "hits": 0, "sum": 0.0, "juggled": 0, "walled": false}, true)
+			"crouch": false, "want": "", "want_left": 0.0, "stuck": 0.0, "hits": 0, "sum": 0.0, "juggled": 0, "walled": false}, true)
 
 
 func _begin() -> void:
@@ -107,8 +138,9 @@ func _begin() -> void:
 	_over = -1.0
 	_think = 0.6
 	_plan = ""
-	_string = 0
-	_answer = -1.0
+	_judged = false
+	_more = false
+	_last = ""
 	say("준비!")
 	sound.emit("tick")
 
@@ -136,8 +168,6 @@ func _play(delta: float) -> void:
 			_obey(one, delta)
 	else:
 		me.crouch = false
-		me.walk = 0.0
-		foe.walk = 0.0
 	for i in 2:
 		_advance(fighters[i], fighters[1 - i], delta)
 	_keep_apart(me, foe)
@@ -166,19 +196,10 @@ func _judge() -> void:
 
 # ------------------------------------------------------------------ 누르는 것
 func _listen(me: Dictionary) -> void:
-	var down := held(SOUTH)
-	me.walk = float(held(EAST)) - float(held(WEST))
-	me.crouch = down
-	if input_fire:
-		_ask(me, "rise" if down else "punch")
-	elif tapped(NORTH):
-		_ask(me, "sweep" if down else "kick")
-	for side in 2:
-		if tapped([WEST, EAST][side]):
-			# 같은 쪽을 톡톡 두 번 누르면 재빨리 물러서거나 파고든다.
-			if time - _tap_time[side] < 0.26:
-				_ask(me, ["back", "dash"][side])
-			_tap_time[side] = time
+	me.crouch = held(SOUTH)
+	for id: String in MOVES:
+		if tapped(MOVES[id].key):
+			_ask(me, id)
 
 
 func _ask(one: Dictionary, want: String) -> void:
@@ -188,44 +209,33 @@ func _ask(one: Dictionary, want: String) -> void:
 
 ## 마음대로 움직일 수 있는지.
 static func _free(one: Dictionary) -> bool:
-	return one.act.is_empty() or one.act == "step" and one.left < 0.08
+	return one.act.is_empty()
 
 
-## 미리 누른 것을 할 수 있게 되면 한다.
+## 미리 누른 것을 할 수 있게 되면 한다. 막고 굳은 동안 누른 것은 잊지 않고, 풀리는 순간 내보낸다.
 func _obey(one: Dictionary, delta: float) -> void:
-	one.want_left -= delta
+	if one.act != "block":
+		one.want_left -= delta
 	if one.want_left <= 0.0:
 		one.want = ""
-	var want: String = one.want
-	if want.is_empty():
-		return
-	if want == "punch" and not one.chain.is_empty() and (one.act == "open" or MOVES.has(one.act) and one.done and one.age >= MOVES[one.act].hit + 0.07):
+	if not one.want.is_empty() and _free(one):
+		_start(one, one.want)
 		one.want = ""
-		_start(one, one.chain)
-	elif _free(one):
-		one.want = ""
-		if want in ["back", "dash"]:
-			one.act = "step"
-			one.left = 0.22
-			one.push = _way(one) * (2.0 if want == "dash" else -2.5)
-			sound.emit("hop")
-		else:
-			_start(one, "jab" if want == "punch" else want)
 
 
 func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 	one.act = act
 	one.age = -lag
 	one.done = false
-	one.chain = MOVES[act].get("next", "")
+	var level: int = MOVES[act].level
+	impact.emit(Vector3(one.x + _way(one) * 0.2, GROUND + SIZE * [0.5, 0.4, 0.1][level], 0.25), 0.05, COLORS[level])
 	if one.index == 0:
-		_reads = randf() < (0.62 if foe_wary() else 0.42)
+		# 상대가 굳어 있을 때 늦은 기술을 쓰거나 같은 기술을 되풀이하면 제대로 막는다. 풍신권은 앉아서 피한다.
+		_same = act == _last
+		var sure := _slack(fighters[1]) > 0.0 or _same and randf() < 0.6
+		_ducks = level != MID if sure else randf() < DUCKS[level]
+		_last = act
 		sound.emit("throw")
-
-
-## 같은 기술만 되풀이하면 상대가 잘 막는다.
-func foe_wary() -> bool:
-	return fighters[1].hits > 2 or fighters[1].hp < HEALTH * 0.4
 
 
 func _way(one: Dictionary) -> float:
@@ -233,50 +243,39 @@ func _way(one: Dictionary) -> float:
 
 
 # ------------------------------------------------------------------ 상대
-## 다가와서 주먹을 이어서 치거나, 큰 기술을 쓰거나, 다리를 건다. 큰 기술 앞에는 몸을 움츠려 알려 준다.
+## 서서 막다가 세 기술 가운데 하나를 쓰거나 잠깐 앉는다. 기술 앞에는 몸을 움츠려 알려 준다. 내가 굳으면 되받아친다.
 func _drive(foe: Dictionary, me: Dictionary, delta: float) -> void:
 	_think -= delta
-	var gap: float = foe.x - me.x
-	foe.walk = 0.0
-	foe.crouch = false
-	# 내가 크게 빗나가거나 막히면 가끔 되받아친다.
 	var slack := _slack(me)
-	if slack > 0.3 and gap < 0.7 and _free(foe):
-		if _answer < 0.0:
-			_answer = randf()
-			_think = maxf(_think, 0.12)
-		elif _answer < 0.45 and _think <= 0.06:
-			_start(foe, "rise" if slack > 0.34 and _answer < 0.2 else "jab")
-			_string = 2
-			_answer = 1.0
-			return
-	elif slack <= 0.0:
-		_answer = -1.0
-	if _string > 0 and MOVES.has(foe.act) and not foe.chain.is_empty() and foe.want.is_empty():
-		_string -= 1
-		_ask(foe, "punch")
+	if slack <= 0.0:
+		_judged = false
 	if not _free(foe):
 		return
-	if MOVES.has(me.act) and _reads:
-		foe.crouch = MOVES[me.act].level == LOW
+	foe.crouch = false
+	if slack > 0.0 and not _judged:
+		_judged = true
+		var sure := MOVES.keys().filter(func(id: String) -> bool: return MOVES[id].hit < slack)
+		if not sure.is_empty() and randf() < ANSWER[int(_same)]:
+			_start(foe, sure.pick_random())
+			return
+	if me.act in ["air", "wall", "down", "wake"]:
+		_think = maxf(_think, 0.3)
+		if me.act == "air" and _more:
+			_more = false
+			_start(foe, "high")
+		return
+	if MOVES.has(me.act) and not me.done:
+		foe.crouch = _ducks
 		return
 	if _think <= 0.0:
-		_think = randf_range(0.28, 0.6)
+		_think = randf_range(0.45, 0.95)
 		var dice := randf()
-		if gap > 0.68:
-			_plan = "come" if dice < 0.72 else "kick" if dice < 0.8 else "wait"
-		else:
-			_plan = "jab" if dice < 0.26 else "kick" if dice < 0.42 else "sweep" if dice < 0.56 else "rise" if dice < 0.7 else "string" if dice < 0.84 else "back" if dice < 0.92 else "wait"
-		if _plan in ["jab", "string"]:
-			_string = 2 if _plan == "string" else randi() % 2
-			_start(foe, "jab", 0.08)
-		elif MOVES.has(_plan):
-			_start(foe, _plan, {"kick": 0.14, "sweep": 0.2, "rise": 0.18}[_plan])
+		_plan = "high" if dice < 0.24 else "mid" if dice < 0.46 else "low" if dice < 0.7 else "duck" if dice < 0.86 else "wait"
+		if MOVES.has(_plan):
+			_start(foe, _plan, TELL[MOVES[_plan].level])
 			sound.emit("tick")
-	if _plan == "come" and gap > 0.56:
-		foe.walk = -0.9
-	elif _plan == "back":
-		foe.walk = 0.8
+			return
+	foe.crouch = _plan == "duck"
 
 
 ## 앞으로 이만큼(초) 움직이지 못한다. 공격이 닿기 전이면 0이다.
@@ -296,15 +295,17 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 	one.push = move_toward(one.push, 0.0, delta * (1.6 if one.act == "air" else 6.0))
 	one.flash = move_toward(one.flash, 0.0, delta * 4.0)
 	one.ghost = maxf(one.hp, one.ghost - delta * 60.0) if one.hits == 0 else one.ghost
-	if one.act.is_empty() and not one.crouch:
-		one.x += one.walk * WALK * (1.0 if one.walk * _way(one) > 0.0 else 0.75) * delta
+	if _free(one):
+		one.x = move_toward(one.x, -_way(one) * HOME, WALK * delta)
 	if MOVES.has(one.act):
 		var info: Dictionary = MOVES[one.act]
-		if not one.done and one.age >= info.hit:
+		if not one.done and one.age > 0.0:
+			one.x = move_toward(one.x, other.x - _way(one) * CLOSE, LUNGE * delta)
+		if not one.done and one.age > info.hit - HALF:
 			one.done = true
-			if absf(one.x - other.x) <= info.reach:
+			if absf(one.x - other.x) <= REACH:
 				_touch(one, other, info)
-		elif one.age >= info.end:
+		elif one.age > info.end - HALF:
 			_recover(one)
 	elif one.act == "air":
 		one.rise -= FALL * delta
@@ -314,7 +315,7 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 			one.act = "down"
 			one.left = 0.55
 			sound.emit("bonk")
-	elif not one.act.is_empty() and one.left <= 0.0:
+	elif not one.act.is_empty() and one.left < HALF:
 		if one.act == "down" and one.hp > 0.0:
 			one.act = "wake"
 			one.left = 0.3
@@ -330,7 +331,6 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 func _recover(one: Dictionary) -> void:
 	one.act = ""
 	one.age = 0.0
-	one.chain = ""
 	one.hits = 0
 	one.sum = 0.0
 	one.juggled = 0
@@ -360,21 +360,20 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	if other.act in ["down", "wake"]:
 		return
 	var ducking: bool = other.crouch and (_free(other) or other.act == "block")
-	if ducking and info.level == HIGH or other.y > 0.12 and info.level == LOW:
+	if ducking and info.level == HIGH:
+		_open(one, HEAVY)
+		return
+	if other.y > 0.12 and info.level == LOW:
 		return
 	var mine := int(one.index)
-	var guards: bool = (_free(other) and other.walk * _way(other) <= 0.0 or other.act == "block") and ducking == (info.level == LOW)
-	if mine == 0 and other.act != "block":
-		guards = guards and _reads
+	var guards: bool = (_free(other) or other.act == "block") and ducking == (info.level == LOW)
 	var way := _way(one)
-	var at := Vector3((one.x + other.x) / 2.0, GROUND + other.y + SIZE * [0.72, 0.5, 0.14][info.level], 0.2)
+	var at := Vector3((one.x + other.x) / 2.0, GROUND + other.y + SIZE * [0.8, 0.5, 0.1][info.level], 0.2)
 	if guards:
 		other.act = "block"
 		other.left = BLOCK
-		other.push = way * minf(info.push, 1.0) * 0.6
-		one.act = "open"
-		one.age = 0.0
-		one.left = BLOCK + info.open
+		other.push = way * 0.4
+		_open(one, info.open)
 		sound.emit("guard")
 		impact.emit(at, 0.12, Color("cfe6ff"))
 		return
@@ -382,11 +381,12 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	var force: float = info.hurt * SCALE[mini(other.hits, SCALE.size() - 1)]
 	if one.hp < HEALTH * RAGE:
 		force *= 1.15
-	if slack > PUNISH:
+	var counter: bool = MOVES.has(other.act) and slack <= 0.0
+	if slack > 0.0:
 		force *= PUNISH_HURT
 		_note(mine, "딜레이 캐치!", Color("ffe28a"))
 		sound.emit("exact")
-	elif MOVES.has(other.act):
+	elif counter:
 		force *= COUNTER_HURT
 		_note(mine, "카운터!", Color("ff9fb5"))
 	other.hp = maxf(0.0, other.hp - force)
@@ -394,32 +394,38 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	other.sum += force
 	other.flash = 1.0
 	other.age = 0.0
-	other.chain = ""
 	other.push = way * info.push
-	var heavy: bool = info.hurt > 10.0
-	if other.act in ["air", "wall"] or info.has("lift") or other.hp <= 0.0:
+	var heavy: bool = info.level != LOW
+	var lift: float = info.lift[int(counter)]
+	if other.act in ["air", "wall"] or lift > 0.0 or other.hp <= 0.0:
 		# 띄운 상대는 떨어지기 전에 이어서 때릴 수 있다. 몇 번 맞으면 멀리 날아간다.
-		var last: bool = other.juggled >= JUGGLES or info.get("down", false) or other.hp <= 0.0
-		other.rise = info.get("lift", 1.25 - 0.13 * other.juggled) if not last else 1.0
-		other.push = way * (2.4 if last else info.push * 0.8 + 0.15)
+		var last: bool = other.juggled >= JUGGLES or other.hp <= 0.0
+		if other.juggled == 0:
+			_more = mine == 1 and randf() < 0.5
+		other.rise = 1.0 if last else lift if other.juggled == 0 else 1.95 - 0.07 * other.juggled
+		other.push = way * (2.4 if last else 0.35)
 		other.juggled = 9 if last else other.juggled + 1
 		other.act = "air"
-	elif info.get("down", false):
-		other.act = "air"
-		other.rise = 0.9 if info.level == LOW else 1.2
-		other.juggled = 9
 	else:
 		other.act = "hurt"
-		other.left = STAGGER + (0.08 if heavy else 0.0)
-	if info.has("lift"):
+		other.left = info.end - info.hit + info.gain
+	if lift > 0.0:
 		sound.emit("launch")
 	_freeze = 0.1 if heavy else 0.045
 	sound.emit("heavy" if heavy else "punch")
-	impact.emit(at, 0.35 + force * 0.03, Color("ffe28a") if heavy else Color("fff3c8"))
+	impact.emit(at, 0.35 + force * 0.02, COLORS[info.level])
 	if other.hits > 1:
 		_combos[mine].text = "%d히트 %d" % [other.hits, roundi(other.sum)]
 		_combos[mine].set_meta("left", 1.3)
 		_combos[mine].scale = Vector3.ONE * 1.3
+
+
+## 막히거나 헛쳐서 굳는다. late는 막은 쪽이 풀린 뒤에도 더 굳어 있는 시간이다.
+func _open(one: Dictionary, late: float) -> void:
+	one.act = "open"
+	one.age = 0.0
+	one.left = BLOCK + late
+	one.stuck = late
 
 
 func _note(whose: int, text: String, color: Color) -> void:
@@ -459,12 +465,15 @@ func _pose(index: int, delta: float) -> void:
 		reach = -0.5 * smoothstep(-0.2, 0.0, one.age) if one.age < 0.0 else ease(one.age / info.hit, 2.2) if one.age < info.hit else 1.0 - smoothstep(info.hit + 0.08, minf(info.end, info.hit + 0.34), one.age)
 	elif act == "open":
 		reach = 0.55
-	var lean: float = {"jab": 0.12, "cross": 0.22, "hook": 0.36, "kick": -0.42, "rise": -0.12, "sweep": -0.2}.get(act, 0.0) * reach
+	var out := maxf(0.0, reach)
+	# 풍신권과 나락쓸기는 낮게 파고들었다가 치고, 풍신권은 치면서 솟구친다.
+	var lean: float = {"high": 0.3 - 0.45 * out, "mid": 0.34 * reach, "low": -0.22 * out}.get(act, 0.0)
+	var lift := 0.1 * out if act == "high" else 0.0
 	var squash := 1.0
-	var lift: float = {"kick": 0.07, "rise": 0.12}.get(act, 0.0) * maxf(0.0, reach)
-	var low: bool = act == "sweep" or act == "rise" and one.age < info.hit * 0.6 or one.crouch and act in ["", "block"]
-	if low:
-		squash = 0.72
+	if act == "low" or act == "high" and one.age < info.hit * 0.6 or one.crouch and act in ["", "block"]:
+		squash = 0.66 if act == "low" else 0.72
+	elif act == "high":
+		squash = 1.08
 	match act:
 		"open": lean = 0.24 + 0.05 * sin(time * 22.0)
 		"hurt": lean = -0.34
@@ -473,48 +482,48 @@ func _pose(index: int, delta: float) -> void:
 		"air": lean = -1.25 * smoothstep(0.0, 0.16, one.age)
 		"down": lean = -1.5
 		"wake": lean = -1.5 * clampf(one.left / 0.3, 0.0, 1.0)
-		"step": lean = -0.18 * signf(one.push * way) * -1.0
 	var won: bool = not playing and act != "down" and one.hp > 0.0 and clock > 1.0
 	if won:
 		lift = absf(sin(time * 7.0)) * 0.09
 	var root: Node3D = one.root
-	root.position = Vector3(one.x + way * maxf(0.0, reach) * (0.1 if act != "sweep" else 0.03), GROUND + one.y + lift + absf(sin(time * 5.0 + index)) * 0.01, 0.0)
+	root.position = Vector3(one.x + way * out * (0.08 if act != "low" else 0.02), GROUND + one.y + lift + absf(sin(time * 5.0 + index)) * 0.01, 0.0)
 	if one.act in ["air", "down"]:
 		root.position.y += 0.12 * minf(1.0, -lean)
 	root.rotation = Vector3(0, 0, -lean * way)
 	var doll: MeshInstance3D = one.doll
 	var size: Vector3 = one.size
 	doll.scale = doll.scale.lerp(Vector3(size.x * (2.0 - squash) ** 0.5, size.y * squash, size.z * (2.0 - squash) ** 0.5), minf(1.0, delta * 22.0))
-	doll.rotation.y = way * (1.05 - 0.5 * float(act == "hook") * maxf(0.0, reach))
+	# 나락쓸기는 등을 보이며 한 바퀴 돌아 발로 바닥을 쓴다. 맞는 순간 발이 상대 쪽을 지난다.
+	var spin := clampf(one.age / (info.hit * 1.6), -0.15, 1.0) * TAU if act == "low" else 0.0
+	doll.rotation.y = way * (1.05 - 0.5 * float(act == "mid") * out) + spin * way
 	var rage: bool = one.hp < HEALTH * RAGE and one.hp > 0.0 and playing
 	doll.set_instance_shader_parameter("glow", maxf(one.flash * 0.6, (0.16 + 0.12 * sin(time * 9.0)) * float(rage)))
 	var gloves: Array = one.gloves
 	for k in 2:
 		var side := -1.0 if k == 0 else 1.0
 		var at := Vector3(way * 0.2, SIZE * 0.46 * squash + sin(time * 5.0 + k * 1.4) * 0.012, 0.16 * -side)
-		if act == "block" or act.is_empty() and playing and one.walk * way <= 0.0:
+		if act == "block" or act.is_empty() and playing:
 			at = Vector3(way * 0.23, SIZE * 0.6 * squash, 0.09 * -side)
-		elif act == "jab" and k == 1 or act == "cross" and k == 0:
-			at += Vector3(way * reach * 0.27, 0.1 * maxf(0.0, reach), 0.06 * side * reach)
-		elif act == "hook" and k == 1:
-			at += Vector3(way * reach * 0.27, 0.07, -0.18 * (1.0 - absf(reach)))
-		elif act == "rise" and k == 1:
-			at = Vector3(way * (0.16 + 0.18 * maxf(0.0, reach)), SIZE * lerpf(0.2, 1.0, maxf(0.0, reach)), 0.02)
-		elif act == "open" and k == 1:
+		elif act == "high" and k == 0:
+			at = Vector3(way * lerpf(0.1, 0.32, out), SIZE * lerpf(0.16, 1.02, out), 0.16)
+		elif act == "mid" and k == 0:
+			at = Vector3(way * (0.1 + 0.34 * reach), SIZE * lerpf(0.26, 0.66, out), 0.17)
+		elif act == "open" and k == 0:
 			at += Vector3(way * 0.16, -0.12, 0)
 		elif won:
 			at = Vector3(way * 0.06, SIZE * 0.95, 0.24 * -side)
-		gloves[k].position = at
-		gloves[k].rotation = Vector3(-1.1 * maxf(0.0, reach) if act == "rise" and k == 1 else 0.0, way * PI / 2.0, 0)
+		gloves[k].position = at.rotated(Vector3.UP, spin * way)
+		gloves[k].rotation = Vector3({"high": -1.3, "mid": -0.7}.get(act, 0.0) * out if k == 0 else 0.0, way * PI / 2.0 + spin * way, 0)
 	var boot: MeshInstance3D = one.boot
-	boot.visible = act in ["kick", "sweep"] and reach > 0.02
-	boot.position = Vector3(way * (0.1 + 0.36 * reach), SIZE * 0.42 if act == "kick" else 0.02, 0.1)
-	boot.rotation = Vector3(-0.5 if act == "kick" else 0.0, way * PI / 2.0, 0)
-	# 되받아칠 수 있는 동안에는 머리 위에 느낌표를 띄운다.
-	_marks[index].text = "!"
-	_marks[index].visible = playing and act == "open" and one.left > 0.12
+	boot.visible = act == "low" and one.age > 0.0 and one.age < info.hit * 1.6
+	var toe := Vector3(-cos(spin * 0.8) * way, 0, sin(spin * 0.8))
+	boot.position = Vector3(way * 0.06, 0.03, 0.15) + toe * Vector3(0.36, 0, 0.2)
+	boot.rotation = Vector3(0, atan2(toe.x, toe.z), 0)
+	# 되받아칠 수 있는 동안에는 머리 위에 느낌표를 띄운다. 대경직이면 두 개다.
+	_marks[index].text = "!!" if one.stuck == HEAVY else "!"
+	_marks[index].visible = playing and act == "open" and one.left > MOVES.high.hit
 	_marks[index].modulate = Color("ffe28a")
-	_marks[index].position = root.position + Vector3(0, SIZE * 1.22 + 0.03 * sin(time * 20.0), 0.1)
+	_marks[index].position = root.position + Vector3(way * -0.36, SIZE * 1.02 + 0.03 * sin(time * 20.0), 0.1)
 
 
 func view() -> Transform3D:

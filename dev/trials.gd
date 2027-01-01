@@ -113,31 +113,27 @@ func _pilot(kind: String, delta: float) -> void:
 			var trial := machine as FightTrial
 			var me := trial.fighters[0]
 			var foe := trial.fighters[1]
-			var gap: float = foe.x - me.x
 			var slack := FightTrial._slack(foe)
-			if foe.act != "sweep" and trial.has_meta("ducks"):
+			if foe.act != "low" and trial.has_meta("ducks"):
 				trial.remove_meta("ducks")
-			if foe.act == "sweep":
-				# 다리를 걸 때는 앉아서 막는다. 가끔 늦는다.
+			var pick := ""
+			if foe.act == "low" and not foe.done:
+				# 나락쓸기는 앉아서 막는다. 가끔 늦는다.
 				if not trial.has_meta("ducks"):
 					trial.set_meta("ducks", randf() < 0.6)
 				machine.input_move.y = float(trial.get_meta("ducks"))
-			elif slack > 0.12 and gap < 0.66 or foe.act == "air" and gap < 0.6:
-				# 상대가 빈틈을 보이면 되받아친다.
+			elif slack > 0.0 or foe.act == "air":
+				# 상대가 굳으면 되받아치고, 띄우면 이어서 때린다.
 				if _wait_press <= 0.0:
-					_wait_press = randf_range(0.08, 0.2)
-					machine.input_move.y = 1.0 if slack > 0.42 else 0.0
-					machine.input_fire = true
+					_wait_press = randf_range(0.2, 0.4)
+					pick = "high"
 			elif FightTrial.MOVES.has(foe.act):
 				pass
-			elif gap > 0.6:
-				machine.input_move.x = 1.0
 			elif _wait_press <= 0.0:
-				_wait_press = randf_range(0.25, 0.7)
-				if randf() < 0.3:
-					machine.input_move.y = -1.0
-				elif randf() < 0.6:
-					machine.input_fire = true
+				_wait_press = randf_range(0.5, 1.2)
+				pick = ["high", "mid", "low"].pick_random()
+			if pick:
+				machine.input_move = {"high": Vector2.UP, "mid": Vector2.RIGHT, "low": Vector2.LEFT}[pick]
 		"bat":
 			var trial := machine as BatTrial
 			if trial._state == "fly" and trial._swung < 0.0 and trial._age >= trial._travel - trial.SWING + trial.get_meta("late", 0.0):

@@ -2915,6 +2915,7 @@ func _test_trials() -> void:
 		machine.clear_input()
 		await press("back")
 		check(main.current == null, "%s에서 나온다" % kind)
+	await _test_fight()
 	same(Game.coins, 0, "시험장에서는 크레딧을 쓰지 않는다")
 	await _test_trial_tools()
 	Game.save_game()
@@ -2922,6 +2923,59 @@ func _test_trials() -> void:
 	check(await until(func() -> bool: return not Game.practicing and main.hud.title_open(), 4.0), "제목 화면으로 돌아온다")
 	await wait(0.5)
 	same([Game.money, Game.total_dolls, main.machines.keys()], [321.0, 5, ["claw"]], "하던 가게는 그대로다")
+
+
+## 철권: 어떤 기술을 어떻게 막으면 어떤 기술이 딜레이 캐치로 들어가는지 하나하나 해 본다.
+func _test_fight() -> void:
+	await stand_at("fight")
+	await click()
+	var trial: FightTrial = main.machines.fight
+	main.set_physics_process(false)
+	var me := trial.fighters[0]
+	var foe := trial.fighters[1]
+	var ways := {"high": Vector2.UP, "mid": Vector2.RIGHT, "low": Vector2.LEFT}
+	# 상대가 이 기술을 쓰고 나는 서거나 앉아 있다. 마지막은 그 뒤에 확정으로 들어가는 기술이고, null이면 맞는다.
+	for rule: Array in [["high", false, ["high"]], ["mid", false, ["high", "mid", "low"]], ["low", false, null],
+			["high", true, ["high", "mid", "low"]], ["mid", true, null], ["low", true, ["high", "mid", "low"]]]:
+		var sure := []
+		var what := "%s %s" % [trial.MOVES[rule[0]].name, "앉기" if rule[1] else "대기"]
+		for answer: String in ways:
+			trial.playing = true
+			trial.clock = 1.0
+			trial._begin()
+			trial._think = 99.0
+			trial._start(foe, rule[0])
+			trial.input_move = Vector2.DOWN if rule[1] else Vector2.ZERO
+			check(await until(func() -> bool: return foe.act == "open" or me.hp < trial.HEALTH, 1.0), "%s: 기술이 닿는다" % what)
+			same(me.hp < trial.HEALTH, rule[2] == null, "%s: 맞는지" % what)
+			if rule[2] == null:
+				break
+			# 막고 굳은 동안 눌러도 풀리는 순간 나간다.
+			await wait(0.2)
+			trial.input_move = ways[answer]
+			check(await until(func() -> bool: return me.act == answer, 1.0), "%s: %s을 누른다" % [what, answer])
+			trial.input_move = Vector2.ZERO
+			await until(func() -> bool: return me.done, 1.0)
+			if foe.hp < trial.HEALTH:
+				sure.append(answer)
+		if rule[2] != null:
+			same(sure, rule[2], "%s: 딜레이 캐치" % what)
+	# 상대도 같은 규칙으로 되받아친다. 내 풍신권이 막히면 상대의 풍신권만 막을 수 없다.
+	for answer: String in ways:
+		trial.clock = 1.0
+		trial._begin()
+		trial._think = 99.0
+		trial._start(me, "high")
+		trial._ducks = false
+		await until(func() -> bool: return me.act == "open", 1.0)
+		trial._judged = true
+		trial._ask(foe, answer)
+		trial.input_move = Vector2.DOWN if answer == "low" else Vector2.ZERO
+		await until(func() -> bool: return foe.act == answer and foe.done or foe.act == "open", 1.5)
+		same(me.hp < trial.HEALTH, answer == "high", "내 풍신권을 막은 상대의 %s" % trial.MOVES[answer].name)
+	trial.playing = false
+	main.set_physics_process(true)
+	await press("back")
 
 
 ## 시험 도구: 업그레이드와 도감을 한꺼번에 채우고 비우며 여러 지역을 둘러본다.
