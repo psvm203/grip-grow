@@ -30,14 +30,15 @@ const STANCE := {
 const CROUCH := {"hip": Vector3(-0.04, 0.11, 0), "lean": 32.0, "nod": -18.0, "hand_a": Vector3(0.16, -0.07, 0.03), "hand_b": Vector3(0.19, -0.05, 0), "foot_a": Vector3(-0.15, 0.02, 0.09), "heel_a": 30.0, "foot_b": Vector3(0.14, 0, -0.06)}
 const GUARD := {"hip": Vector3(-0.05, 0.27, 0), "lean": -7.0, "turn": 30.0, "nod": 8.0, "hand_a": Vector3(0.18, 0.13, -0.03), "hand_b": Vector3(0.2, 0.15, 0.02)}
 const LOW_GUARD := {"hip": Vector3(-0.07, 0.105, 0), "lean": 28.0, "turn": 26.0, "nod": -6.0, "hand_a": Vector3(0.18, -0.13, 0.0), "hand_b": Vector3(0.2, -0.11, 0), "foot_a": Vector3(-0.16, 0.02, 0.09), "heel_a": 30.0}
-## 배를 맞아 두 팔로 배를 움켜쥐고 웅크린 자세와, 다리를 맞아 비틀거리는 자세.
+## 배를 맞아 두 팔로 배를 움켜쥐고 웅크린 자세.
 const GUT := {"hip": Vector3(-0.1, 0.19, 0), "turn": 30.0, "lean": 70.0, "look": 30.0, "nod": 2.0, "hand_a": Vector3(-0.06, -0.12, -0.05), "hand_b": Vector3(-0.05, -0.12, 0.06), "foot_a": Vector3(-0.18, 0, 0.09), "foot_b": Vector3(0.09, 0, -0.05), "heel_a": 20.0}
-const SHIN_HIT := {"hip": Vector3(-0.03, 0.215, 0), "turn": 60.0, "lean": 30.0, "nod": -20.0, "hand_a": Vector3(0.14, 0.1, 0.12), "hand_b": Vector3(0.05, 0.18, -0.12), "foot_a": Vector3(-0.12, 0, 0.08), "foot_b": Vector3(-0.1, 0.12, -0.08), "heel_b": 50.0}
 ## 기원권을 카운터로 맞으면 배를 움켜쥔 채 무릎을 꿇고, 앞으로 엎어진다.
 const KNEEL := {"hip": Vector3(-0.06, 0.13, 0), "turn": 34.0, "lean": 58.0, "look": 34.0, "nod": 16.0, "hand_a": Vector3(-0.05, -0.12, -0.05), "hand_b": Vector3(-0.04, -0.12, 0.06), "foot_a": Vector3(-0.22, 0.04, 0.08), "foot_b": Vector3(-0.19, 0.04, -0.07), "heel_a": 70.0, "heel_b": 70.0}
 const PRONE := {"hip": Vector3(0.0, 0.1, 0), "turn": 10.0, "twist": 0.0, "lean": 0.0, "look": 60.0, "nod": -30.0, "flip": -72.0, "hand_a": Vector3(0.08, 0.14, 0.1), "hand_b": Vector3(0.06, -0.12, -0.1), "foot_a": Vector3(-0.02, -0.2, 0.08), "foot_b": Vector3(-0.02, -0.18, -0.08), "heel_a": 60.0, "heel_b": 60.0}
 ## 공중에서: 턱이 젖혀지고, 몸이 접혔다가, 등부터 떨어진다.
 const SNAP := {"hip": Vector3(0, 0.3, 0), "turn": 20.0, "lean": -30.0, "nod": -42.0, "flip": 26.0, "hand_a": Vector3(0.14, 0.17, 0.08), "hand_b": Vector3(0.17, 0.14, -0.06), "foot_a": Vector3(0.02, 0.03, 0.09), "foot_b": Vector3(0.16, 0.09, -0.05), "heel_a": 40.0, "heel_b": 20.0}
+## 발목을 쓸려 두 발이 앞으로 들리며 엉덩방아를 찧는다.
+const TRIP := {"hip": Vector3(0.02, 0.2, 0), "turn": 40.0, "lean": 24.0, "nod": -16.0, "flip": 44.0, "hand_a": Vector3(-0.06, 0.16, 0.18), "hand_b": Vector3(0.1, 0.17, -0.16), "foot_a": Vector3(0.18, 0.1, 0.12), "foot_b": Vector3(0.24, 0.02, -0.07), "heel_a": -20.0, "heel_b": -10.0}
 const FOLD := {"hip": Vector3(0, 0.25, 0), "turn": 16.0, "lean": 34.0, "nod": 14.0, "flip": 62.0, "hand_a": Vector3(0.22, 0.06, 0.07), "hand_b": Vector3(0.23, 0.02, -0.06), "foot_a": Vector3(0.24, 0.15, 0.09), "foot_b": Vector3(0.2, 0.06, -0.05)}
 const FLOAT := {"hip": Vector3(0, 0.2, 0), "turn": 18.0, "lean": -14.0, "nod": -24.0, "flip": 80.0, "hand_a": Vector3(0.1, 0.19, 0.1), "hand_b": Vector3(0.15, 0.16, -0.08), "foot_a": Vector3(0.1, 0.02, 0.09), "foot_b": Vector3(0.18, 0.1, -0.05)}
 const LYING := {"hip": Vector3(0, 0.13, 0), "turn": 14.0, "twist": 0.0, "lean": 0.0, "look": 30.0, "nod": -4.0, "flip": 90.0, "hand_a": Vector3(-0.05, 0.1, 0.2), "hand_b": Vector3(-0.05, 0.08, -0.2), "foot_a": Vector3(-0.02, -0.19, 0.1), "foot_b": Vector3(0.1, -0.06, -0.07)}
@@ -157,11 +158,11 @@ func _goal(one: Dictionary) -> Dictionary:
 		"block":
 			return _blend(_merged(LOW_GUARD if one.crouch else GUARD), _merged(CROUCH if one.crouch else {}), smoothstep(0.55, 1.0, part))
 		"hurt":
-			return _blend(_merged(SHIN_HIT if one.blow == FightTrial.LOW else GUT), _merged({}), smoothstep(0.55, 1.0, part))
+			return _blend(_merged(GUT), _merged({}), smoothstep(0.55, 1.0, part))
 		"crumple":
 			return _blend(_merged(GUT), _merged(KNEEL), smoothstep(0.35, 0.9, part))
 		"air":
-			return _blend(_merged(SNAP if one.hits <= 1 else FOLD), _merged(FLOAT), smoothstep(5.0, 15.0, one.age / FRAME))
+			return _blend(_merged(TRIP if one.blow == FightTrial.LOW else SNAP if one.hits <= 1 else FOLD), _merged(FLOAT), smoothstep(5.0, 15.0, one.age / FRAME))
 		"wall":
 			return _merged(SPLAT)
 		"down":

@@ -2995,11 +2995,19 @@ func _test_fight() -> void:
 	trial._ducks = true
 	await until(func() -> bool: return me.done, 1.0)
 	same([foe.act, foe.hp < trial.HEALTH], ["hurt", true], "앉은 상대를 그냥 맞힌 기원권")
-	# 벽꽝과 레이지는 처음에는 없고, 업그레이드를 산 뒤에 나에게만 생긴다.
+	# 나락쓸기는 그냥 맞혀도 넘어뜨린다.
+	for one: Dictionary in [me, foe]:
+		var other := foe if one == me else me
+		trial.clock = 1.0
+		trial._begin()
+		trial._think = 99.0
+		trial._start(one, "low")
+		trial._ducks = false
+		check(await until(func() -> bool: return other.act == "down", 1.5) and not trial._free(one), "나락쓸기에 맞으면 넘어진다")
+	# 벽꽝과 레이지를 상대는 처음부터 쓰고, 나는 업그레이드를 산 뒤부터 쓴다.
 	for bought: bool in [false, true]:
 		if bought:
 			trial.playing = false
-			Game.money = 350.0
 			check(Game.buy("fight_wall") and Game.buy("fight_rage"), "시험장에서 벽꽝과 레이지를 산다")
 			trial.playing = true
 		for victim: Dictionary in [me, foe]:
@@ -3009,7 +3017,7 @@ func _test_fight() -> void:
 			var side := -1.0 if victim == me else 1.0
 			victim.merge({"act": "air", "x": side * 0.8, "y": 0.3, "rise": 1.0, "push": side * 2.4}, true)
 			await until(func() -> bool: return victim.walled or victim.act == "down", 2.0)
-			same(victim.walled, bought and victim == foe, "벽꽝(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if victim == me else "상대"])
+			same(victim.walled, bought or victim == me, "벽꽝(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if victim == me else "상대"])
 		for mine: bool in [true, false]:
 			trial.clock = 1.0
 			trial._begin()
@@ -3020,7 +3028,7 @@ func _test_fight() -> void:
 			trial._start(one, "mid" if mine else "low")
 			trial._ducks = true
 			await until(func() -> bool: return one.done, 1.0)
-			same(roundi(trial.HEALTH - other.hp), (25 if bought else 22) if mine else 15, "레이지(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if mine else "상대"])
+			same(roundi(trial.HEALTH - other.hp), (25 if bought else 22) if mine else 17, "레이지(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if mine else "상대"])
 	trial.playing = false
 	main.set_physics_process(true)
 	await press("back")
@@ -3050,6 +3058,11 @@ func _test_trial_tools() -> void:
 	main.hud.close_windows()
 	tools.upgrades_asked.emit(false)
 	check(await until(func() -> bool: return levels_of.call().max() == 0 and main.machines.size() == Data.KINDS.size() and main.turtle == null, 4.0), "모든 업그레이드 해제")
+	var total := 0.0
+	for info in Data.UPGRADES:
+		for step in int(info.max):
+			total += Data.upgrade_cost(info.id, step) if info.id != "shop" else 0.0
+	check(Game.money >= total, "시험장에서는 모든 업그레이드를 살 만큼 스타가 있다(%s / %s)" % [Data.short(Game.money), Data.short(total)])
 	same(Game.level("shop"), 6, "해제해도 있던 지역에 그대로 있다")
 	await wait(1.6)
 	tools.place_asked.emit(Game.TRIAL_ROOM)

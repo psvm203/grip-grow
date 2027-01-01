@@ -27,11 +27,11 @@ const LIGHT := 12.0 * FRAME
 const HEAVY := 23.0 * FRAME
 ## 기술. 철권8 카즈야의 프레임과 대미지다(https://wavu.wiki/t/Kazuya_movelist). 막혔을 때의 경직만 이 게임의 규칙을 따른다.
 ## hit: 맞는 순간(초), end: 다시 움직일 때까지(초), hurt: 아픈 정도, push: 밀어내는 빠르기, open: 막혔을 때의 경직,
-## gain: 맞혔을 때 상대보다 먼저 움직이는 시간(초), lift: 그냥 맞혔을 때와 카운터로 맞혔을 때 띄우는 빠르기.
+## gain: 맞혔을 때 상대보다 먼저 움직이는 시간(초), lift: 그냥 맞혔을 때와 카운터로 맞혔을 때 띄우는 빠르기. 나락쓸기는 낮게 띄워 바로 넘어뜨린다.
 const MOVES := {
 	"high": {"name": "풍신권", "level": HIGH, "key": NORTH, "hit": 11 * FRAME, "end": 40 * FRAME, "hurt": 20.0, "push": 0.35, "open": LIGHT, "gain": 0.0, "lift": [2.15, 2.15]},
 	"mid": {"name": "기원권", "level": MID, "key": EAST, "hit": 14 * FRAME, "end": 46 * FRAME, "hurt": 22.0, "push": 1.4, "open": HEAVY, "gain": 5 * FRAME, "lift": [0.0, 0.0]},
-	"low": {"name": "나락쓸기", "level": LOW, "key": WEST, "hit": 16 * FRAME, "end": 57 * FRAME, "hurt": 15.0, "push": 0.8, "open": HEAVY, "gain": -3 * FRAME, "lift": [0.0, 1.3]},
+	"low": {"name": "나락쓸기", "level": LOW, "key": WEST, "hit": 16 * FRAME, "end": 57 * FRAME, "hurt": 15.0, "push": 0.8, "open": HEAVY, "gain": 0.0, "lift": [0.8, 1.3]},
 }
 ## 상단, 중단, 하단의 이름과 색. 안내판과 기술을 쓸 때 튀는 불꽃이 같은 색이다.
 const LEVELS: Array[String] = ["상단", "중단", "하단"]
@@ -58,7 +58,7 @@ const SLOW := 0.35
 const SCALE: Array[float] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35]
 const JUGGLES := 3
 const FALL := 5.4
-## 레이지를 산 뒤에는 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다.
+## 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다. 상대는 처음부터, 나는 레이지를 산 뒤부터다.
 const RAGE := 0.25
 
 ## 나와 상대. act: 하고 있는 것(기술 이름, block, open, hurt, crumple, air, wall, down, wake), left: act가 끝날 때까지 남은 시간.
@@ -258,9 +258,9 @@ func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 		sound.emit("throw")
 
 
-## 레이지로 불타오르는지. 업그레이드는 산 사람의 것이라 상대에게는 생기지 않는다.
+## 레이지로 불타오르는지.
 func _raging(one: Dictionary) -> bool:
-	return one.index == 0 and level("fight_rage") > 0 and one.hp < HEALTH * RAGE
+	return (one.index == 1 or level("fight_rage") > 0) and one.hp < HEALTH * RAGE
 
 
 func _way(one: Dictionary) -> float:
@@ -378,7 +378,8 @@ func _recover(one: Dictionary) -> void:
 
 func _keep_apart(me: Dictionary, foe: Dictionary) -> void:
 	for one in fighters:
-		if one.index == 1 and level("fight_wall") > 0 and absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
+		# 상대는 처음부터 나를 벽에 부딪히게 하고, 나는 벽꽝을 산 뒤부터 할 수 있다.
+		if (one.index == 0 or level("fight_wall") > 0) and absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
 			one.walled = true
 			one.act = "wall"
 			one.left = 0.42
@@ -460,7 +461,7 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	else:
 		other.act = "hurt"
 		other.left = info.end - info.hit + info.gain
-	if lift > 0.0:
+	if lift > 1.0:
 		sound.emit("launch")
 	_burst(one, other, at, info, counter)
 	_freeze = 0.13 if info.level == HIGH or counter else 0.1 if heavy else 0.06

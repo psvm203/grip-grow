@@ -1230,7 +1230,17 @@ func practice_at(place: int) -> void:
 	practice_place = place
 	levels.shop = 1 if place == TRIAL_ROOM else place
 	events_enabled = _events_before and place != TRIAL_ROOM
+	_fill_purse()
 	_income_factor = -1.0
+
+
+## 시험장에서는 남은 업그레이드를 모두 살 만큼 스타를 채워 준다.
+func _fill_purse() -> void:
+	var total := 0.0
+	for item in Data.UPGRADES:
+		for step in range(level(item.id), int(item.max)):
+			total += Data.upgrade_cost(item.id, step)
+	money = maxf(money, total)
 
 
 ## 시험장에서 모든 업그레이드를 한꺼번에 끝까지 올리거나 처음으로 되돌린다. 지금 있는 지역은 바꾸지 않는다.
@@ -1240,6 +1250,7 @@ func practice_upgrades(on: bool) -> void:
 	for item in Data.UPGRADES:
 		if item.id != "shop":
 			levels[item.id] = int(item.max) if on else 0
+	_fill_purse()
 	while bag.size() > bag_size():
 		bag.pop_back()
 	_income_factor = -1.0
