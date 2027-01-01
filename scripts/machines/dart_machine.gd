@@ -53,22 +53,17 @@ const START_Z := 1.5
 
 var state := State.SIDE
 var line := Vector2(0.0, 1.0)
-var ammo := 0
 
 var prizes: Array[Prize] = []
 var _way := Vector2(1.0, 1.0)
 var _time := 0.0
 var _reload := 0.0
 var _flight := 0.0
-var _in_attempt := false
-var _settle := 0.0
 var _refill_wait := 0.0
 var _side_bar: MeshInstance3D
 var _high_bar: MeshInstance3D
 var _cross: MeshInstance3D
 var _dart: MeshInstance3D
-## 던진 횟수(0~255에서 돈다).
-var _throws := -1
 ## 사람이 이어서 맞힌 횟수.
 var _run_of_hits := 0
 
@@ -119,10 +114,10 @@ func _make_prize(at: Vector3) -> Prize:
 
 func _apply_levels() -> void:
 	_dart.scale = Vector3.ONE * lerpf(0.9, 1.6, level("dart_size") / 5.0)
-	ammo = mini(ammo, dart_total())
+	ammo = mini(ammo, ammo_total())
 
 
-func dart_total() -> int:
+func ammo_total() -> int:
 	return Data.DART_COUNT[level("dart_count")]
 
 
@@ -137,10 +132,6 @@ func line_speed() -> float:
 
 func reload_time() -> float:
 	return TAKE_OUT * boost("dart_reload")
-
-
-func busy() -> bool:
-	return _in_attempt
 
 
 ## 다발 속 풍선의 자리(기계 기준).
@@ -165,7 +156,7 @@ func _step(delta: float) -> void:
 	match state:
 		State.SIDE:
 			_sweep(0, delta)
-			if input_fire and _reload <= 0.0 and _take():
+			if input_fire and _reload <= 0.0 and load_ammo():
 				state = State.HEIGHT
 				line.y = AREA.position.y
 				_way.y = 1.0
@@ -178,13 +169,7 @@ func _step(delta: float) -> void:
 			_flight -= delta
 			if _flight <= 0.0:
 				_land()
-	if _in_attempt and ammo == 0 and state == State.SIDE and not prizes.any(func(prize: Prize) -> bool: return prize.falling):
-		_settle -= delta
-		if _settle <= 0.0:
-			_in_attempt = false
-			finish_attempt()
-	else:
-		_settle = 0.25
+	_settle_attempt(state == State.SIDE and not prizes.any(func(prize: Prize) -> bool: return prize.falling), delta)
 	_draw(delta)
 
 
@@ -196,22 +181,11 @@ func _sweep(axis: int, delta: float) -> void:
 		_way[axis] = 1.0 if line[axis] <= AREA.position[axis] else -1.0
 
 
-## 다트를 하나 꺼낸다. 남은 다트가 없으면 돈을 낸다.
-func _take() -> bool:
-	if ammo > 0:
-		return true
-	if _in_attempt or not pay():
-		return false
-	_in_attempt = true
-	ammo = dart_total()
-	return true
-
-
 func _throw() -> void:
 	state = State.FLY
 	_flight = FLIGHT
 	ammo -= 1
-	_throws = (_throws + 1) % 256
+	_strokes = (_strokes + 1) % 256
 	sound.emit("shoot")
 
 
@@ -388,8 +362,7 @@ func _load_state(saved: Dictionary) -> void:
 			continue
 		var left := int(list[i][1]) & (1 << BALLOONS[Data.DOLLS[doll].grade]) - 1
 		_hang(prizes[i], doll, left if left > 0 else -1)
-	ammo = clampi(int(saved.get("ammo", 0)), 0, dart_total())
-	_in_attempt = ammo > 0
+	_restore_ammo(saved)
 
 
 # ------------------------------------------------------------------ 함께하기
@@ -397,13 +370,8 @@ func settled() -> bool:
 	return state != State.FLY and not prizes.any(func(prize: Prize) -> bool: return prize.falling) and (ammo > 0 or not _in_attempt)
 
 
-func _round() -> Dictionary:
-	return {"ammo": ammo}
-
-
 func _set_round(saved: Dictionary) -> void:
-	ammo = mini(int(saved.get("ammo", 0)), dart_total())
-	_in_attempt = ammo > 0
+	super(saved)
 	state = State.SIDE
 	_reload = 0.0
 	_run_of_hits = 0
@@ -420,11 +388,6 @@ func _resume(saved: Dictionary) -> void:
 		prize.doll = -1
 		prize.toy.visible = false
 	_load_state(saved)
-
-
-func hand_over() -> Dictionary:
-	_throws = -1
-	return super()
 
 
 func _dropping() -> Array[int]:
@@ -444,12 +407,7 @@ func _clear_dropping() -> void:
 
 
 func strokes() -> int:
-	return maxi(0, _throws) * 2 + int(state == State.HEIGHT)
-
-
-func shots() -> Array[int]:
-	var total := dart_total()
-	return [ammo if _in_attempt else total, total]
+	return maxi(0, _strokes) * 2 + int(state == State.HEIGHT)
 
 
 func _follow(delta: float) -> void:
@@ -481,7 +439,7 @@ func _read_flags(flags: int) -> void:
 
 ## 던진 횟수와 남은 다트, 인형마다 종류(없으면 255)와 남은 풍선(떨어지는 중이면 255)을 보낸다.
 func _write_items(out: StreamPeerBuffer, _full: bool) -> void:
-	out.put_u8(maxi(0, _throws))
+	out.put_u8(maxi(0, _strokes))
 	out.put_u8(ammo)
 	for prize in prizes:
 		out.put_u8(prize.doll if prize.doll >= 0 else 255)
@@ -493,10 +451,10 @@ func _read_items(feed: StreamPeerBuffer) -> void:
 		return
 	var throws := feed.get_u8()
 	ammo = feed.get_u8()
-	if _throws >= 0 and throws != _throws:
+	if _strokes >= 0 and throws != _strokes:
 		state = State.FLY
 		_flight = FLIGHT
-	_throws = throws
+	_strokes = throws
 	for prize in prizes:
 		var doll := feed.get_u8()
 		var left := feed.get_u8()

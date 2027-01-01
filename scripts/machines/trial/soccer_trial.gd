@@ -34,7 +34,6 @@ var _bend := 0.0
 var _keeper_x := 0.0
 var _keeper_y := 0.0
 var _guess := 0.0
-var _saved := false
 var _velocity := Vector3.ZERO
 var _results: Array[int] = []
 var _ball: MeshInstance3D
@@ -87,18 +86,12 @@ func _paint_lamps() -> void:
 		_lamps[i].material_override = Toys.paint([Color("cfc4e2"), Color("ffcf5c")][_results[i]] if i < _results.size() else Color("fffaf6"), 0.5, 0.3)
 
 
-func uses_mouse() -> bool:
-	return true
+func aim_plane() -> Plane:
+	return Plane(Vector3.BACK, GOAL_Z)
 
 
-## 마우스가 가리키는 골대 안의 자리를 겨눈다.
-func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var way := global_basis.inverse() * direction
-	if absf(way.z) > 0.001:
-		var spot := from + way * ((GOAL_Z - from.z) / way.z)
-		input_aim = Vector2(spot.x, spot.y - GROUND)
-		input_aiming = true
+func _aim_at(spot: Vector3) -> Vector2:
+	return Vector2(spot.x, spot.y - GROUND)
 
 
 func _begin() -> void:
@@ -116,7 +109,6 @@ func _ready_ball() -> void:
 	power = 0.0
 	# 판을 시작하며 누르고 있던 단추로는 차지 않는다.
 	_press = false
-	_saved = false
 	_ball.position = SPOT
 	_guess = randf_range(-0.3, 0.3)
 
@@ -196,7 +188,6 @@ func _fly(delta: float) -> void:
 		_score(0, "골대!" if bar else "빗나갔어요", Vector3(-_velocity.x, 0.6, 1.4) if bar else (_to - _from) / _travel)
 		sound.emit("rim" if bar else "bonk")
 	elif at.distance_to(Vector2(_keeper_x, _keeper_y + 0.2)) < CATCH:
-		_saved = true
 		_score(0, "막혔어요!", Vector3(signf(at.x - _keeper_x) * 0.9, 1.1, 1.3))
 		sound.emit("guard")
 		impact.emit(_to, 0.4, Color("cfe6ff"))

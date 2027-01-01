@@ -513,11 +513,7 @@ func _draw_horse() -> void:
 
 ## STOP 단추를 눌렀으면 멈추고, 다른 곳을 눌렀으면 윷을 던진다.
 func click(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var along := (global_basis.inverse() * direction).normalized()
-	var spot := BUTTON + Vector3(0, 0.05, 0)
-	var nearest := from + along * maxf(0.0, (spot - from).dot(along))
-	if nearest.distance_to(spot) < 0.14:
+	if ray_gap(origin, direction, BUTTON + Vector3(0, 0.05, 0)) < 0.14:
 		input_stop = true
 	else:
 		input_fire = true

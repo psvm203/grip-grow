@@ -41,8 +41,8 @@ func _ready() -> void:
 			Game.levels[item.id] = floori(item.max * progress + 0.001)
 	if one:
 		Game.levels[one] = Data.upgrade(one).max
-	if dolls >= 0 and Machine.COUNT_UPGRADE.has(kind):
-		Game.levels[Machine.COUNT_UPGRADE[kind]] = dolls
+	if dolls >= 0 and kind in ["claw", "push", "gun"]:
+		Game.levels[kind + ("_count" if kind == "claw" else "_lines")] = dolls
 	Game.levels["shop"] = shop if shop >= 0 else int(Data.MACHINES[kind].shop)
 	Game.levels["luck"] = luck
 	# 처음 뽑는 귀한 인형이 자주 나오는 것은 빼고 잰다.

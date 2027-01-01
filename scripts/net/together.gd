@@ -230,7 +230,7 @@ func show_look(id: int, look: Dictionary) -> void:
 
 ## by가 0이면 점원이 뽑은 것이다. fresh는 이 가게에서 처음 뽑은 인형인지 나타낸다.
 func show_win(key: String, doll: int, by: int, fresh: bool) -> void:
-	if not has_machine(key):
+	if by == Net.my_id() or not has_machine(key):
 		return
 	game.celebrate(game.machines[key])
 	Sfx.play("win", -14.0)
@@ -300,7 +300,9 @@ func show_turtle(place: Vector2, yaw: float) -> void:
 
 # ------------------------------------------------------------------ 크레딧 던지기
 ## 친구가 던진 크레딧. 누가 맞았는지는 던진 사람이 알려 준다(show_hit).
-func show_throw(from: Vector3, speed: Vector3) -> void:
+func show_throw(by: int, from: Vector3, speed: Vector3) -> void:
+	if by == Net.my_id():
+		return
 	var thrown := ThrownCredit.create(from, speed)
 	thrown.water = game.shop.water
 	thrown.sunk = func(at: Vector3) -> void: game.lake.drop(1, at)

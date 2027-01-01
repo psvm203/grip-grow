@@ -10,20 +10,16 @@ const CLERK_MUZZLE := Vector2(1.2, 1.42)
 const COCK := 0.28
 
 var aim := Vector2(0.0, 1.6)
-var ammo := 0
 var corks: Array[Dictionary] = []
 
 ## 다음 발을 쏠 수 있을 때까지 남은 시간과, 코르크를 다 써서 장전하는 중인지.
 var _reload := 0.0
 var _loading := false
-var _settle := 0.0
 var _time := 0.0
-var _in_attempt := false
 var _gun: Node3D
 var _cross: Node3D
 var _recoil := 0.0
-## 지금까지 쏜 횟수(0~255에서 돈다)와, 따라 보여 줄 때 겨누는 곳.
-var _shots := -1
+## 따라 보여 줄 때 겨누는 곳.
 var _point := Vector2(0.0, 1.6)
 
 
@@ -48,7 +44,7 @@ func _build_tool() -> void:
 	_cross.add_child(sight)
 
 
-func cork_total() -> int:
+func ammo_total() -> int:
 	return Data.CORK_COUNT[level("gun_count")]
 
 
@@ -65,22 +61,10 @@ func reload_time() -> float:
 	return 2.4 * boost("gun_reload")
 
 
-func sway_size() -> float:
-	return 0.065 * boost("gun_steady")
-
-
-func shot_power() -> float:
-	return boost("gun_power")
-
-
-func busy() -> bool:
-	return _in_attempt
-
-
 ## 흔들림을 포함해 실제로 겨누고 있는 곳(선반 앞면 기준).
 func sight() -> Vector2:
 	var sway := Vector2(sin(_time * 1.7) + 0.6 * sin(_time * 3.1 + 1.0), cos(_time * 1.3 + 0.5) + 0.6 * sin(_time * 2.7))
-	return aim + sway * sway_size() * 0.7
+	return aim + sway * 0.0455 * boost("gun_steady")
 
 
 func muzzle() -> Vector2:
@@ -111,13 +95,7 @@ func _step_tool(delta: float) -> void:
 	if input_fire and _reload <= 0.0:
 		_shoot()
 	_step_corks(delta)
-	if _in_attempt and ammo == 0 and corks.is_empty() and not toys_moving():
-		_settle -= delta
-		if _settle <= 0.0:
-			_in_attempt = false
-			finish_attempt()
-	else:
-		_settle = 0.25
+	_settle_attempt(corks.is_empty() and not toys_moving(), delta)
 	_draw_gun(sight())
 
 
@@ -131,15 +109,12 @@ func _draw_gun(point: Vector2) -> void:
 
 
 func _shoot() -> void:
-	if ammo <= 0:
-		if _in_attempt or not pay():
-			return
-		_in_attempt = true
-		ammo = cork_total()
+	if not load_ammo():
+		return
 	ammo -= 1
 	_loading = ammo == 0
 	_reload = reload_time() if _loading else COCK
-	_shots = (_shots + 1) % 256
+	_strokes = (_strokes + 1) % 256
 	_fire(sight())
 	sound.emit("shoot")
 
@@ -222,7 +197,7 @@ func _strike(toy: Toy, at: Vector3, power: float) -> void:
 	var center := toy_center(toy)
 	var rel := clampf((at.y - center.y) / (size * 0.5), -1.0, 1.0)
 	var side := clampf((at.x - center.x) / (radius + cork_radius()), -1.0, 1.0)
-	var force := shot_power() * power * (1.0 - 0.45 * absf(side)) / weight(toy)
+	var force := boost("gun_power") * power * (1.0 - 0.45 * absf(side)) / weight(toy)
 	toy.yaw_goal += side * 0.7 * power
 	if rel > 0.1:
 		# 윗부분: 크게 기운다.
@@ -263,30 +238,13 @@ func view() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 1.95, 3.35)).looking_at(Vector3(0, 1.66, 0))
 
 
-func _save_state() -> Dictionary:
-	var result := super()
-	result.ammo = int(_player_round().get("ammo", 0))
-	return result
-
-
-func _load_state(state: Dictionary) -> void:
-	super(state)
-	ammo = clampi(int(state.get("ammo", 0)), 0, cork_total())
-	_in_attempt = ammo > 0
-
-
 ## 코르크가 남아 있어도 날아가는 것이 없으면 다음 사람이 이어서 쏠 수 있다.
 func settled() -> bool:
 	return corks.is_empty() and not toys_moving() and (ammo > 0 or not _in_attempt)
 
 
-func _round() -> Dictionary:
-	return {"ammo": ammo}
-
-
 func _set_round(saved: Dictionary) -> void:
-	ammo = mini(int(saved.get("ammo", 0)), cork_total())
-	_in_attempt = ammo > 0
+	super(saved)
 	_reload = 0.0
 	_loading = false
 	_clear_corks()
@@ -296,21 +254,15 @@ func grips() -> Array[Vector3]:
 	return [_gun.transform * Vector3(-0.09, -0.04, 0.0), _gun.transform * Vector3(0.07, -0.1, 0.24)]
 
 
-func strokes() -> int:
-	return _shots
-
-
 func _resume(state: Dictionary) -> void:
 	super(state)
 	aim = _point
-	ammo = clampi(int(state.get("ammo", ammo)), 0, cork_total())
-	_in_attempt = ammo > 0
+	_restore_ammo(state, ammo)
 	_clear_corks()
 
 
 func hand_over() -> Dictionary:
 	_point = sight()
-	_shots = -1
 	_clear_corks()
 	return super()
 
@@ -323,17 +275,17 @@ func _clear_corks() -> void:
 
 ## 쏜 횟수와 남은 코르크를 함께 보낸다.
 func _write_items(out: StreamPeerBuffer, full: bool) -> void:
-	out.put_u8(maxi(0, _shots))
+	out.put_u8(maxi(0, _strokes))
 	out.put_u8(ammo)
 	super(out, full)
 
 
 func _read_items(feed: StreamPeerBuffer) -> void:
-	var shots := feed.get_u8()
+	var strokes_now := feed.get_u8()
 	ammo = feed.get_u8()
-	if _shots >= 0 and shots != _shots:
+	if _strokes >= 0 and strokes_now != _strokes:
 		_fire(Vector2(_tool_to[0], _tool_to[1]))
-	_shots = shots
+	_strokes = strokes_now
 	super(feed)
 
 
@@ -354,8 +306,9 @@ func _draw(delta: float) -> void:
 
 
 func shots() -> Array[int]:
-	var total := cork_total()
-	return [ammo if _in_attempt or _loading else total, total]
+	if _loading:
+		return [ammo, ammo_total()]
+	return super()
 
 
 ## 다 쏜 코르크를 장전하는 중인지.
@@ -363,16 +316,6 @@ func is_loading() -> bool:
 	return _loading
 
 
-func uses_mouse() -> bool:
-	return true
-
-
-## 화면의 마우스 위치를 선반 앞면의 조준점으로 바꾼다.
-func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var along := global_basis.inverse() * direction
-	if absf(along.z) < 0.001:
-		return
-	var hit := from + along * ((SHELF_FRONT + 0.03 - from.z) / along.z)
-	input_aim = Vector2(hit.x, hit.y)
-	input_aiming = true
+## 선반의 앞면을 겨눈다.
+func aim_plane() -> Plane:
+	return Plane(Vector3.BACK, SHELF_FRONT + 0.03)

@@ -14,9 +14,6 @@ signal impact(at: Vector3, power: float, color: Color)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
 signal won(doll: int, boxed: bool)
 
-const CABINETS := {"claw": "claw", "push": "pusher", "dart": "dart", "gun": "gun", "clip": "clip", "yut": "yut", "bowl": "bowl", "hoop": "hoop"}
-## 안에 들어가는 인형 수를 늘리는 업그레이드. 나머지 기계는 늘 10개다.
-const COUNT_UPGRADE := {"claw": "claw_count", "push": "push_lines", "gun": "gun_lines"}
 const TRAY_AT := Vector3(-0.66, 0.24, 1.13)
 const TRAY_SHOWN := 5
 ## 기계 안 공간(미터)
@@ -67,6 +64,13 @@ var wins := 0
 ## 이어서 성공한 횟수.
 var streak := 0
 var _attempt_wins := 0
+## 1크레딧으로 여러 번 쏘거나 던지는 기계(사격, 다트, 볼링, 농구)에 남은 수.
+var ammo := 0
+## 돈을 낸 판을 아직 마치지 않았는지와, 다 쏜 뒤 마칠 때까지 남은 시간.
+var _in_attempt := false
+var _settle := 0.0
+## 쏘거나 던지거나 누른 횟수(0~255에서 돈다). 따라 보여 줄 때 -1이면 아직 받지 못했다.
+var _strokes := -1
 var _tray_nodes: Array[MeshInstance3D] = []
 var _tray_label: Label3D
 var _bot: MachineBot
@@ -118,7 +122,7 @@ static func info(kind_name: String) -> Dictionary:
 
 func _ready() -> void:
 	_read_levels()
-	var cabinet := Toys.make("machines/%s_cabinet" % CABINETS[kind] if CABINETS.has(kind) else "tests/cabinet")
+	var cabinet := Toys.make("tests/cabinet" if self is TrialMachine else "machines/%s_cabinet" % ("pusher" if kind == "push" else kind))
 	cabinet.set_instance_shader_parameter("hue", hue)
 	add_child(cabinet)
 	_build_glass()
@@ -356,6 +360,33 @@ func finish_attempt() -> void:
 	attempt_ended.emit(_attempt_wins)
 
 
+## 남은 것이 없으면 돈을 내고 한 판에 쏠 만큼 채운다. 쏠 것이 없으면 false.
+func load_ammo() -> bool:
+	if ammo > 0:
+		return true
+	if _in_attempt or not pay():
+		return false
+	_in_attempt = true
+	ammo = ammo_total()
+	return true
+
+
+## 다 쏜 뒤 기계 안이 잠잠해지면 판을 마친다.
+func _settle_attempt(calm: bool, delta: float) -> void:
+	if not (_in_attempt and ammo == 0 and calm):
+		_settle = 0.25
+		return
+	_settle -= delta
+	if _settle <= 0.0:
+		_in_attempt = false
+		finish_attempt()
+
+
+func _restore_ammo(saved: Dictionary, otherwise := 0) -> void:
+	ammo = clampi(int(saved.get("ammo", otherwise)), 0, ammo_total())
+	_in_attempt = ammo > 0
+
+
 ## 사람이 직접 조작해 해낸 일을 미션에 알린다. value는 이어서 해낸 횟수처럼 그대로 적을 값이다.
 func trick(type: String, value := -1) -> void:
 	if played and not mirror:
@@ -428,6 +459,7 @@ func take_over(state: Dictionary) -> void:
 func hand_over() -> Dictionary:
 	var state := _save_state()
 	mirror = true
+	_strokes = -1
 	clear_input()
 	_glides.clear()
 	_tool_time = 1.0
@@ -559,13 +591,13 @@ func _dropping() -> Array[int]: return []
 ## 그 인형들을 세지 않고 치운다.
 func _clear_dropping() -> void: pass
 ## 돈을 내고 아직 끝내지 않은 판. 남은 코르크처럼 자리를 떠나도 남아 있는 것만 적는다.
-func _round() -> Dictionary: return {}
+func _round() -> Dictionary: return {"ammo": ammo}
 ## 하던 판을 바로 그만두고 적어 둔 판으로 바꾼다. 비어 있으면 새 판을 기다린다.
-func _set_round(_saved: Dictionary) -> void: pass
+func _set_round(saved: Dictionary) -> void: _restore_ammo(saved)
 ## 점원이 [왼손, 오른손]을 얹는 자리.
 func grips() -> Array[Vector3]: return [Vector3(-0.12, 0.98, 1.12), BUTTON_AT]
-## 단추를 누르거나 던진 횟수. 점원이 이 수가 바뀔 때마다 손을 놀린다.
-func strokes() -> int: return 1 if busy() else 0
+## 점원은 이 수가 바뀔 때마다 손을 놀린다.
+func strokes() -> int: return _strokes
 ## 기계가 하는 일을 나타내는 숫자(0~255).
 func _flags() -> int: return 0
 func _read_flags(_flags_now: int) -> void: pass
@@ -591,18 +623,43 @@ func _layout_changed() -> void: pass
 func _save_state() -> Dictionary: return {}
 func _load_state(_state: Dictionary) -> void: pass
 func refill(_instant := false) -> void: pass
-func busy() -> bool: return false
-## 마우스로 조준하는 기계인지.
-func uses_mouse() -> bool: return false
-## 화면의 마우스 위치에서 뻗은 선으로 조준한다.
-func aim_from_ray(_origin: Vector3, _direction: Vector3) -> void: pass
+func busy() -> bool: return _in_attempt
+## 1회에 쏘거나 던지는 수. 세지 않는 기계는 0이다.
+func ammo_total() -> int: return 0
+## 마우스로 겨누는 평면(기계 기준). 마우스로 겨누지 않는 기계는 비어 있다.
+func aim_plane() -> Plane: return Plane()
+## 그 평면 위의 한 점을 겨눈 곳(input_aim)으로 바꾼다.
+func _aim_at(spot: Vector3) -> Vector2: return Vector2(spot.x, spot.y)
 ## 손으로 움직이는 레버와 봉에 흐르는 시간. 피버 타임에는 두 배로 빠르지만, 맞추기 어려울 만큼 빨라지지는 않는다.
 static func hand_time(delta: float, speed: float) -> float:
 	return delta * clampf(HAND_LIMIT / speed, 1.0, Game.rush())
 
 
 ## 이번 판에 [남은, 전체] 코르크나 공의 수. 세지 않는 기계는 비어 있다.
-func shots() -> Array[int]: return []
+func shots() -> Array[int]:
+	var total := ammo_total()
+	if total == 0:
+		return []
+	return [ammo if _in_attempt else total, total]
+
+
+func uses_mouse() -> bool:
+	return aim_plane() != Plane()
+
+
+## 화면의 마우스 위치에서 뻗은 선으로 조준한다.
+func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
+	var spot: Variant = aim_plane().intersects_ray(to_local(origin), global_basis.inverse() * direction)
+	if spot != null:
+		input_aim = _aim_at(spot)
+		input_aiming = true
+
+
+## 카메라에서 뻗은 선이 기계 안의 한 점을 비켜 가는 거리.
+func ray_gap(origin: Vector3, direction: Vector3, spot: Vector3) -> float:
+	var from := to_local(origin)
+	var along := (global_basis.inverse() * direction).normalized()
+	return spot.distance_to(from + along * maxf(0.0, (spot - from).dot(along)))
 
 
 ## 확대해서 보는 동안 화면을 클릭했다. 어디를 눌렀는지 알 수 있게 카메라에서 뻗은 선을 함께 받는다.

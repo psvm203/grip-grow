@@ -818,6 +818,10 @@ func grips() -> Array[Vector3]:
 	return [_stick.transform * STICK_TOP, BUTTON_AT]
 
 
+func strokes() -> int:
+	return int(busy())
+
+
 func _flags() -> int:
 	return state | (8 if not _held.is_empty() else 0) | (16 if _upset > 0.0 else 0) | (32 if _glad > 0.0 else 0)
 

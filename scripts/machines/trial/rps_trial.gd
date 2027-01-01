@@ -51,11 +51,8 @@ func _call() -> void:
 
 func click(origin: Vector3, direction: Vector3) -> void:
 	input_fire = true
-	var from := to_local(origin)
-	var way := global_basis.inverse() * direction
 	for i in 3:
-		var to := _picks[i].position - from
-		if playing and (to - way * to.dot(way)).length() < 0.24:
+		if playing and ray_gap(origin, direction, _picks[i].position) < 0.24:
 			_choose(i)
 
 

@@ -30,13 +30,11 @@ var _time := 0.0
 var _cool := 0.0
 ## 다음 인형을 걸 때까지 남은 시간.
 var _stock_wait := 0.0
-var _in_attempt := false
 var _ring: Node3D
 var _arrow: MeshInstance3D
 var _zone: MeshInstance3D
 var _arrow_kick := 0.0
-## 누른 횟수(0~255에서 돈다)와, 따라 보여 줄 때 고리가 앞서거나 뒤처진 각도.
-var _presses := -1
+## 따라 보여 줄 때 고리가 앞서거나 뒤처진 각도.
 var _lag := 0.0
 
 
@@ -102,10 +100,6 @@ func loosen() -> float:
 	return 0.14 * boost("clip_loose")
 
 
-func busy() -> bool:
-	return _in_attempt
-
-
 ## 시간에 따라 빨라졌다 느려진다. 피버 타임에도 맞추기 어렵지 않게 같은 빠르기로 돈다.
 func ring_speed() -> float:
 	return SPEED * (1.0 + 0.35 * sin(_time * 0.9) + 0.12 * sin(_time * 2.3))
@@ -168,7 +162,7 @@ func _draw(delta: float) -> void:
 ## 화살표에 가까운 빨래집게를 골라 벌린다. 얼마나 맞았는지는 소리와 벌어진 모양으로 알 수 있다.
 func _press() -> void:
 	_in_attempt = true
-	_presses = (_presses + 1) % 256
+	_strokes = (_strokes + 1) % 256
 	_cool = 0.8
 	_arrow_kick = 1.0
 	var order: Array[Dictionary] = []
@@ -288,7 +282,6 @@ func _resume(state: Dictionary) -> void:
 func hand_over() -> Dictionary:
 	_in_attempt = false
 	_lag = 0.0
-	_presses = -1
 	return super()
 
 
@@ -308,20 +301,12 @@ func _clear_dropping() -> void:
 			pin.toy.visible = false
 
 
-func _set_round(_saved: Dictionary) -> void:
-	_in_attempt = false
-
-
-func strokes() -> int:
-	return _presses
-
-
 ## 각도와 시간, 누른 횟수, 빨래집게마다 인형 종류(없으면 255)와 벌어진 정도(떨어지는 중이면 255)를 보낸다.
 func write_net(_full: bool) -> PackedByteArray:
 	var out := StreamPeerBuffer.new()
 	out.put_half(angle)
 	out.put_float(_time)
-	out.put_u8(maxi(0, _presses))
+	out.put_u8(maxi(0, _strokes))
 	for pin in pins:
 		out.put_u8(pin.doll if pin.doll >= 0 else 255)
 		out.put_u8(255 if pin.falling else roundi(clampf(pin.open, 0.0, 1.0) * 254.0))
@@ -341,9 +326,9 @@ func read_net(data: PackedByteArray) -> void:
 	if absf(time - _time) > 0.1:
 		_time = time
 	var presses := feed.get_u8()
-	if _presses >= 0 and presses != _presses:
+	if _strokes >= 0 and presses != _strokes:
 		_arrow_kick = 1.0
-	_presses = presses
+	_strokes = presses
 	for pin in pins:
 		var doll := feed.get_u8()
 		var open := feed.get_u8()

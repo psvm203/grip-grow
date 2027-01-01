@@ -552,7 +552,7 @@ func _check_selling() -> void:
 	same(await see(1, "Game.bag.size()"), 0, "판 인형은 가방에서 사라진다")
 	# 가지고 있지 않은 인형은 팔 수 없다.
 	money = Game.money
-	await see(1, "Net.ask_sell(5, Vector3(0, 0, 0), 0.0)")
+	await see(1, "Net.sell(5, Vector3(0, 0, 0), 0.0)")
 	await wait(0.2)
 	same(Game.money, money, "없는 인형은 팔리지 않는다")
 

@@ -506,6 +506,18 @@ func _tell(call: Callable, values: Array) -> void:
 		callv("rpc_id", [id, call.get_method()] + values)
 
 
+## 방 주인과 손님들의 화면에 같은 일을 보여 준다. what은 Together의 show_ 함수다.
+func _show(what: String, values: Array) -> void:
+	_tell(_shown, [what, values])
+	_shown(what, values)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _shown(what: String, values: Array) -> void:
+	if stage:
+		stage.callv("show_" + what, values)
+
+
 # ------------------------------------------------------------------ 공유하는 상태
 ## 지난번에 보낸 뒤로 바뀐 것만 보낸다.
 func sync() -> void:
@@ -549,10 +561,6 @@ func ask_cell(index: int, field: String, value: int) -> void:
 func ask_doll(key: String) -> void:
 	asked += 1
 	_take.rpc_id(HOST_ID, key)
-
-
-func ask_sell(doll: int, from: Vector3, hurry: float) -> void:
-	_sell.rpc_id(HOST_ID, doll, from, hurry)
 
 
 ## 기계를 쓰겠다고 한다. 결과는 claimed로 알려 준다.
@@ -614,11 +622,9 @@ func _count_win(key: String, doll: int, by: int) -> void:
 	if by > 0 and people.size() > 1:
 		_tell(_score, [by, int(people[by].won) + copies])
 		_set_score(by, int(people[by].won) + copies)
-	_tell(_won, [key, doll, by, fresh])
+	_show("win", [key, doll, by, fresh])
 	if by > 0:
 		Game.warm_up()
-	if by != HOST_ID and stage:
-		stage.show_win(key, doll, by, fresh)
 
 
 ## 사람이 기계로 솜씨를 보였다. value가 0 이상이면 이어서 해낸 횟수, 아니면 한 번 더 해낸 것이다.
@@ -636,9 +642,15 @@ func _count_trick(type: String, value: int, by: int) -> void:
 		Game.reach_mission(type, value, by)
 
 
-## reward는 팔면서 마친 미션의 보상이다.
-func tell_sale(doll: int, from: Vector3, price: float, reward: float, hurry: float, by: int, wanted: bool) -> void:
-	_tell(_sold, [doll, from, price, reward, hurry, by, wanted])
+## 인형을 팔고 그 모습을 모두에게 보여 준다. 거북이 직원이 팔면 by가 0이다.
+func sell(doll: int, from: Vector3, hurry: float, by := HOST_ID) -> void:
+	if role == Role.GUEST:
+		_sell.rpc_id(HOST_ID, doll, from, hurry)
+		return
+	var wanted := Game.is_wanted(doll)
+	var price := Game.sell(doll)
+	# 마지막 값은 팔면서 마친 미션의 보상과 손님의 주문이었는지다.
+	_show("sale", [doll, from, price, Game.sale_reward, hurry, by, wanted])
 
 
 ## 숨은 인형을 찾았다.
@@ -682,8 +694,8 @@ func send_turtle(place: Vector2, yaw: float) -> void:
 func throw_credit(from: Vector3, speed: Vector3) -> void:
 	if role == Role.GUEST:
 		_throw.rpc_id(HOST_ID, from, speed)
-	elif role == Role.HOST:
-		_tell(_thrown, [HOST_ID, from, speed])
+	else:
+		_show("throw", [HOST_ID, from, speed])
 
 
 ## 내가 던진 크레딧에 누가 맞았다. what은 맞은 것의 이름(사람은 번호), line은 맞은 쪽이 할 말의 번호다.
@@ -697,9 +709,7 @@ func hit(what: String, line: int) -> void:
 func _pass_hit(what: String, line: int, by: int) -> void:
 	if what == "water" and stage:
 		line = stage.count_drop()
-	_tell(_struck, [what, line, by])
-	if stage:
-		stage.show_hit(what, line, by)
+	_show("hit", [what, line, by])
 
 
 func send_pose(place: Vector3, yaw: float, working: bool) -> void:
@@ -713,8 +723,8 @@ func send_pose(place: Vector3, yaw: float, working: bool) -> void:
 func send_look(look: Dictionary) -> void:
 	if role == Role.GUEST:
 		_look.rpc_id(HOST_ID, look)
-	elif role == Role.HOST:
-		_tell(_friend_look, [HOST_ID, look])
+	else:
+		_show("look", [HOST_ID, look])
 
 
 ## 기계를 맡은 점원을 응원한다. 기계는 방 주인의 게임에서 움직인다.
@@ -722,41 +732,23 @@ func cheer(key: String) -> void:
 	if role == Role.GUEST:
 		_cheer.rpc_id(HOST_ID, key)
 	else:
-		_pass_cheer(key)
-
-
-func _pass_cheer(key: String) -> void:
-	_tell(_cheered, [key])
-	if stage:
-		stage.show_cheer(key)
+		_show("cheer", [key])
 
 
 ## 함께하는 사람을 톡 건드려 인사한다.
 func wave(to: int) -> void:
 	if role == Role.GUEST:
 		_wave.rpc_id(HOST_ID, to)
-	elif role == Role.HOST:
-		_pass_wave(HOST_ID, to)
-
-
-func _pass_wave(from: int, to: int) -> void:
-	_tell(_waved, [from, to])
-	if stage:
-		stage.show_wave(from, to)
+	else:
+		_show("wave", [HOST_ID, to])
 
 
 ## 세게 달려가 다른 사람과 부딪쳤다. push는 상대가 날아가는 속도다.
 func bump(to: int, push: Vector3) -> void:
 	if role == Role.GUEST:
 		_bump.rpc_id(HOST_ID, to, push)
-	elif role == Role.HOST:
-		_pass_bump(HOST_ID, to, push)
-
-
-func _pass_bump(from: int, to: int, push: Vector3) -> void:
-	_tell(_bumped, [from, to, push])
-	if stage:
-		stage.show_bump(from, to, push)
+	else:
+		_show("bump", [HOST_ID, to, push])
 
 
 ## 소품에서 나온 스타를 받는다. 금액은 방 주인이 정한다.
@@ -795,7 +787,7 @@ func _pass_feed(key: String, data: PackedByteArray, from: int) -> void:
 		if id == from:
 			continue
 		if id != HOST_ID:
-			_friend_feed.rpc_id(id, key, data)
+			_shown.rpc_id(id, "feed", [key, data])
 		elif stage:
 			stage.show_feed(key, data)
 
@@ -902,13 +894,7 @@ func _sell(doll: int, from: Vector3, hurry: float) -> void:
 	if place < 0:
 		return
 	bag.remove_at(place)
-	from = _inside(from)
-	hurry = clampf(hurry, 0.0, 1.0) if is_finite(hurry) else 0.0
-	var wanted := Game.is_wanted(doll)
-	var price := Game.sell(doll)
-	if stage:
-		stage.show_sale(doll, from, price, Game.sale_reward, hurry, id, wanted)
-	tell_sale(doll, from, price, Game.sale_reward, hurry, id, wanted)
+	sell(doll, _inside(from), clampf(hurry, 0.0, 1.0) if is_finite(hurry) else 0.0, id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -986,13 +972,8 @@ func _want_machines() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _look(look: Dictionary) -> void:
 	var id := _asker()
-	if id == 0 or not _is_plain(look, 0):
-		return
-	if stage:
-		stage.show_look(id, look)
-	for other: int in _members:
-		if other != id:
-			_friend_look.rpc_id(other, id, look)
+	if id and _is_plain(look, 0):
+		_show("look", [id, look])
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
@@ -1137,18 +1118,6 @@ func _score(id: int, won: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _won(key: String, doll: int, by: int, fresh: bool) -> void:
-	if role == Role.GUEST and by != my_id() and stage:
-		stage.show_win(key, doll, by, fresh)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _sold(doll: int, from: Vector3, price: float, reward: float, hurry: float, by: int, wanted: bool) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_sale(doll, from, price, reward, hurry, by, wanted)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _found(id: int, by: int, doll: int, fresh: bool, bagged: bool) -> void:
 	if role != Role.GUEST:
 		return
@@ -1174,19 +1143,8 @@ func _restyle(style: Dictionary) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _throw(from: Vector3, speed: Vector3) -> void:
 	var id := _asker()
-	if id == 0 or not from.is_finite() or not speed.is_finite():
-		return
-	from = _inside(from)
-	speed = speed.limit_length(ThrownCredit.SPEED * 2.0)
-	if stage:
-		stage.show_throw(from, speed)
-	_tell(_thrown, [id, from, speed])
-
-
-@rpc("authority", "call_remote", "reliable")
-func _thrown(by: int, from: Vector3, speed: Vector3) -> void:
-	if role == Role.GUEST and by != my_id() and stage:
-		stage.show_throw(from, speed)
+	if id and from.is_finite() and speed.is_finite():
+		_show("throw", [id, _inside(from), speed.limit_length(ThrownCredit.SPEED * 2.0)])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1196,48 +1154,24 @@ func _hit(what: String, line: int) -> void:
 		_pass_hit(what, absi(line) % 1000, id)
 
 
-@rpc("authority", "call_remote", "reliable")
-func _struck(what: String, line: int, by: int) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_hit(what, line, by)
-
-
 @rpc("any_peer", "call_remote", "reliable")
 func _cheer(key: String) -> void:
 	if _asker() and stage and stage.has_clerk(key):
-		_pass_cheer(key)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _cheered(key: String) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_cheer(key)
+		_show("cheer", [key])
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _wave(to: int) -> void:
 	var id := _asker()
 	if id and people.has(to) and to != id:
-		_pass_wave(id, to)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _waved(from: int, to: int) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_wave(from, to)
+		_show("wave", [id, to])
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _bump(to: int, push: Vector3) -> void:
 	var id := _asker()
 	if id and people.has(to) and to != id and push.is_finite():
-		_pass_bump(id, to, push.limit_length(Player.FARTHEST_PUSH))
-
-
-@rpc("authority", "call_remote", "reliable")
-func _bumped(from: int, to: int, push: Vector3) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_bump(from, to, push)
+		_show("bump", [id, to, push.limit_length(Player.FARTHEST_PUSH)])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1247,12 +1181,6 @@ func _tip() -> void:
 	if id and Time.get_ticks_msec() - _tipped.get(id, -TIP_MSEC) >= TIP_MSEC:
 		_tipped[id] = Time.get_ticks_msec()
 		Game.take_tip()
-
-
-@rpc("authority", "call_remote", "reliable")
-func _friend_look(id: int, look: Dictionary) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_look(id, look)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
@@ -1265,9 +1193,3 @@ func _friend_pose(id: int, place: Vector3, yaw: float, working: bool) -> void:
 func _friend_machine(key: String, data: PackedByteArray) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_machine(key, data)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _friend_feed(key: String, data: PackedByteArray) -> void:
-	if role == Role.GUEST and stage:
-		stage.show_feed(key, data)

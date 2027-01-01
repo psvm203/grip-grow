@@ -40,7 +40,6 @@ const HOP_TIME := 0.45
 var aim := 0.0
 ## 모은 힘(0~1). 모으는 중이 아니면 -1.
 var charge := -1.0
-var ammo := 0
 ## 골대에 앉은 인형과 지금까지 넣은 골. 옮겨 앉는 중이면 rider는 이미 새 인형이다.
 var rider := -1
 var goals := 0
@@ -52,8 +51,6 @@ var _in_a_row := 0
 var _phase := 0.0
 var _charge_clock := 0.0
 var _reload := 0.0
-var _settle := 0.0
-var _in_attempt := false
 var _balls: Array[Dictionary] = []
 var _falls: Array[Dictionary] = []
 var _hop := 1.0
@@ -67,8 +64,7 @@ var _shake := 0.0
 var _wobble := 0.0
 ## 마지막으로 던진 공: [겨눈 곳, 모은 힘, 불꽃의 세기, 던진 뒤 지난 시간(초)]
 var _last := [0.0, 0.0, 0, 0.0]
-## 지금까지 던지고, 넣고, 떨어뜨린 횟수(0~255에서 돈다). 따라 보여 줄 때 -1이면 아직 받지 못했다.
-var _throws := -1
+## 지금까지 넣고, 떨어뜨린 횟수(0~255에서 돈다). 따라 보여 줄 때 -1이면 아직 받지 못했다.
 var _scores := -1
 var _drops := -1
 var _dropped := 0
@@ -133,7 +129,7 @@ func _build() -> void:
 
 
 # ------------------------------------------------------------------ 규칙
-func ball_total() -> int:
+func ammo_total() -> int:
 	return Data.BALL_COUNT[level("hoop_count")]
 
 
@@ -188,10 +184,6 @@ func can_throw() -> bool:
 	return charge < 0.0 and _reload <= 0.0 and (ammo > 0 or not _in_attempt)
 
 
-func busy() -> bool:
-	return _in_attempt
-
-
 func dolls_inside() -> Array:
 	var list := []
 	if rider >= 0:
@@ -200,10 +192,6 @@ func dolls_inside() -> Array:
 		if crowd[i] >= 0:
 			list.append([crowd[i], _seats[i]])
 	return list
-
-
-func shots() -> Array[int]:
-	return [ammo if _in_attempt else ball_total(), ball_total()]
 
 
 func clear_input() -> void:
@@ -232,22 +220,13 @@ func _step(delta: float) -> void:
 	_refill_wait -= delta
 	if _refill_wait <= 0.0:
 		refill()
-	if _in_attempt and ammo == 0 and charge < 0.0 and _falls.is_empty() and not _in_air():
-		_settle -= delta
-		if _settle <= 0.0:
-			_in_attempt = false
-			finish_attempt()
-	else:
-		_settle = 0.25
+	_settle_attempt(charge < 0.0 and _falls.is_empty() and not _in_air(), delta)
 	_draw_all(delta)
 
 
 func _start_charge() -> void:
-	if ammo <= 0:
-		if not pay():
-			return
-		_in_attempt = true
-		ammo = ball_total()
+	if not load_ammo():
+		return
 	_charge_clock = 0.0
 	charge = 0.0
 	sound.emit("spring")
@@ -256,7 +235,7 @@ func _start_charge() -> void:
 func _throw() -> void:
 	ammo -= 1
 	_reload = reload_time()
-	_throws = (_throws + 1) % 256
+	_strokes = (_strokes + 1) % 256
 	_last = [aim, charge, hot, 0.0]
 	_launch(aim, charge, hot)
 	charge = -1.0
@@ -585,18 +564,9 @@ func view() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 2.0, 3.2)).looking_at(Vector3(0, 1.6, 0))
 
 
-func uses_mouse() -> bool:
-	return true
-
-
-## 화면의 마우스 위치를 골대가 움직이는 줄 위의 위치로 바꾼다.
-func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var along := global_basis.inverse() * direction
-	if absf(along.z) < 0.001:
-		return
-	input_aim = Vector2((from + along * ((rim_center().z - from.z) / along.z)).x, 0.0)
-	input_aiming = true
+## 골대가 움직이는 줄을 겨눈다.
+func aim_plane() -> Plane:
+	return Plane(Vector3.BACK, rim_center().z)
 
 
 # ------------------------------------------------------------------ 저장과 함께하기
@@ -612,8 +582,7 @@ func _load_state(data: Dictionary) -> void:
 	var saved: Array = data.get("crowd", [])
 	for i in mini(saved.size(), crowd.size()):
 		crowd[i] = _known(saved[i])
-	ammo = clampi(int(data.get("ammo", 0)), 0, ball_total())
-	_in_attempt = ammo > 0
+	_restore_ammo(data)
 	hot = clampi(int(data.get("hot", 0)), 0, level("hoop_fire"))
 	_phase = wrapf(float(data.get("phase", 0.0)), -PI, PI)
 
@@ -633,8 +602,7 @@ func _round() -> Dictionary:
 
 
 func _set_round(saved: Dictionary) -> void:
-	ammo = mini(int(saved.get("ammo", 0)), ball_total())
-	_in_attempt = ammo > 0
+	super(saved)
 	hot = mini(int(saved.get("hot", 0)), level("hoop_fire"))
 	_in_a_row = int(saved.get("row", 0))
 	charge = -1.0
@@ -646,13 +614,9 @@ func _set_round(saved: Dictionary) -> void:
 
 ## 점원은 공을 두 손으로 눌러 힘을 모으고, 놓으면서 팔을 번쩍 든다.
 func grips() -> Array[Vector3]:
-	var up := 0.4 * maxf(0.0, 1.0 - _last[3] / 0.35) if _throws >= 0 else 0.0
+	var up := 0.4 * maxf(0.0, 1.0 - _last[3] / 0.35) if _strokes >= 0 else 0.0
 	var at := Vector3(0, 1.06 - 0.07 * maxf(0.0, charge) + up, 1.05)
 	return [at + Vector3(-0.13, 0, 0), at + Vector3(0.13, 0, 0)]
-
-
-func strokes() -> int:
-	return _throws
 
 
 ## 골대는 보이던 자리에서 이어서 움직인다.
@@ -670,7 +634,6 @@ func _resume(data: Dictionary) -> void:
 
 func hand_over() -> Dictionary:
 	_clear_flying()
-	_throws = -1
 	_scores = -1
 	_drops = -1
 	return super()
@@ -702,7 +665,7 @@ func write_net(_full: bool) -> PackedByteArray:
 		out.put_half(value)
 	for value: int in [
 		255 if charge < 0.0 else roundi(charge * 200.0), ammo, mini(goals, 255), hot | (_last[2] as int) << 3 | (64 if _in_attempt else 0),
-		maxi(0, _throws), maxi(0, _scores), maxi(0, _drops), _dropped, rider if rider >= 0 else 255,
+		maxi(0, _strokes), maxi(0, _scores), maxi(0, _drops), _dropped, rider if rider >= 0 else 255,
 	]:
 		out.put_u8(value)
 	for doll in crowd:
@@ -726,15 +689,15 @@ func read_net(data: PackedByteArray) -> void:
 	# 보이던 골대가 조금씩 어긋난 만큼만 눈에 띄지 않게 맞춘다.
 	_tool_from = [wrapf(numbers[0] - _phase, -PI, PI), clampf(numbers[1], -1.0, 1.0)]
 	charge = -1.0 if bytes[0] == 255 else minf(bytes[0] / 200.0, 1.0)
-	ammo = mini(bytes[1], ball_total())
+	ammo = mini(bytes[1], ammo_total())
 	goals = bytes[2]
 	hot = bytes[3] & 7
 	_in_attempt = bytes[3] & 64 > 0
-	if _throws >= 0 and bytes[4] != _throws:
+	if _strokes >= 0 and bytes[4] != _strokes:
 		_launch(clampf(numbers[2], -1.0, 1.0), clampf(numbers[3], 0.0, 1.0), bytes[3] >> 3 & 7)
 		_step_ball_ahead(_balls[-1], clampf(numbers[4], 0.0, 1.0))
 		_reload = reload_time()
-	_throws = bytes[4]
+	_strokes = bytes[4]
 	if _scores >= 0 and bytes[5] != _scores:
 		_cheer = 1.0
 		_wobble = 1.0

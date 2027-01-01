@@ -314,7 +314,7 @@ func _save_state() -> Dictionary:
 	var list := []
 	for toy in standing():
 		list.append([toy.doll, toy.tier, snappedf(toy.x, 0.0001), snappedf(toy.z, 0.0001), snappedf(toy.yaw_goal, 0.001), snappedf(toy.tilt_target, 0.001), toy.slot])
-	return {"dolls": list}
+	return {"dolls": list, "ammo": int(_player_round().get("ammo", 0))}
 
 
 func _load_state(state: Dictionary) -> void:
@@ -323,6 +323,7 @@ func _load_state(state: Dictionary) -> void:
 			continue
 		var toy := _add_toy(int(item[0]), int(item[1]), item[2], item[3], int(item[6]) if item.size() > 6 else -1)
 		_set_rest(toy, item)
+	_restore_ammo(state)
 
 
 ## 멈춰 선 인형의 자리와 방향을 저장된 값으로 맞춘다.

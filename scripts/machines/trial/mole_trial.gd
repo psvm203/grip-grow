@@ -32,18 +32,13 @@ func _set_up() -> void:
 	head.rotation.y = PI / 2.0
 
 
-func uses_mouse() -> bool:
-	return true
+## 두더지의 머리 높이를 겨눈다.
+func aim_plane() -> Plane:
+	return Plane(Vector3.UP, TOP + 0.2)
 
 
-## 마우스가 가리키는 두더지의 머리 높이를 겨눈다.
-func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var way := global_basis.inverse() * direction
-	if way.y < -0.01:
-		var at := from + way * ((TOP + 0.2 - from.y) / way.y)
-		input_aim = Vector2(at.x, at.z)
-		input_aiming = true
+func _aim_at(spot: Vector3) -> Vector2:
+	return Vector2(spot.x, spot.z)
 
 
 func _begin() -> void:

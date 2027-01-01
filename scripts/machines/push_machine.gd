@@ -283,6 +283,10 @@ func grips() -> Array[Vector3]:
 	return [_stick.transform * STICK_TOP, BUTTON_AT]
 
 
+func strokes() -> int:
+	return int(busy())
+
+
 func _flags() -> int:
 	return state
 

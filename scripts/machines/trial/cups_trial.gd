@@ -53,11 +53,8 @@ func pace() -> float:
 
 func click(origin: Vector3, direction: Vector3) -> void:
 	input_fire = true
-	var from := to_local(origin)
-	var way := global_basis.inverse() * direction
 	for i in 3:
-		var to := _cups[i].position + Vector3(0, 0.18, 0) - from
-		if (to - way * to.dot(way)).length() < 0.23:
+		if ray_gap(origin, direction, _cups[i].position + Vector3(0, 0.18, 0)) < 0.23:
 			_choose(spots[i])
 
 

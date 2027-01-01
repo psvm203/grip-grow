@@ -235,23 +235,24 @@ func _to_title() -> void:
 		Net.close()
 		return
 	hud.close_windows()
-	if Game.practicing:
-		hud.transition("", func() -> void:
-			Net.close()
-			leave()
-			_clear_world()
-			Game.go_home()
-			build_world()
-			hud.show_practice()
-			hud.refresh_all()
-			_show_title())
-		return
 	hud.transition("", func() -> void:
 		Net.close()
 		leave()
-		Game.save_game()
-		Game.started = false
+		if Game.practicing:
+			_rebuild(Game.go_home)
+		else:
+			Game.save_game()
+			Game.started = false
 		_show_title())
+
+
+## 가게를 치우고 change로 기록을 바꾼 뒤 다시 짓는다.
+func _rebuild(change: Callable) -> void:
+	_clear_world()
+	change.call()
+	build_world()
+	hud.show_practice()
+	hud.refresh_all()
 
 
 ## 시험 삼아 만든 기계들을 모아 둔 방으로 간다. 하던 가게는 저장된 그대로 두고 건드리지 않는다.
@@ -259,11 +260,7 @@ func _open_trials() -> void:
 	hud.close_windows()
 	hud.transition("기계 시험장", func() -> void:
 		Net.close()
-		_clear_world()
-		Game.start_practice()
-		build_world()
-		hud.show_practice()
-		hud.refresh_all()
+		_rebuild(Game.start_practice)
 		start_game())
 
 
@@ -274,17 +271,13 @@ func _practice(text: String, change: Callable, stay: bool) -> void:
 		leave()
 		var spot := player.global_position
 		var look := Vector2(look_yaw, look_pitch)
-		_clear_world()
-		change.call()
-		Net.invite_again()
-		build_world()
+		_rebuild(func() -> void:
+			change.call()
+			Net.invite_again())
 		if stay:
 			player.global_position = Vector3(spot.x, 0, spot.z)
 			player.reset_physics_interpolation()
-			turn_view(look.x, look.y)
-		hud.show_practice()
-		hud.refresh_all()
-		_play_music())
+			turn_view(look.x, look.y))
 
 
 func _collect_all() -> void:
@@ -308,10 +301,7 @@ func _show_title(notice := "") -> void:
 func _restart() -> void:
 	hud.transition("새로운 시작!", func() -> void:
 		leave()
-		_clear_world()
-		Game.erase_save()
-		build_world()
-		hud.refresh_all()
+		_rebuild(Game.erase_save)
 		if mode == Mode.TITLE:
 			start_game())
 
@@ -323,12 +313,9 @@ func _on_entered(data: Dictionary) -> void:
 	hud.close_windows()
 	if Game.started:
 		Game.save_game()
-	_clear_world()
-	Game.visit(data.game)
-	Game.players = Net.people.size()
-	build_world()
-	hud.show_practice()
-	hud.refresh_all()
+	_rebuild(func() -> void:
+		Game.visit(data.game)
+		Game.players = Net.people.size())
 	start_game()
 	Net.ask_machines()
 	hud.transition("%s 님의 %s에 왔어요!" % [Net.name_of(Net.HOST_ID), "시험장" if Game.in_trial_room() else "가게"], Callable(), true)
@@ -346,11 +333,7 @@ func _on_left(reason: String) -> void:
 		return
 	leave()
 	hud.close_windows()
-	_clear_world()
-	Game.go_home()
-	build_world()
-	hud.show_practice()
-	hud.refresh_all()
+	_rebuild(Game.go_home)
 	_show_title(reason)
 	hud.transition("내 가게로 돌아왔어요", Callable(), true)
 
@@ -606,7 +589,9 @@ func _place_turtle() -> void:
 	turtle = Turtle.create(machines, shop, TURTLE_AT)
 	turtle.follows = Net.is_guest()
 	world.add_child(turtle)
-	turtle.arrived.connect(_sell)
+	turtle.arrived.connect(func(doll: int, at: Vector3) -> void:
+		if not Net.is_guest():
+			Net.sell(doll, at, 0.6, 0))
 
 
 func _on_upgraded(id: String) -> void:
@@ -1343,24 +1328,7 @@ func _run_counter(near: Station, delta: float) -> void:
 		_hauled = 0
 	Sfx.play("pickup")
 	Game.learn("counter")
-	if Net.is_guest():
-		# 방 주인이 값을 치르면 함께하는 모두의 화면에 판매하는 모습이 나온다.
-		Net.ask_sell(doll, from, hurry)
-		return
-	var wanted := Game.is_wanted(doll)
-	var price := Game.sell(doll)
-	show_sale(doll, from, price, Game.sale_reward, hurry, true, wanted)
-	Net.tell_sale(doll, from, price, Game.sale_reward, hurry, Net.HOST_ID, wanted)
-
-
-## 거북이 직원이 싣고 온 인형을 판다.
-func _sell(doll: int, at: Vector3) -> void:
-	if Net.is_guest():
-		return
-	var wanted := Game.is_wanted(doll)
-	var price := Game.sell(doll)
-	show_sale(doll, at, price, Game.sale_reward, 0.6, false, wanted)
-	Net.tell_sale(doll, at, price, Game.sale_reward, 0.6, 0, wanted)
+	Net.sell(doll, from, hurry)
 
 
 ## 판매대가 멀거나 바쁘면 연출을 건너뛰고 금액만 더한다. reward는 팔면서 마친 미션의 보상이다.

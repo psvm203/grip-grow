@@ -83,7 +83,7 @@ func machine_rate(kind: String, clerk: bool) -> Array[float]:
 			wins = 0.47 * balls / 3.0 * pow(1.115, l("hoop_size")) * pow(1.03, l("hoop_slow")) * pow(1.14, l("hoop_magnet")) * pow(1.21, l("hoop_fire"))
 			time = balls * (1.44 + 1.3 * Game.boost("hoop_reload")) + (0.6 if clerk else 2.3)
 	if DENSITY.has(kind):
-		var density: Array = DENSITY[kind][l(Machine.COUNT_UPGRADE[kind])]
+		var density: Array = DENSITY[kind][l(kind + ("_count" if kind == "claw" else "_lines"))]
 		wins = wins * density[0] / (1.0 + wins * density[1])
 	if clerk:
 		time += Data.clerk_rest(l(kind + "_wait"))

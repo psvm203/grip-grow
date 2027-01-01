@@ -39,19 +39,15 @@ const DOMINO := 0.06
 var state := State.AIM
 var ball := Vector2(0.0, START_Z)
 var roll := Vector2.ZERO
-var ammo := 0
 
 var _speed := 0.0
 var _phase := 0.0
 var _wait := 0.0
-var _settle := 0.0
-var _in_attempt := false
 var _ball_node: MeshInstance3D
 var _arrow: Node3D
 var _touched: Array[Toy] = []
 ## 이번 공으로 쓰러뜨린 인형 수.
 var _felled := 0
-var _rolls := -1
 ## 따라 보여 줄 때 공이 구른 거리.
 var _shown := Vector2.INF
 
@@ -78,7 +74,7 @@ func _build_tool() -> void:
 
 
 func _apply_levels() -> void:
-	ammo = mini(ammo, ball_total())
+	ammo = mini(ammo, ammo_total())
 	_ball_node.scale = Vector3.ONE * ball_radius()
 
 
@@ -94,7 +90,7 @@ func weight(toy: Toy) -> float:
 	return toy.mass()
 
 
-func ball_total() -> int:
+func ammo_total() -> int:
 	return 1 + level("bowl_count")
 
 
@@ -121,10 +117,6 @@ func angle() -> float:
 
 func swing_speed() -> float:
 	return SWING_FAST * boost("bowl_slow")
-
-
-func busy() -> bool:
-	return _in_attempt
 
 
 func pin_spot(index: int) -> Vector2:
@@ -162,13 +154,7 @@ func _step_tool(delta: float) -> void:
 			_wait -= delta * Game.rush()
 			if _wait <= 0.0 and (ammo > 0 or not toys_moving()):
 				_ball_back()
-	if _in_attempt and ammo == 0 and state != State.ROLL and not toys_moving():
-		_settle -= delta
-		if _settle <= 0.0:
-			_in_attempt = false
-			finish_attempt()
-	else:
-		_settle = 0.25
+	_settle_attempt(state != State.ROLL and not toys_moving(), delta)
 	_draw_ball()
 
 
@@ -180,13 +166,10 @@ func _ball_back() -> void:
 
 
 func _roll_ball() -> void:
-	if ammo <= 0:
-		if _in_attempt or not pay():
-			return
-		_in_attempt = true
-		ammo = ball_total()
+	if not load_ammo():
+		return
 	ammo -= 1
-	_rolls = (_rolls + 1) % 256
+	_strokes = (_strokes + 1) % 256
 	state = State.ROLL
 	roll = Vector2(sin(angle()), -cos(angle())) * ROLL_SPEED
 	_touched.clear()
@@ -275,71 +258,28 @@ func _draw_ball() -> void:
 		dot.position.y = 0.006 * sin(_phase * 3.0 - i)
 
 
-func uses_mouse() -> bool:
-	return true
-
-
-## 화면의 마우스 위치를 공이 놓이는 바닥의 자리로 바꾼다.
-func aim_from_ray(origin: Vector3, direction: Vector3) -> void:
-	var from := to_local(origin)
-	var along := global_basis.inverse() * direction
-	if absf(along.y) < 0.001:
-		return
-	var hit := from + along * ((FLOOR + BALL - from.y) / along.y)
-	# 멀리 있는 핀을 가리켜도 그 줄에 공을 놓는다.
-	input_aim = Vector2(hit.x if (hit.z - from.z) * along.z > 0.0 else from.x, 0.0)
-	input_aiming = true
-
-
-func _save_state() -> Dictionary:
-	var result := super()
-	result.ammo = int(_player_round().get("ammo", 0))
-	return result
-
-
-func _load_state(saved: Dictionary) -> void:
-	super(saved)
-	ammo = clampi(int(saved.get("ammo", 0)), 0, ball_total())
-	_in_attempt = ammo > 0
+## 공이 놓이는 바닥. 멀리 있는 핀을 가리켜도 그 줄에 공을 놓는다.
+func aim_plane() -> Plane:
+	return Plane(Vector3.UP, FLOOR + BALL)
 
 
 func settled() -> bool:
 	return state != State.ROLL and not toys_moving() and (ammo > 0 or not _in_attempt)
 
 
-func _round() -> Dictionary:
-	return {"ammo": ammo}
-
-
 func _set_round(saved: Dictionary) -> void:
-	ammo = mini(int(saved.get("ammo", 0)), ball_total())
-	_in_attempt = ammo > 0
+	super(saved)
 	_ball_back()
 
 
 func _resume(saved: Dictionary) -> void:
 	super(saved)
-	ammo = clampi(int(saved.get("ammo", ammo)), 0, ball_total())
-	_in_attempt = ammo > 0
+	_restore_ammo(saved, ammo)
 	_ball_back()
-
-
-func hand_over() -> Dictionary:
-	_rolls = -1
-	return super()
 
 
 func grips() -> Array[Vector3]:
 	return [Vector3(clampf(ball.x, -0.4, 0.2) * 0.4 - 0.1, 1.0, 1.05), BUTTON_AT]
-
-
-func strokes() -> int:
-	return maxi(0, _rolls)
-
-
-func shots() -> Array[int]:
-	var total := ball_total()
-	return [ammo if _in_attempt else total, total]
 
 
 func _flags() -> int:
@@ -361,13 +301,13 @@ func _set_tool(values: PackedFloat32Array) -> void:
 
 ## 굴린 횟수와 남은 공을 함께 보낸다.
 func _write_items(out: StreamPeerBuffer, full: bool) -> void:
-	out.put_u8(maxi(0, _rolls))
+	out.put_u8(maxi(0, _strokes))
 	out.put_u8(ammo)
 	super(out, full)
 
 
 func _read_items(feed: StreamPeerBuffer) -> void:
-	_rolls = feed.get_u8()
+	_strokes = feed.get_u8()
 	ammo = feed.get_u8()
 	super(feed)
 

@@ -28,7 +28,6 @@ var speed := Vector2.ZERO
 var _serve := 0.0
 var _server := 0
 var _break := 0.0
-var _trail := 0.0
 ## 이번 점수에서 공을 주고받은 횟수. 길어질수록 공이 빨라진다.
 var rally := 0
 ## 상대가 공을 받을 자리를 얼마나 어긋나게 보는지.
