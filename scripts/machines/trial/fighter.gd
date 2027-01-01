@@ -30,9 +30,12 @@ const STANCE := {
 const CROUCH := {"hip": Vector3(-0.04, 0.11, 0), "lean": 32.0, "nod": -18.0, "hand_a": Vector3(0.16, -0.07, 0.03), "hand_b": Vector3(0.19, -0.05, 0), "foot_a": Vector3(-0.15, 0.02, 0.09), "heel_a": 30.0, "foot_b": Vector3(0.14, 0, -0.06)}
 const GUARD := {"hip": Vector3(-0.05, 0.27, 0), "lean": -7.0, "turn": 30.0, "nod": 8.0, "hand_a": Vector3(0.18, 0.13, -0.03), "hand_b": Vector3(0.2, 0.15, 0.02)}
 const LOW_GUARD := {"hip": Vector3(-0.07, 0.105, 0), "lean": 28.0, "turn": 26.0, "nod": -6.0, "hand_a": Vector3(0.18, -0.13, 0.0), "hand_b": Vector3(0.2, -0.11, 0), "foot_a": Vector3(-0.16, 0.02, 0.09), "heel_a": 30.0}
-## 배를 맞아 허리가 꺾인 자세와, 다리를 맞아 비틀거리는 자세.
-const GUT := {"hip": Vector3(-0.08, 0.25, 0), "turn": 24.0, "lean": 56.0, "nod": 6.0, "hand_a": Vector3(0.05, -0.19, -0.02), "hand_b": Vector3(0.07, -0.19, 0.04), "foot_a": Vector3(-0.17, 0, 0.09), "foot_b": Vector3(0.08, 0.02, -0.05), "heel_b": 20.0}
+## 배를 맞아 두 팔로 배를 움켜쥐고 웅크린 자세와, 다리를 맞아 비틀거리는 자세.
+const GUT := {"hip": Vector3(-0.1, 0.19, 0), "turn": 30.0, "lean": 70.0, "look": 30.0, "nod": 2.0, "hand_a": Vector3(-0.06, -0.12, -0.05), "hand_b": Vector3(-0.05, -0.12, 0.06), "foot_a": Vector3(-0.18, 0, 0.09), "foot_b": Vector3(0.09, 0, -0.05), "heel_a": 20.0}
 const SHIN_HIT := {"hip": Vector3(-0.03, 0.215, 0), "turn": 60.0, "lean": 30.0, "nod": -20.0, "hand_a": Vector3(0.14, 0.1, 0.12), "hand_b": Vector3(0.05, 0.18, -0.12), "foot_a": Vector3(-0.12, 0, 0.08), "foot_b": Vector3(-0.1, 0.12, -0.08), "heel_b": 50.0}
+## 기원권을 카운터로 맞으면 배를 움켜쥔 채 무릎을 꿇고, 앞으로 엎어진다.
+const KNEEL := {"hip": Vector3(-0.06, 0.13, 0), "turn": 34.0, "lean": 58.0, "look": 34.0, "nod": 16.0, "hand_a": Vector3(-0.05, -0.12, -0.05), "hand_b": Vector3(-0.04, -0.12, 0.06), "foot_a": Vector3(-0.22, 0.04, 0.08), "foot_b": Vector3(-0.19, 0.04, -0.07), "heel_a": 70.0, "heel_b": 70.0}
+const PRONE := {"hip": Vector3(0.0, 0.1, 0), "turn": 10.0, "twist": 0.0, "lean": 0.0, "look": 60.0, "nod": -30.0, "flip": -72.0, "hand_a": Vector3(0.08, 0.14, 0.1), "hand_b": Vector3(0.06, -0.12, -0.1), "foot_a": Vector3(-0.02, -0.2, 0.08), "foot_b": Vector3(-0.02, -0.18, -0.08), "heel_a": 60.0, "heel_b": 60.0}
 ## 공중에서: 턱이 젖혀지고, 몸이 접혔다가, 등부터 떨어진다.
 const SNAP := {"hip": Vector3(0, 0.3, 0), "turn": 20.0, "lean": -30.0, "nod": -42.0, "flip": 26.0, "hand_a": Vector3(0.14, 0.17, 0.08), "hand_b": Vector3(0.17, 0.14, -0.06), "foot_a": Vector3(0.02, 0.03, 0.09), "foot_b": Vector3(0.16, 0.09, -0.05), "heel_a": 40.0, "heel_b": 20.0}
 const FOLD := {"hip": Vector3(0, 0.25, 0), "turn": 16.0, "lean": 34.0, "nod": 14.0, "flip": 62.0, "hand_a": Vector3(0.22, 0.06, 0.07), "hand_b": Vector3(0.23, 0.02, -0.06), "foot_a": Vector3(0.24, 0.15, 0.09), "foot_b": Vector3(0.2, 0.06, -0.05)}
@@ -56,14 +59,15 @@ const MOTIONS := {
 		[33, {"hip": Vector3(0.02, 0.255, 0), "lean": 12.0, "hand_a": Vector3(0.12, 0.06, 0.05)}],
 		[40, {}],
 	],
-	# 기원권: 허리춤에 모은 주먹을 한 발 내디디며 배에서 턱까지 짧게 꽂아 올린다.
+	# 기원권: 뒷다리를 길게 뻗으며 깊이 파고들어, 무릎이 바닥에 닿을 만큼 낮은 자리에서 등이 보일 때까지 몸을 돌려 배에 주먹을 곧게 꽂는다.
 	"mid": [
 		[0, {}],
-		[5, {"hip": Vector3(0.0, 0.225, 0), "turn": 70.0, "twist": 16.0, "lean": 22.0, "nod": -12.0, "hand_a": Vector3(-0.13, -0.16, 0.07), "hand_b": Vector3(0.2, 0.06, 0), "foot_b": Vector3(0.14, 0, -0.05)}],
-		[10, {"hip": Vector3(0.06, 0.215, 0), "turn": 34.0, "lean": 24.0, "nod": -14.0, "hand_a": Vector3(0.05, -0.2, 0.05), "hand_b": Vector3(0.15, 0.06, -0.02), "foot_a": Vector3(-0.15, 0.03, 0.08), "heel_a": 40.0, "foot_b": Vector3(0.22, 0, -0.05)}],
-		[14, {"hip": Vector3(0.11, 0.25, 0), "turn": -16.0, "twist": -14.0, "lean": 16.0, "look": 24.0, "nod": -6.0, "hand_a": Vector3(0.3, -0.05, 0.02), "hand_b": Vector3(0.02, 0.02, -0.06), "foot_a": Vector3(-0.11, 0.04, 0.08), "heel_a": 48.0, "foot_b": Vector3(0.23, 0, -0.05)}],
-		[18, {"hip": Vector3(0.12, 0.3, 0), "turn": -34.0, "twist": -18.0, "lean": 2.0, "look": 24.0, "nod": -10.0, "hand_a": Vector3(0.21, 0.16, 0.0), "hand_b": Vector3(-0.02, -0.03, -0.08), "foot_a": Vector3(-0.08, 0.05, 0.08), "heel_a": 52.0, "foot_b": Vector3(0.22, 0, -0.05)}],
-		[28, {"hip": Vector3(0.11, 0.285, 0), "turn": -28.0, "twist": -14.0, "lean": 5.0, "look": 26.0, "nod": -6.0, "hand_a": Vector3(0.19, 0.13, 0.01), "hand_b": Vector3(0.0, -0.03, -0.07), "foot_a": Vector3(-0.1, 0.03, 0.08), "heel_a": 40.0, "foot_b": Vector3(0.21, 0, -0.05)}],
+		[6, {"hip": Vector3(0.0, 0.19, 0), "turn": 80.0, "twist": 14.0, "lean": 24.0, "look": 30.0, "nod": -10.0, "hand_a": Vector3(-0.15, -0.1, 0.07), "hand_b": Vector3(0.23, 0.0, 0.02), "foot_a": Vector3(-0.33, 0.02, 0.09), "heel_a": 42.0, "foot_b": Vector3(0.17, 0, -0.05)}],
+		[10, {"hip": Vector3(0.0, 0.155, 0), "turn": 44.0, "twist": 6.0, "lean": 34.0, "look": 24.0, "nod": -4.0, "hand_a": Vector3(-0.08, -0.1, 0.14), "hand_b": Vector3(0.18, 0.02, -0.03), "foot_a": Vector3(-0.35, 0.03, 0.09), "heel_a": 54.0, "foot_b": Vector3(0.18, 0, -0.05)}],
+		[14, {"hip": Vector3(0.0, 0.14, 0), "turn": -40.0, "twist": -26.0, "lean": 40.0, "look": -4.0, "nod": 10.0, "hand_a": Vector3(0.36, 0.07, 0.05), "hand_b": Vector3(-0.08, -0.12, -0.05), "foot_a": Vector3(-0.31, 0.05, 0.09), "heel_a": 64.0, "foot_b": Vector3(0.18, 0, -0.05)}],
+		[18, {"hip": Vector3(0.01, 0.13, 0), "turn": -56.0, "twist": -32.0, "lean": 44.0, "look": -14.0, "nod": 14.0, "hand_a": Vector3(0.35, 0.08, 0.02), "hand_b": Vector3(-0.1, -0.12, -0.03), "foot_a": Vector3(-0.29, 0.05, 0.09), "heel_a": 68.0, "foot_b": Vector3(0.18, 0, -0.05)}],
+		[25, {"hip": Vector3(0.0, 0.135, 0), "turn": -56.0, "twist": -28.0, "lean": 40.0, "look": -10.0, "nod": 10.0, "hand_a": Vector3(0.26, 0.04, 0.0), "hand_b": Vector3(-0.06, -0.1, -0.03), "foot_a": Vector3(-0.28, 0.05, 0.09), "heel_a": 66.0, "foot_b": Vector3(0.18, 0, -0.05)}],
+		[35, {"hip": Vector3(0.0, 0.225, 0), "turn": -30.0, "twist": -10.0, "lean": 20.0, "look": 12.0, "nod": -6.0, "hand_a": Vector3(0.13, 0.04, -0.02), "hand_b": Vector3(0.1, 0.0, 0.0), "foot_a": Vector3(-0.19, 0.03, 0.09), "heel_a": 40.0, "foot_b": Vector3(0.15, 0, -0.05)}],
 		[46, {}],
 	],
 	# 나락쓸기: 풍신 스텝에서 그대로 주저앉아 등을 보이며 한 바퀴 돌고, 길게 뻗은 다리로 바닥을 쓴다.
@@ -106,7 +110,7 @@ func act_out(one: Dictionary, delta: float, time: float, ground: float, won: boo
 	var act: String = one.act
 	var goal := _merged(PROUD) if won else _goal(one)
 	# 기술은 프레임에 딱 맞게, 나머지는 부드럽게 이어 간다.
-	var quick := 75.0 if FightTrial.MOVES.has(act) or act == "open" else 42.0 if act in ["hurt", "air", "wall", "block"] else 9.0 if won else 17.0
+	var quick := 75.0 if FightTrial.MOVES.has(act) or act == "open" else 42.0 if act in ["hurt", "crumple", "air", "wall", "block"] else 9.0 if won else 17.0
 	var weight := 1.0 - exp(-quick * delta)
 	for key: String in goal:
 		_now[key] = lerp_angle(_now[key], goal[key], weight) if key == "spin" else lerp(_now[key], goal[key], weight)
@@ -154,14 +158,17 @@ func _goal(one: Dictionary) -> Dictionary:
 			return _blend(_merged(LOW_GUARD if one.crouch else GUARD), _merged(CROUCH if one.crouch else {}), smoothstep(0.55, 1.0, part))
 		"hurt":
 			return _blend(_merged(SHIN_HIT if one.blow == FightTrial.LOW else GUT), _merged({}), smoothstep(0.55, 1.0, part))
+		"crumple":
+			return _blend(_merged(GUT), _merged(KNEEL), smoothstep(0.35, 0.9, part))
 		"air":
 			return _blend(_merged(SNAP if one.hits <= 1 else FOLD), _merged(FLOAT), smoothstep(5.0, 15.0, one.age / FRAME))
 		"wall":
 			return _merged(SPLAT)
 		"down":
-			return _merged(LYING)
+			return _merged(PRONE if one.prone else LYING)
 		"wake":
-			return _blend(_merged(LYING), _merged(ROLL), smoothstep(0.0, 0.5, part)) if part < 0.5 else _blend(_merged(ROLL), _merged({}), smoothstep(0.5, 1.0, part))
+			var low := _merged(KNEEL if one.prone else ROLL)
+			return _blend(_merged(PRONE if one.prone else LYING), low, smoothstep(0.0, 0.5, part)) if part < 0.5 else _blend(low, _merged({}), smoothstep(0.5, 1.0, part))
 	return _merged(CROUCH if one.crouch else {})
 
 

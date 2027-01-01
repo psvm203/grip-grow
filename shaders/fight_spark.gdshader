@@ -1,6 +1,6 @@
 shader_type spatial;
 // 철권 기계의 타격 이펙트. 늘 화면을 향하는 판에 그린다.
-// kind: 0 타격 불꽃, 1 막았을 때의 불꽃, 2 번개가 퍼지는 불꽃, 3 바닥의 먼지, 4 분노의 불길.
+// kind: 0 타격 불꽃, 1 막았을 때의 불꽃, 2 번개가 퍼지는 불꽃, 3 바닥의 먼지, 4 금빛 소용돌이 고리, 5 분노의 불길.
 render_mode unshaded, shadows_disabled, depth_draw_never, cull_disabled;
 
 instance uniform vec4 tint : source_color = vec4(1.0);
@@ -42,7 +42,7 @@ void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * size.x, INV_VIEW_MATRIX[1] * size.y, INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// 불꽃은 선수에게 가리지 않게 맨 앞에, 분노의 불길은 몸 뒤에 그린다.
-	if (kind < 3.5) {
+	if (kind < 4.5) {
 		POSITION.z = POSITION.w * 0.97;
 	}
 }
@@ -94,10 +94,34 @@ void fragment() {
 			float size = (0.14 + 0.16 * hash(n + 20.0)) * (0.5 + 0.7 * grow);
 			body = max(body, smoothstep(size, size * 0.55, distance(p, at)));
 		}
-		body *= 0.75;
+		body *= 0.75 * smoothstep(1.0, 0.75, max(abs(p.x), abs(p.y)));
 		fade = 1.0 - smoothstep(0.25, 1.0, age);
 		bright = mix(deep, vec3(1.0), 0.3);
 		white = body * smoothstep(-0.5, 0.2, p.y) * 0.5;
+	} else if (kind < 4.5) {
+		// 붓으로 휘갈긴 듯한 고리 여러 겹이 돌다가, 가느다란 고리 하나와 안쪽의 빛살만 남는다.
+		float open = 1.0 - pow(1.0 - min(1.0, age * 3.2 + 0.35), 3.0);
+		float late = smoothstep(0.3, 0.6, age);
+		float stroke = 0.0;
+		float bright_part = 0.5 + 0.5 * noise(turn * 4.0 + age * 9.0);
+		for (int i = 0; i < 4; i++) {
+			float n = float(i);
+			vec2 off = vec2(hash(n + 1.0) - 0.5, hash(n + 5.0) - 0.5) * 0.22;
+			float far = length(p - off);
+			float around = atan(p.y - off.y, p.x - off.x) / 6.28318 + 0.5;
+			float size = mix(0.42, 0.78, hash(n + 11.0)) * open;
+			float sweep = fract(around + hash(n + 15.0) + age * (1.3 + n * 0.4));
+			float bristle = 0.45 + 0.55 * noise(far * 70.0 + n * 9.0);
+			float wide = 0.13 * sweep * (1.0 - late);
+			stroke = max(stroke, smoothstep(wide, wide * 0.35, abs(far - size)) * bristle * smoothstep(0.0, 0.25, sweep) * step(0.001, wide));
+		}
+		float thin = smoothstep(0.05, 0.015, abs(r - 0.42)) * late;
+		float rays = smoothstep(0.42, 0.3, r) * smoothstep(0.1, 0.38, r) * smoothstep(0.5, 0.95, sin(turn * 11.0 + seed)) * late * 0.7;
+		float core = smoothstep(0.5, 0.0, r) * (1.0 - smoothstep(0.0, 0.3, age));
+		body = max(max(min(1.0, stroke * 1.5), core), max(thin, rays));
+		bright = mix(deep, vec3(1.0, 0.85, 0.35), 0.5);
+		white = max(stroke * 0.3 * (1.0 - late) * bright_part, core * 0.8);
+		fade = 1.0 - smoothstep(0.7, 1.0, age);
 	} else {
 		// 아래는 둥글고 위로 갈수록 좁아지며 일렁이는 불길. 바닥에 닿기 전에 사라진다.
 		vec2 q = vec2(p.x + 0.09 * sin(p.y * 5.0 - TIME * 7.0 + seed) * (p.y + 1.0), p.y);
@@ -108,6 +132,6 @@ void fragment() {
 		fade = tint.a * smoothstep(-0.9, -0.35, p.y) * smoothstep(1.0, 0.75, max(abs(p.x), p.y));
 	}
 	ALBEDO = mix(deep, bright, clamp(white + 0.15, 0.0, 1.0));
-	ALBEDO = mix(ALBEDO, vec3(1.0), clamp(white, 0.0, 1.0) * (kind < 2.5 ? 0.85 : 0.0));
+	ALBEDO = mix(ALBEDO, vec3(1.0), clamp(white, 0.0, 1.0) * (kind < 2.5 || kind > 3.5 && kind < 4.5 ? 0.85 : 0.0));
 	ALPHA = clamp(body, 0.0, 1.0) * fade;
 }

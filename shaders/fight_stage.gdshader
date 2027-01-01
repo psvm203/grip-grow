@@ -4,7 +4,7 @@ render_mode unshaded, shadows_disabled;
 
 // 1이면 바닥, 0이면 뒷벽의 풍경이다.
 uniform float ground = 0.0;
-// 번개가 치면 잠깐 환해진다.
+// 번개가 치거나 세게 맞으면 잠깐 flash_color로 물든다.
 uniform float flash = 0.0;
 uniform vec3 flash_color : source_color = vec3(0.62, 0.78, 1.0);
 

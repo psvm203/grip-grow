@@ -122,8 +122,8 @@ func _pilot(kind: String, delta: float) -> void:
 				if not trial.has_meta("ducks"):
 					trial.set_meta("ducks", randf() < 0.6)
 				machine.input_move.y = float(trial.get_meta("ducks"))
-			elif slack > 0.0 or foe.act == "air":
-				# 상대가 굳으면 되받아치고, 띄우면 이어서 때린다.
+			elif slack > 0.0 or foe.act in ["crumple", "air"]:
+				# 상대가 굳으면 되받아치고, 띄우거나 무너뜨리면 이어서 때린다.
 				if _wait_press <= 0.0:
 					_wait_press = randf_range(0.2, 0.4)
 					pick = "high"

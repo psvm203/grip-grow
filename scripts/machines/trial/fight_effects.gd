@@ -1,8 +1,8 @@
 class_name FightEffects
 extends Node3D
-## 철권 기계의 이펙트: 타격 불꽃, 주먹과 발의 궤적, 번개, 먼지, 분노의 불길. 판과 재질은 미리 만들어 두고 돌려쓴다.
+## 철권 기계의 이펙트: 타격 불꽃, 주먹과 발의 궤적, 번개, 불씨, 먼지, 분노의 불길. 판과 재질은 미리 만들어 두고 돌려쓴다.
 
-enum { HIT, GUARD, ELECTRIC, DUST, RAGE }
+enum { HIT, GUARD, ELECTRIC, DUST, SWIRL, RAGE }
 
 const SPARKS := 10
 const BOLT := Color("5aa2ff")
@@ -17,6 +17,8 @@ var _paths: Array[PackedVector3Array] = [[], []]
 var _colors: Array[Color] = [Color.WHITE, Color.WHITE]
 ## 선수마다 몸에 번개가 흐르는 남은 시간(초).
 var _zapped: Array[float] = [0.0, 0.0]
+## 날아가는 불씨와 반짝이는 가루. at 자리, way 빠르기, left 남은 시간, span 처음 시간(초), wide 굵기, color 색.
+var _embers: Array[Dictionary] = []
 var _lines := ImmediateMesh.new()
 var _stage: Array[ShaderMaterial] = []
 var _flash := 0.0
@@ -93,8 +95,29 @@ func spark(kind: int, at: Vector3, size: float, tint: Color, seconds := 0.3) -> 
 	node.visible = true
 
 
-func flash(amount: float) -> void:
+## 무대가 color로 물들었다가 돌아온다.
+func flash(amount: float, color: Color) -> void:
 	_flash = maxf(_flash, amount)
+	for paint in _stage:
+		paint.set_shader_parameter("flash_color", color)
+
+
+## 달군 쇠를 내려친 듯 불씨가 사방으로 튄다.
+func scatter(at: Vector3, amount: int) -> void:
+	for i in amount:
+		var turn := randf() * TAU
+		var way := Vector3(cos(turn), sin(turn), 0) * randf_range(0.5, 3.4)
+		_ember(at + way * 0.03, way, randf_range(0.3, 0.8), randf_range(0.006, 0.015), Color("ffa63d").lerp(Color("ff5a2e"), randf()))
+
+
+## 주먹이 지나간 자리에 흰 가루가 반짝이며 남는다.
+func powder(at: Vector3) -> void:
+	for i in 6:
+		_ember(at + Vector3(randf_range(-0.07, 0.07), randf_range(-0.05, 0.05), 0.05), Vector3(randf_range(-0.1, 0.1), randf_range(-0.05, 0.12), 0), randf_range(0.2, 0.45), randf_range(0.004, 0.008), Color("fffaf0"))
+
+
+func _ember(at: Vector3, way: Vector3, span: float, wide: float, color: Color) -> void:
+	_embers.append({"at": at, "way": way, "left": span, "span": span, "wide": wide, "color": color})
 
 
 ## 몸에 번개가 흐른다.
@@ -152,6 +175,17 @@ func step(delta: float, bodies: Array[Vector3], fists: Array[Vector3]) -> void:
 			for k in 5:
 				var turn := randf() * TAU
 				_draw_bolt(fists[i] + Vector3(0, 0, 0.06), fists[i] + Vector3(cos(turn), sin(turn), 0.06) * randf_range(0.12, 0.26), 1.2)
+	_embers = _embers.filter(func(one: Dictionary) -> bool: return one.left > delta)
+	for one in _embers:
+		one.left -= delta
+		one.way *= exp(-delta * 3.5)
+		one.way.y -= delta * 0.9
+		one.at += one.way * delta
+		# 빠를수록 길게 늘어진다.
+		var along: Vector3 = one.way.normalized() * maxf(one.wide, one.way.length() * 0.05)
+		var side: Vector3 = one.way.cross(Vector3.BACK).normalized() * one.wide * 0.5
+		var color := Color(one.color.lerp(Color.WHITE, 0.45 * one.left / one.span), minf(1.0, 2.0 * one.left / one.span))
+		_band(one.at - along, one.at + along, side * 0.2, side, Color(color, 0.0), color)
 	_lines.surface_end()
 
 
