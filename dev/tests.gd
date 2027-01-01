@@ -2995,6 +2995,32 @@ func _test_fight() -> void:
 	trial._ducks = true
 	await until(func() -> bool: return me.done, 1.0)
 	same([foe.act, foe.hp < trial.HEALTH], ["hurt", true], "앉은 상대를 그냥 맞힌 기원권")
+	# 벽꽝과 레이지는 처음에는 없고, 업그레이드를 산 뒤에 나에게만 생긴다.
+	for bought: bool in [false, true]:
+		if bought:
+			trial.playing = false
+			Game.money = 350.0
+			check(Game.buy("fight_wall") and Game.buy("fight_rage"), "시험장에서 벽꽝과 레이지를 산다")
+			trial.playing = true
+		for victim: Dictionary in [me, foe]:
+			trial.clock = 1.0
+			trial._begin()
+			trial._think = 99.0
+			var side := -1.0 if victim == me else 1.0
+			victim.merge({"act": "air", "x": side * 0.8, "y": 0.3, "rise": 1.0, "push": side * 2.4}, true)
+			await until(func() -> bool: return victim.walled or victim.act == "down", 2.0)
+			same(victim.walled, bought and victim == foe, "벽꽝(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if victim == me else "상대"])
+		for mine: bool in [true, false]:
+			trial.clock = 1.0
+			trial._begin()
+			trial._think = 99.0
+			var one := me if mine else foe
+			var other := foe if mine else me
+			one.hp = trial.HEALTH * 0.2
+			trial._start(one, "mid" if mine else "low")
+			trial._ducks = true
+			await until(func() -> bool: return one.done, 1.0)
+			same(roundi(trial.HEALTH - other.hp), (25 if bought else 22) if mine else 15, "레이지(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if mine else "상대"])
 	trial.playing = false
 	main.set_physics_process(true)
 	await press("back")
@@ -3016,6 +3042,7 @@ func _test_trial_tools() -> void:
 	await wait(1.6)
 	tools.place_asked.emit(6)
 	check(await until(func() -> bool: return Game.level("shop") == 6 and main.machines.size() == Data.KINDS.size() * 2, 4.0), "우주로 가면 기계가 두 대씩 있다")
+	check(Game.is_locked("fight_wall") and Game.is_locked("fight_rage"), "철권이 없는 곳에서는 철권 업그레이드가 나오지 않는다")
 	same(levels_of.call(), most, "옮겨도 업그레이드는 그대로다")
 	await wait(1.6)
 	await press("menu_upgrade")

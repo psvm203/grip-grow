@@ -203,6 +203,7 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "yut", "name": "윷놀이"},
 	{"id": "bowl", "name": "볼링"},
 	{"id": "hoop", "name": "농구"},
+	{"id": "fight", "name": "철권"},
 	{"id": "shop", "name": "가게 이전"},
 ]
 
@@ -308,6 +309,8 @@ const UPGRADES: Array[Dictionary] = [
 	{"id": "hoop_clerk", "cat": "hoop", "name": "농구 점원", "max": 1, "cost": 1.5e8, "grow": 1.0, "desc": "아무도 쓰지 않을 때 대신 뽑아 준다", "kind": "hoop"},
 	{"id": "hoop_add", "cat": "hoop", "name": "농구 추가 설치", "max": 1, "cost": 10.0, "grow": 1.0, "desc": "농구 기계를 1대 추가로 설치한다", "kind": "hoop", "alone": "hoop_clerk"},
 	{"id": "hoop_wait", "cat": "hoop", "name": "점원 쉬는 시간", "max": 10, "cost": 1.9e8, "grow": 1.38, "desc": "점원이 한 번 뽑고 쉬는 시간이 20%씩 줄어든다", "kind": "hoop", "need": ["hoop_clerk"]},
+	{"id": "fight_wall", "cat": "fight", "name": "벽꽝", "max": 1, "cost": 100.0, "grow": 1.0, "desc": "벽까지 날아간 상대가 쿵 부딪혀 잠깐 굳는다", "kind": "fight"},
+	{"id": "fight_rage", "cat": "fight", "name": "레이지", "max": 1, "cost": 250.0, "grow": 1.0, "desc": "체력이 25%보다 적게 남으면 불타올라 15% 더 아프게 때린다", "kind": "fight"},
 	{"id": "shop", "cat": "shop", "name": "가게 이전", "max": 6, "cost": 400.0, "grow": 7.0, "desc": "새 기계와 더 귀한 인형이 들어오고 수익이 50% 늘어난다",
 		"titled": true, "names": ["골목", "오락실", "쇼핑몰", "수족관", "놀이공원", "과자나라", "우주"]},
 ]

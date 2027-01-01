@@ -54,7 +54,7 @@ static func make(kind_name: String) -> Machine:
 	return WheelTrial.new()
 
 
-## 시험 기계에는 점원과 업그레이드가 없다.
+## 시험 기계에는 점원이 없다.
 func _hire() -> void:
 	pass
 

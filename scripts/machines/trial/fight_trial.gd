@@ -58,7 +58,7 @@ const SLOW := 0.35
 const SCALE: Array[float] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35]
 const JUGGLES := 3
 const FALL := 5.4
-## 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다.
+## 레이지를 산 뒤에는 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다.
 const RAGE := 0.25
 
 ## 나와 상대. act: 하고 있는 것(기술 이름, block, open, hurt, crumple, air, wall, down, wake), left: act가 끝날 때까지 남은 시간.
@@ -258,6 +258,11 @@ func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 		sound.emit("throw")
 
 
+## 레이지로 불타오르는지. 업그레이드는 산 사람의 것이라 상대에게는 생기지 않는다.
+func _raging(one: Dictionary) -> bool:
+	return one.index == 0 and level("fight_rage") > 0 and one.hp < HEALTH * RAGE
+
+
 func _way(one: Dictionary) -> float:
 	return 1.0 if one.index == 0 else -1.0
 
@@ -373,7 +378,7 @@ func _recover(one: Dictionary) -> void:
 
 func _keep_apart(me: Dictionary, foe: Dictionary) -> void:
 	for one in fighters:
-		if absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
+		if one.index == 1 and level("fight_wall") > 0 and absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
 			one.walled = true
 			one.act = "wall"
 			one.left = 0.42
@@ -418,7 +423,7 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 		return
 	var slack := _slack(other)
 	var force: float = info.hurt * SCALE[mini(other.hits, SCALE.size() - 1)]
-	if one.hp < HEALTH * RAGE:
+	if _raging(one):
 		force *= 1.15
 	var counter: bool = MOVES.has(other.act) and slack <= 0.0
 	if slack > 0.0:
@@ -539,8 +544,7 @@ func _pose(index: int, delta: float) -> void:
 	var act: String = one.act
 	var struck := _freeze > 0.0 and act in ["hurt", "crumple", "air", "wall"]
 	body.act_out(one, delta, time, GROUND, not playing and act != "down" and one.hp > 0.0 and clock > 1.0, 0.012 if struck else 0.0)
-	# 체력이 얼마 남지 않으면 분노의 불길이 타오른다.
-	var rage: bool = one.hp < HEALTH * RAGE and one.hp > 0.0 and playing
+	var rage: bool = _raging(one) and one.hp > 0.0 and playing
 	_effects.rage(index, body.middle(), rage)
 	body.glow(snappedf(maxf(one.flash * 0.6, (0.12 + 0.08 * sin(time * 9.0)) * float(rage)), 0.02))
 	# 뻗는 동안만 주먹과 발의 궤적을 남긴다.

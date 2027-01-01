@@ -5,7 +5,7 @@ extends GameWindow
 const TAB_ICONS := {
 	"move": "up_speed_3", "money": "up_coin", "doll": "up_price", "claw": "up_claw_legs",
 	"push": "up_push_force", "dart": "up_dart_count", "gun": "up_gun_power", "clip": "up_clip_loose", "yut": "up_yut_speed",
-	"bowl": "up_bowl_size", "hoop": "up_hoop_size", "shop": "up_shop",
+	"bowl": "up_bowl_size", "hoop": "up_hoop_size", "fight": "up_fight_rage", "shop": "up_shop",
 }
 ## 스타를 보여 주는 칸 바로 아래에, 왼쪽 끝을 맞추어 놓는다.
 const PLACE := Vector2(24, 118)

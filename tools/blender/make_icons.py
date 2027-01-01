@@ -13,6 +13,7 @@ from faces import *  # noqa: F403
 import make_dolls as D
 import make_machines as M
 import make_props as P
+import make_tests as T
 
 WHITE = "#fffaf6"
 METAL = "#dfe4f2"
@@ -698,6 +699,27 @@ def up_hoop_fire():
                  (-0.28, -0.36), (-0.4, -0.08), (-0.36, 0.18), (-0.22, 0.4), (-0.13, 0.3)]
         prism([(x * size, z * size) for x, z in flame], 0.12, color, pos=(0, y, 0.52 - (1 - size) * 0.3), bevel=0.04, all_edges=True)
     part(M.basketball, (0, -0.2, 0.34), (20, 25, 0), 3.0)
+
+
+def up_fight_wall():
+    """벽에 쿵 부딪혀 금을 낸 곰돌이."""
+    box((0, 0.2, 0.52), (1.06, 0.22, 1.0), "#c3b7e0", 0.06)
+    for turn in range(0, 360, 45):
+        a = math.radians(turn + 14)
+        far = 0.5 if turn % 90 else 0.44
+        tube([(math.sin(a) * r, 0.085, 0.52 + math.cos(a + k) * r) for r, k in ((0.2, 0), (0.33, 0.13), (far, -0.04))], 0.02, "#6f6397")
+    mini_bear((0, -0.05, 0.5), "#c98d5b", 1.25)
+    for x, z, size in ((-0.36, 0.93, 0.13), (0.4, 0.88, 0.16), (0.42, 0.16, 0.11)):
+        prism(star_outline(size, size * 0.5), 0.07, GOLD, pos=(x, -0.1, z), rot=(0, x * 50, 0), bevel=0.02, all_edges=True, gloss=True)
+
+
+def up_fight_rage():
+    """붉은 불길을 두른 권투 장갑."""
+    for size, color, y in ((1.0, "#ff4f6a", 0.16), (0.76, "#ffb45f", 0.08)):
+        flame = [(0, 0.72), (0.12, 0.42), (0.26, 0.52), (0.34, 0.2), (0.4, -0.08), (0.28, -0.36), (0, -0.46),
+                 (-0.28, -0.36), (-0.4, -0.08), (-0.36, 0.18), (-0.22, 0.4), (-0.13, 0.3)]
+        prism([(x * size * 1.15, z * size) for x, z in flame], 0.12, color, pos=(0, y, 0.52 - (1 - size) * 0.3), bevel=0.04, all_edges=True)
+    part(T.glove, (0.02, -0.1, 0.36), (-90, 0, 200), 2.2)
 
 
 def up_shop():

@@ -232,10 +232,10 @@ func has_machine(kind: String) -> bool:
 	return Data.MACHINES.has(kind) and level("shop") >= int(Data.MACHINES[kind].shop)
 
 
-## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 잠긴 업그레이드는 화면에 나오지 않는다.
+## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 시험 기계의 업그레이드는 시험장에서만 열린다. 잠긴 업그레이드는 화면에 나오지 않는다.
 func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
-	if item.has("kind") and not has_machine(item.kind):
+	if item.has("kind") and not (in_trial_room() if TrialMachine.KINDS.has(item.kind) else has_machine(item.kind)):
 		return true
 	return item.has("need") and not item.need.all(is_max)
 
