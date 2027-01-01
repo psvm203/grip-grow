@@ -10,6 +10,7 @@ signal attempt_ended(won: int)
 signal message(text: String, color: Color)
 signal sound(name: String)
 ## 무언가에 부딪히거나 맞았다. at은 기계 안의 위치, power는 세기(0~1)다.
+@warning_ignore("unused_signal")
 signal impact(at: Vector3, power: float, color: Color)
 ## 인형이 나왔다. 아직 개수를 세기 전에 알린다. boxed는 선물 상자에서 나왔는지 나타낸다.
 signal won(doll: int, boxed: bool)
@@ -395,8 +396,8 @@ func release(doll: int, count := 1) -> void:
 	for i in count:
 		Net.win(key, doll, on_shift)
 	sound.emit("win")
-	var info := Data.DOLLS[doll]
-	message.emit("%s %s%s!" % [Data.GRADES[info.grade], info.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[info.grade])
+	var won_doll := Data.DOLLS[doll]
+	message.emit("%s %s%s!" % [Data.GRADES[won_doll.grade], won_doll.name, " %d개" % copies if copies > 1 else ""], Data.GRADE_COLORS[won_doll.grade])
 
 
 func update_tray() -> void:

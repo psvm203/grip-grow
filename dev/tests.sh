@@ -19,7 +19,7 @@ for group in $groups; do
   (timeout "${LIMIT:-100}" "$GODOT" --headless --fixed-fps 60 --path . res://dev/tests.tscn -- "$group" >"$logs/$group" 2>&1 || echo "FAIL $group: 종료 코드 $?" >>"$logs/$group") &
 done
 wait
-grep -hE "^(PASS|FAIL)|SCRIPT ERROR|ERROR:|   at:" "$logs"/*
+grep -hE "^(PASS|FAIL)|SCRIPT ERROR|ERROR:|WARNING:|   at:" "$logs"/*
 ! grep -qE "^FAIL|SCRIPT ERROR" "$logs"/*
 result=$?
 rm -r "$logs"

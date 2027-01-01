@@ -66,10 +66,10 @@ func _play(delta: float) -> void:
 				hits += 1
 	elif _state == "show" and _age >= 0.35 and _said >= 0:
 		_said = -1
-		var won := _way == _look
-		say("걸렸다!" if won else "피했어요", GOOD if won else BAD)
-		sound.emit("cheer" if won else "slip")
-		if won:
+		var caught := _way == _look
+		say("걸렸다!" if caught else "피했어요", GOOD if caught else BAD)
+		sound.emit("cheer" if caught else "slip")
+		if caught:
 			impact.emit(Vector3(0, 1.7, 0), 0.6, GOOD)
 	elif _state == "show" and _age >= 1.25:
 		if tries < TRIES:
@@ -90,7 +90,7 @@ func _show(delta: float) -> void:
 	var aim := float(_way) if showing else 0.0
 	_hand.position = Vector3(aim * 0.24, 1.2 + beat * 0.07, 0.5)
 	# 손은 오른쪽을 가리키게 만들었다. 왼쪽은 뒤집어 보여 준다.
-	_hand.rotation = Vector3(0, 0 if aim >= 0.0 else PI, 0) if showing else Vector3(-0.4, PI / 2.0, 0.35)
+	_hand.rotation = Vector3(0, 0.0 if aim >= 0.0 else PI, 0) if showing else Vector3(-0.4, PI / 2.0, 0.35)
 	for i in TRIES:
 		var done := i < hits
 		_stars[i].set_instance_shader_parameter("tint", Color.WHITE if done else Color("8d84a8"))

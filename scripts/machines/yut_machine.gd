@@ -278,7 +278,7 @@ func dolls_inside() -> Array:
 ## 번호에 놓을 상품을 앞뒤 번호의 사이에서 고른다. 빈 번호가 하나뿐일 때도 적어도 있던 칸은 비어 있다.
 func _place_prize(number: int) -> void:
 	var top := Data.top_grade(Game.level("shop"))
-	var luck := range(Game.level("luck")).filter(func(_step: int) -> bool: return randf() < RAISE).size()
+	var luck := range(Game.level("luck")).filter(func(_try: int) -> bool: return randf() < RAISE).size()
 	var goal := 0
 	if number == PRIZES:
 		goal = RUNGS.find(Vector2i(top, 1 + mini(2, luck / 2)))
@@ -384,12 +384,12 @@ func _draw(delta: float) -> void:
 	_draw_dolls(delta)
 	_draw_sticks()
 	_draw_horse()
-	var ready := can_stop()
-	var beat := 0.5 + 0.5 * sin(_time * 7.0) if ready else 0.0
+	var can := can_stop()
+	var beat := 0.5 + 0.5 * sin(_time * 7.0) if can else 0.0
 	_button.position.y = -0.022 * _press
 	_button.scale = Vector3.ONE * (1.0 + beat * 0.06)
-	_button.set_instance_shader_parameter("glow", 0.15 + beat * 0.45 if ready else 0.0)
-	_button.set_instance_shader_parameter("tint", Color.WHITE if ready else Color(0.82, 0.78, 0.84))
+	_button.set_instance_shader_parameter("glow", 0.15 + beat * 0.45 if can else 0.0)
+	_button.set_instance_shader_parameter("tint", Color.WHITE if can else Color(0.82, 0.78, 0.84))
 
 
 ## 칸의 색은 말이 움직이거나 꽝이 지워질 때만 다시 칠한다.

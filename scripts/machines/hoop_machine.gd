@@ -405,7 +405,7 @@ func _step_rider(delta: float) -> void:
 		return
 	if _hop < 1.0:
 		return
-	var seats := range(crowd.size()).filter(func(seat: int) -> bool: return crowd[seat] >= 0)
+	var seats := range(crowd.size()).filter(func(index: int) -> bool: return crowd[index] >= 0)
 	if seats.is_empty():
 		return
 	var seat: int = seats.pick_random()

@@ -194,9 +194,9 @@ func _make_card(item: Dictionary) -> Dictionary:
 			Sfx.play("buy")
 			Ui.pop(picture, 1.2))
 	# 지역을 옮기려면 뽑아야 하는 인형. 아직 뽑지 못한 인형은 그림자로 보여 준다.
-	var wants := Ui.row(6)
+	var wants: HBoxContainer = null
 	if item.id == "shop":
-		rows.add_child(wants)
+		wants = Ui.row(6, rows)
 		rows.move_child(wants, 1)
 	return {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card, "wants": wants, "done": false}
 

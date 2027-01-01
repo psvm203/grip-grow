@@ -269,14 +269,14 @@ func _practice(text: String, change: Callable, stay: bool) -> void:
 	hud.transition(text, func() -> void:
 		leave()
 		var spot := player.global_position
-		var look := Vector2(look_yaw, look_pitch)
+		var before := Vector2(look_yaw, look_pitch)
 		_rebuild(func() -> void:
 			change.call()
 			Net.invite_again())
 		if stay:
 			player.global_position = Vector3(spot.x, 0, spot.z)
 			player.reset_physics_interpolation()
-			turn_view(look.x, look.y))
+			turn_view(before.x, before.y))
 
 
 func _collect_all() -> void:
@@ -345,7 +345,7 @@ func pose() -> Array:
 			# 겨루는 두 사람은 구경하는 사람이 그 사이로 볼 수 있게 떨어져 선다.
 			at += current.global_basis.x * (0.75 if Net.rivals[current.key] == Net.my_id() else -0.75)
 		return [at, current.global_rotation.y, true]
-	return [player.global_position.snappedf(0.001), snappedf(look_yaw, 0.01), false]
+	return [player.global_position.snappedf(0.001), snappedf(player.facing, 0.01), false]
 
 
 ## 다른 사람에게 보여 줄 내 가방과 손.
@@ -822,7 +822,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mouse_aim = true
 		if mode == Mode.WALK and hud.open_window() == null:
 			var turn: Vector2 = event.screen_relative * LOOK_SPEED * float(Game.settings.look)
+			var facing := player.facing
 			turn_view(look_yaw - turn.x, look_pitch - turn.y)
+			# 3인칭에서 가만히 서 있으면 카메라만 돌아 얼굴을 볼 수 있다. 걸으면 다시 카메라가 보는 쪽으로 돌아선다.
+			if is_third():
+				player.facing = facing
 	if hud.ending.visible:
 		if event.is_action_pressed("back"):
 			hud.ending.close()
@@ -855,6 +859,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		Mode.WALK:
 			if event.is_action_pressed("view"):
 				Game.settings.third = not Game.settings.third
+				player.facing = look_yaw
 				_change_view(0.3)
 				_update_frozen()
 			elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -905,6 +910,7 @@ func _throw() -> void:
 	if not has_card and Game.coins <= 0 or _throw_rest > 0.0:
 		return
 	_throw_rest = THROW_REST
+	player.facing = look_yaw
 	if not has_card:
 		Game.add_credit(-1)
 	var from := camera.to_global(Vector3(0.22, -0.2, -0.45))
@@ -1002,6 +1008,7 @@ func _poke() -> void:
 	if buddy:
 		if Time.get_ticks_msec() - _waved_at > WAVE_REST:
 			_waved_at = Time.get_ticks_msec()
+			player.facing = look_yaw
 			Net.wave(buddy)
 		return
 	for doll: Node3D in hit_targets().values():
@@ -1111,6 +1118,7 @@ func turn_view(yaw: float, pitch: float) -> void:
 	look_yaw = wrapf(yaw, -PI, PI)
 	look_pitch = clampf(pitch, -LOOK_LIMIT, LOOK_LIMIT)
 	player.yaw = look_yaw
+	player.facing = look_yaw
 
 
 ## 설비 쪽을 바라보고 있는지 알려 준다.
@@ -1421,30 +1429,30 @@ func _update_guide(near: Station) -> void:
 	_guide.rotation.y = sin(time * 1.6) * 0.5
 	var way := Basis(Vector3.UP, -look_yaw) * (target.pad_position() - player.global_position)
 	var hint := ""
-	var ready := false
+	var usable := false
 	if mode == Mode.WALK and hud.open_window() == null:
 		if _aims_hidden():
-			ready = true
+			usable = true
 			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
 			var rival := Net.can_challenge(near.kind)
-			ready = rival or not Net.is_taken(near.kind)
+			usable = rival or not Net.is_taken(near.kind)
 			if rival:
 				hint = "클릭해서 %s 님에게 도전" % Net.name_of(Net.occupants[near.kind])
-			elif ready:
+			elif usable:
 				hint = "클릭해서 %s 시작" % Machine.info(machine.kind).name
 			else:
 				hint = _taken_text(near.kind)
 		elif near and near.kind == "drawer" and _faces(near):
-			ready = true
+			usable = true
 			hint = "클릭해서 서랍장 꾸미기"
 		elif shopping:
 			hint = "숫자 1을 눌러 '%s'를 사 보세요" % Data.upgrade("claw_aim").name
 		elif not Game.knows(goal[2]):
 			hint = goal[1]
-		if not ready and _aims_toy():
-			ready = true
+		if not usable and _aims_toy():
+			usable = true
 			if not Game.knows("cheer") and _aims_clerk():
 				hint = "E를 눌러 점원 응원하기"
 	var working := mode == Mode.WALK and near != null and not near.note.is_empty()
@@ -1456,7 +1464,7 @@ func _update_guide(near: Station) -> void:
 		hint = "Esc를 눌러 기계에서 나가세요"
 	hud.point_leave(leaving)
 	hud.set_hint(hint, atan2(way.x, -way.z) if _guide.visible and hint == goal[1] else NAN)
-	hud.set_aimed(ready)
+	hud.set_aimed(usable)
 	hud.point_upgrades(shopping and mode == Mode.WALK)
 	hud.set_work(near.note if working else "", near.progress if working else -1.0, near.icon if working else "")
 

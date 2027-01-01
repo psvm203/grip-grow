@@ -121,9 +121,9 @@ func _show(delta: float) -> void:
 	var turn := lerpf(lerpf(-0.9, 2.2, ease(part, 0.6)), -0.9, back)
 	var down := lerpf(0.5, 1.5, sin(part * PI) if part < 1.0 else 0.0)
 	_bat.rotation = Vector3(0, turn, down)
-	var ready: bool = playing and _state == "wind"
-	_pitcher.rotation = Vector3(-0.35 * smoothstep(0.3, 0.8, _age) if ready else 0.25 * maxf(0.0, 1.0 - _age * 3.0) if _state == "fly" else 0.0, 0, 0)
-	_pitcher.position.y = FLOOR + 0.06 + (0.05 * absf(sin(_age * 6.0)) if ready else 0.0)
+	var winding: bool = playing and _state == "wind"
+	_pitcher.rotation = Vector3(-0.35 * smoothstep(0.3, 0.8, _age) if winding else 0.25 * maxf(0.0, 1.0 - _age * 3.0) if _state == "fly" else 0.0, 0, 0)
+	_pitcher.position.y = FLOOR + 0.06 + (0.05 * absf(sin(_age * 6.0)) if winding else 0.0)
 	_ball.visible = playing and _state in ["fly", "away"]
 	if _state == "fly":
 		var t := _age / _travel

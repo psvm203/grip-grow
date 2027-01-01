@@ -25,6 +25,7 @@ func _ready() -> void:
 	if main:
 		main.queue_free()
 		await get_tree().process_frame
+	same(Node.get_orphan_node_ids().map(func(id: int) -> String: return str(instance_from_id(id))), [], "끝낼 때 경고가 나지 않게, 만들고 버려 둔 노드가 없다")
 	Game.erase_save()
 	Game.saving_enabled = false
 	print("%s %s: %d개 중 %d개 실패" % ["FAIL" if _failed else "PASS", _group, _checked, _failed])
@@ -2484,6 +2485,16 @@ func _check_view() -> void:
 	var eye: Vector3 = main.player.global_position + Vector3(0, main.EYE, 0)
 	check(Game.settings.third and main.camera.global_position.distance_to(eye) > 2.0 and main.camera.global_position.z > eye.z + 2.0, "뒤에서 바라본다")
 	check(not main._hands.visible and not main.player.avatar.only_shadow, "손 대신 온몸을 보여 준다")
+	# 가만히 서서 둘러보면 몸은 그대로 있고 카메라만 얼굴 앞으로 돌아간다. 걸으면 카메라가 보는 쪽으로 돌아선다.
+	var body: float = main.player.avatar.rotation.y
+	await move_mouse(Vector2(PI / main.LOOK_SPEED, 0))
+	await wait(0.8)
+	var front: Vector3 = main.player.avatar.global_basis.z
+	check(absf(angle_difference(main.player.avatar.rotation.y, body)) < 0.05 and front.dot(main.camera.global_position - main.player.global_position) > 2.0, "가만히 서 있으면 얼굴을 볼 수 있다")
+	steer(Vector2.UP)
+	await wait(0.6)
+	steer(Vector2.ZERO)
+	check(main.player.avatar.global_basis.z.dot(-Basis(Vector3.UP, main.look_yaw).z) > 0.95, "걸으면 카메라가 보는 쪽으로 돌아선다")
 	main.player.global_position = Vector3(-6, 0, 5.4)
 	main.player.reset_physics_interpolation()
 	await wait(0.8)
@@ -2927,7 +2938,7 @@ func _test_trials() -> void:
 	same([Game.money, Game.total_dolls, main.machines.keys()], [321.0, 5, ["claw"]], "하던 가게는 그대로다")
 
 
-## 철권: 어떤 기술을 어떻게 막으면 어떤 기술이 딜레이 캐치로 들어가는지 하나하나 해 본다.
+## 격투 기계: 어떤 기술을 어떻게 막으면 어떤 기술이 딜레이 캐치로 들어가는지 하나하나 해 본다.
 func _test_fight() -> void:
 	await stand_at("fight")
 	await click()
@@ -2936,11 +2947,12 @@ func _test_fight() -> void:
 	var me := trial.fighters[0]
 	var foe := trial.fighters[1]
 	var ways := {"high": Vector2.UP, "mid": Vector2.RIGHT, "low": Vector2.LEFT}
+	var names := {"high": "상단", "mid": "중단", "low": "하단"}
 	# 상대가 이 기술을 쓰고 나는 서거나 앉아 있다. 마지막은 그 뒤에 확정으로 들어가는 기술이고, null이면 맞는다.
 	for rule: Array in [["high", false, ["high"]], ["mid", false, ["high", "mid", "low"]], ["low", false, null],
 			["high", true, ["high", "mid", "low"]], ["mid", true, null], ["low", true, ["high", "mid", "low"]]]:
 		var sure := []
-		var what := "%s %s" % [trial.MOVES[rule[0]].name, "앉기" if rule[1] else "대기"]
+		var what := "%s %s" % [names[rule[0]], "앉기" if rule[1] else "대기"]
 		for answer: String in ways:
 			trial.playing = true
 			trial.clock = 1.0
@@ -2962,7 +2974,7 @@ func _test_fight() -> void:
 				sure.append(answer)
 		if rule[2] != null:
 			same(sure, rule[2], "%s: 딜레이 캐치" % what)
-	# 상대도 같은 규칙으로 되받아친다. 내 풍신권이 막히면 상대의 풍신권만 막을 수 없다.
+	# 상대도 같은 규칙으로 되받아친다. 내 상단이 막히면 상대의 상단만 막을 수 없다.
 	for answer: String in ways:
 		trial.clock = 1.0
 		trial._begin()
@@ -2974,30 +2986,30 @@ func _test_fight() -> void:
 		trial._ask(foe, answer)
 		trial.input_move = Vector2.DOWN if answer == "low" else Vector2.ZERO
 		await until(func() -> bool: return foe.act == answer and foe.done or foe.act == "open", 1.5)
-		same(me.hp < trial.HEALTH, answer == "high", "내 풍신권을 막은 상대의 %s" % trial.MOVES[answer].name)
-	# 기원권을 카운터로 맞히면 상대가 무너지고, 풍신권과 기원권이 이어서 들어간다. 그냥 맞히면 무너지지 않는다.
+		same(me.hp < trial.HEALTH, answer == "high", "내 상단을 막은 상대의 %s" % names[answer])
+	# 중단을 카운터로 맞히면 상대가 무너지고, 세 기술이 모두 이어서 들어간다. 그냥 맞히면 무너지지 않는다.
 	for answer: String in ways:
 		trial.clock = 1.0
 		trial._begin()
 		trial._think = 99.0
 		trial._start(foe, "low", 0.5)
 		trial._start(me, "mid")
-		check(await until(func() -> bool: return foe.act == "crumple", 1.0), "기원권 카운터: 상대가 무너진다")
+		check(await until(func() -> bool: return foe.act == "crumple", 1.0), "중단 카운터: 상대가 무너진다")
 		var left: float = foe.hp
 		trial.input_move = ways[answer]
 		await wait(0.1)
 		trial.input_move = Vector2.ZERO
-		check(await until(func() -> bool: return me.act == answer and me.age < 0.1 and not me.done, 2.0), "기원권 카운터: 미리 누른 %s이 나간다" % answer)
+		check(await until(func() -> bool: return me.act == answer and me.age < 0.1 and not me.done, 2.0), "중단 카운터: 미리 누른 %s이 나간다" % names[answer])
 		await until(func() -> bool: return me.done, 1.0)
-		same([foe.hp < left, foe.act], [false, "down"] if answer == "low" else [true, "air"], "기원권 카운터 뒤의 %s" % trial.MOVES[answer].name)
+		same([foe.hp < left, foe.act], [true, "air"], "중단 카운터 뒤의 %s" % names[answer])
 	trial.clock = 1.0
 	trial._begin()
 	trial._think = 99.0
 	trial._start(me, "mid")
 	trial._ducks = true
 	await until(func() -> bool: return me.done, 1.0)
-	same([foe.act, foe.hp < trial.HEALTH], ["hurt", true], "앉은 상대를 그냥 맞힌 기원권")
-	# 나락쓸기는 그냥 맞혀도 넘어뜨린다.
+	same([foe.act, foe.hp < trial.HEALTH], ["hurt", true], "앉은 상대를 그냥 맞힌 중단")
+	# 하단은 그냥 맞혀도 넘어뜨린다.
 	for one: Dictionary in [me, foe]:
 		var other := foe if one == me else me
 		trial.clock = 1.0
@@ -3005,7 +3017,7 @@ func _test_fight() -> void:
 		trial._think = 99.0
 		trial._start(one, "low")
 		trial._ducks = false
-		check(await until(func() -> bool: return other.act == "down", 1.5) and not trial._free(one), "나락쓸기에 맞으면 넘어진다")
+		check(await until(func() -> bool: return other.act == "down", 1.5) and not FightTrial._free(one), "하단에 맞으면 넘어진다")
 	# 벽꽝과 레이지를 상대는 처음부터 쓰고, 나는 업그레이드를 산 뒤부터 쓴다.
 	for bought: bool in [false, true]:
 		if bought:
@@ -3052,7 +3064,7 @@ func _test_trial_tools() -> void:
 	await wait(1.6)
 	tools.place_asked.emit(6)
 	check(await until(func() -> bool: return Game.level("shop") == 6 and main.machines.size() == Data.KINDS.size() * 2, 4.0), "우주로 가면 기계가 두 대씩 있다")
-	check(Game.is_locked("fight_wall") and Game.is_locked("fight_rage"), "철권이 없는 곳에서는 철권 업그레이드가 나오지 않는다")
+	check(Game.is_locked("fight_wall") and Game.is_locked("fight_rage"), "격투 기계가 없는 곳에서는 그 업그레이드가 나오지 않는다")
 	same(levels_of.call(), most, "옮겨도 업그레이드는 그대로다")
 	await wait(1.6)
 	await press("menu_upgrade")

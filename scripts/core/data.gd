@@ -203,7 +203,7 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "yut", "name": "윷놀이"},
 	{"id": "bowl", "name": "볼링"},
 	{"id": "hoop", "name": "농구"},
-	{"id": "fight", "name": "철권"},
+	{"id": "fight", "name": "격투 기계"},
 	{"id": "shop", "name": "가게 이전"},
 ]
 

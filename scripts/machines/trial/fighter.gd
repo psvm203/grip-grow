@@ -1,6 +1,6 @@
 class_name Fighter
 extends Node3D
-## 철권 기계의 선수. 관절마다 나눈 모델(tools/blender/make_fighters.py)을 프레임마다 정해 둔 자세로 움직인다.
+## 격투 기계의 선수. 관절마다 나눈 모델(tools/blender/make_fighters.py)을 프레임마다 정해 둔 자세로 움직인다.
 ## 자세는 상대 쪽이 +X, 위가 +Y, 화면 쪽이 +Z인 자리에서 정한다. 오른쪽 선수는 좌우를 통째로 뒤집는다.
 ##
 ## 자세의 값: hip 엉덩이의 자리, turn 몸이 화면 쪽으로 돈 각도, twist 가슴만 더 돈 각도, lean 앞으로 숙인 각도,
@@ -32,7 +32,7 @@ const GUARD := {"hip": Vector3(-0.05, 0.27, 0), "lean": -7.0, "turn": 30.0, "nod
 const LOW_GUARD := {"hip": Vector3(-0.07, 0.105, 0), "lean": 28.0, "turn": 26.0, "nod": -6.0, "hand_a": Vector3(0.18, -0.13, 0.0), "hand_b": Vector3(0.2, -0.11, 0), "foot_a": Vector3(-0.16, 0.02, 0.09), "heel_a": 30.0}
 ## 배를 맞아 두 팔로 배를 움켜쥐고 웅크린 자세.
 const GUT := {"hip": Vector3(-0.1, 0.19, 0), "turn": 30.0, "lean": 70.0, "look": 30.0, "nod": 2.0, "hand_a": Vector3(-0.06, -0.12, -0.05), "hand_b": Vector3(-0.05, -0.12, 0.06), "foot_a": Vector3(-0.18, 0, 0.09), "foot_b": Vector3(0.09, 0, -0.05), "heel_a": 20.0}
-## 기원권을 카운터로 맞으면 배를 움켜쥔 채 무릎을 꿇고, 앞으로 엎어진다.
+## 중단을 카운터로 맞으면 배를 움켜쥔 채 무릎을 꿇고, 앞으로 엎어진다.
 const KNEEL := {"hip": Vector3(-0.06, 0.13, 0), "turn": 34.0, "lean": 58.0, "look": 34.0, "nod": 16.0, "hand_a": Vector3(-0.05, -0.12, -0.05), "hand_b": Vector3(-0.04, -0.12, 0.06), "foot_a": Vector3(-0.22, 0.04, 0.08), "foot_b": Vector3(-0.19, 0.04, -0.07), "heel_a": 70.0, "heel_b": 70.0}
 const PRONE := {"hip": Vector3(0.0, 0.1, 0), "turn": 10.0, "twist": 0.0, "lean": 0.0, "look": 60.0, "nod": -30.0, "flip": -72.0, "hand_a": Vector3(0.08, 0.14, 0.1), "hand_b": Vector3(0.06, -0.12, -0.1), "foot_a": Vector3(-0.02, -0.2, 0.08), "foot_b": Vector3(-0.02, -0.18, -0.08), "heel_a": 60.0, "heel_b": 60.0}
 ## 공중에서: 턱이 젖혀지고, 몸이 접혔다가, 등부터 떨어진다.
@@ -49,7 +49,7 @@ const PROUD := {"hip": Vector3(0, 0.318, 0), "turn": 76.0, "twist": 0.0, "lean":
 
 ## 기술마다 [프레임, 자세]를 늘어놓는다. 두 번째 자세가 상대가 몸을 움츠려 알려 주는 자세다.
 const MOTIONS := {
-	# 풍신권: 낮게 파고드는 풍신 스텝에서, 뒤로 당긴 주먹을 바닥부터 머리 위까지 쳐올린다.
+	# 상단: 낮게 파고들며, 뒤로 당긴 주먹을 바닥부터 머리 위까지 쳐올린다.
 	"high": [
 		[0, {}],
 		[3, {"hip": Vector3(0.0, 0.16, 0), "turn": 34.0, "lean": 46.0, "nod": -34.0, "hand_a": Vector3(-0.17, -0.13, 0.05), "hand_b": Vector3(0.14, -0.06, 0), "foot_a": Vector3(-0.27, 0.04, 0.08), "heel_a": 52.0, "foot_b": Vector3(0.15, 0, -0.05)}],
@@ -60,7 +60,7 @@ const MOTIONS := {
 		[33, {"hip": Vector3(0.02, 0.255, 0), "lean": 12.0, "hand_a": Vector3(0.12, 0.06, 0.05)}],
 		[40, {}],
 	],
-	# 기원권: 뒷다리를 길게 뻗으며 깊이 파고들어, 무릎이 바닥에 닿을 만큼 낮은 자리에서 등이 보일 때까지 몸을 돌려 배에 주먹을 곧게 꽂는다.
+	# 중단: 뒷다리를 길게 뻗으며 깊이 파고들어, 무릎이 바닥에 닿을 만큼 낮은 자리에서 등이 보일 때까지 몸을 돌려 배에 주먹을 곧게 꽂는다.
 	"mid": [
 		[0, {}],
 		[6, {"hip": Vector3(0.0, 0.19, 0), "turn": 80.0, "twist": 14.0, "lean": 24.0, "look": 30.0, "nod": -10.0, "hand_a": Vector3(-0.15, -0.1, 0.07), "hand_b": Vector3(0.23, 0.0, 0.02), "foot_a": Vector3(-0.33, 0.02, 0.09), "heel_a": 42.0, "foot_b": Vector3(0.17, 0, -0.05)}],
@@ -71,7 +71,7 @@ const MOTIONS := {
 		[35, {"hip": Vector3(0.0, 0.225, 0), "turn": -30.0, "twist": -10.0, "lean": 20.0, "look": 12.0, "nod": -6.0, "hand_a": Vector3(0.13, 0.04, -0.02), "hand_b": Vector3(0.1, 0.0, 0.0), "foot_a": Vector3(-0.19, 0.03, 0.09), "heel_a": 40.0, "foot_b": Vector3(0.15, 0, -0.05)}],
 		[46, {}],
 	],
-	# 나락쓸기: 풍신 스텝에서 그대로 주저앉아 등을 보이며 한 바퀴 돌고, 길게 뻗은 다리로 바닥을 쓴다.
+	# 하단: 낮게 파고들다 그대로 주저앉아 등을 보이며 한 바퀴 돌고, 길게 뻗은 다리로 바닥을 쓴다.
 	"low": [
 		[0, {}],
 		[4, {"hip": Vector3(0.0, 0.15, 0), "turn": 26.0, "lean": 50.0, "nod": -36.0, "hand_a": Vector3(-0.15, -0.1, 0.08), "hand_b": Vector3(0.12, -0.12, -0.03), "foot_a": Vector3(-0.27, 0.03, 0.12), "heel_a": 46.0, "foot_b": Vector3(0.11, 0, -0.03)}],
@@ -142,11 +142,11 @@ func _goal(one: Dictionary) -> Dictionary:
 	var act: String = one.act
 	if FightTrial.MOVES.has(act):
 		# 상대는 기술을 쓰기 전에 두 번째 자세로 움츠려 알려 준다.
-		var ready: float = MOTIONS[act][1][0]
+		var crouched: float = MOTIONS[act][1][0]
 		var hit: float = FightTrial.MOVES[act].hit / FRAME
 		var frame: float = one.age / FRAME
 		if one.lag > 0.0 and frame < hit:
-			frame = ready * clampf(1.6 * (1.0 + one.age / one.lag), 0.0, 1.0) if one.age < 0.0 else remap(frame, 0.0, hit, ready, hit)
+			frame = crouched * clampf(1.6 * (1.0 + one.age / one.lag), 0.0, 1.0) if one.age < 0.0 else remap(frame, 0.0, hit, crouched, hit)
 		return _motion(act, frame)
 	var part: float = clampf(one.age / maxf(0.01, one.age + one.left), 0.0, 1.0)
 	match act:

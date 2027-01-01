@@ -17,10 +17,10 @@ var _steps := 0
 
 
 static func create(model: Node3D) -> AtmShow:
-	var show := AtmShow.new()
-	show._model = model
-	show._jelly = Jelly.new(model)
-	return show
+	var made := AtmShow.new()
+	made._model = model
+	made._jelly = Jelly.new(model)
+	return made
 
 
 func _ready() -> void:

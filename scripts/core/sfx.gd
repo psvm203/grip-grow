@@ -115,23 +115,23 @@ func tune() -> String:
 
 
 ## 곡을 부드럽게 바꾼다. 가게 음악은 멈춘 데서 이어 가고, 피버 타임의 음악은 늘 처음부터 튼다.
-func play_music(tune: String) -> void:
-	if tune == _tune:
+func play_music(next_tune: String) -> void:
+	if next_tune == _tune:
 		return
 	if _tunes.has(_tune):
 		_fade(_tunes[_tune], false)
-	_tune = tune
-	if not _tunes.has(tune):
+	_tune = next_tune
+	if not _tunes.has(next_tune):
 		var made := AudioStreamPlayer.new()
 		made.bus = &"Music"
-		made.stream = load(A + "music_%s.ogg" % tune)
+		made.stream = load(A + "music_%s.ogg" % next_tune)
 		(made.stream as AudioStreamOggVorbis).loop = true
 		made.volume_linear = 0.0
 		add_child(made)
-		_tunes[tune] = made
-	var player: AudioStreamPlayer = _tunes[tune]
+		_tunes[next_tune] = made
+	var player: AudioStreamPlayer = _tunes[next_tune]
 	player.stream_paused = false
-	if tune == "fever" or not player.playing:
+	if next_tune == "fever" or not player.playing:
 		player.play()
 	_fade(player, true)
 

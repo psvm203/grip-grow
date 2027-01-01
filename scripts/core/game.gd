@@ -483,7 +483,7 @@ func _roll_grade(kind: String) -> int:
 
 
 ## 정해진 등급의 인형. 일반 등급은 두 종류 가운데 하나다.
-static func doll_of(kind: String, grade: int) -> int:
+func doll_of(kind: String, grade: int) -> int:
 	return Data.dolls_of(kind).filter(func(doll: int) -> bool: return Data.DOLLS[doll].grade == grade).pick_random()
 
 
@@ -718,8 +718,8 @@ func bring_luck() -> void:
 	if kinds.size() < 2:
 		return
 	var use := func(key: String) -> float: return used.get(key, 0.0)
-	var kind: String = _least(kinds, func(name: String) -> float:
-		return machine_keys(name).map(use).reduce(func(sum: float, seconds: float) -> float: return sum + seconds, 0.0))
+	var kind: String = _least(kinds, func(each: String) -> float:
+		return machine_keys(each).map(use).reduce(func(sum: float, seconds: float) -> float: return sum + seconds, 0.0))
 	lucky = _least(machine_keys(kind), use)
 	lucky_left = Data.LUCKY_TIME
 	lucky_changed.emit()
@@ -810,10 +810,10 @@ func send_hider() -> void:
 	for doll in local_dolls():
 		if collected[doll] == 0 and not dolls.has(doll):
 			dolls.append(doll)
-	var missing := dolls.filter(func(doll: int) -> bool: return collected[doll] == 0)
-	if not missing.is_empty():
-		var easiest: int = missing.map(func(doll: int) -> int: return Data.DOLLS[doll].grade).min()
-		dolls.assign(missing.filter(func(doll: int) -> bool: return Data.DOLLS[doll].grade == easiest))
+	var fresh := dolls.filter(func(doll: int) -> bool: return collected[doll] == 0)
+	if not fresh.is_empty():
+		var easiest: int = fresh.map(func(doll: int) -> int: return Data.DOLLS[doll].grade).min()
+		dolls.assign(fresh.filter(func(doll: int) -> bool: return Data.DOLLS[doll].grade == easiest))
 	var chosen: int = dolls.pick_random()
 	_hiders += 1
 	hider = {"id": _hiders, "doll": Data.shiny(chosen) if randf() < Data.HIDE_SHINY else chosen, "spot": randf()}
@@ -884,10 +884,10 @@ func _new_mission() -> Dictionary:
 	# 하고 있는 미션과 종류가 같으면 그 뒤의 미션을 먼저 꺼낸다.
 	var busy := missions.map(func(mission: Dictionary) -> String: return mission.type)
 	for index in mission_left:
-		var item: Array = Data.MISSIONS[stage][index]
-		if not busy.has(item[0]):
+		var next: Array = Data.MISSIONS[stage][index]
+		if not busy.has(next[0]):
 			mission_left.erase(index)
-			return _make_mission(item[0], item[1], item[2] if item.size() > 2 else item[1])
+			return _make_mission(next[0], next[1], next[2] if next.size() > 2 else next[1])
 	var item := _round_mission(mission_round)
 	for i in ROUND:
 		mission_round += 1
@@ -930,12 +930,12 @@ static func _special(type: String) -> Array:
 	return EVENTS.get(type, [])
 
 
-static func _is_mission(type: String) -> bool:
+func _is_mission(type: String) -> bool:
 	return type in ["win", "sell", "earn"] or type.begins_with("win_") or type.begins_with("grade_") or not _special(type).is_empty()
 
 
 ## 할 일과 진행 상황. 예: 인형 12개 뽑기 (9/12)
-static func mission_text(mission: Dictionary) -> String:
+func mission_text(mission: Dictionary) -> String:
 	return "%s (%s/%s)" % [_mission_task(mission), Data.short(mission.now), Data.short(mission.goal)]
 
 
@@ -1178,7 +1178,7 @@ func guest(id: String) -> Dictionary:
 
 
 ## 손님이 보낸 지폐와 크레딧을 기록에 적는다.
-static func update_guest(record: Dictionary, news: Dictionary) -> void:
+func update_guest(record: Dictionary, news: Dictionary) -> void:
 	for key: String in ["bill", "coins"]:
 		if news.get(key) is int:
 			record[key] = clampi(news[key], 0, 1_000_000_000)
@@ -1438,10 +1438,10 @@ static func _upgrade_save(old: Dictionary) -> Dictionary:
 
 ## 없어진 거북이 수레 업그레이드에 쓴 스타를 돌려준다.
 static func _return_cart(data: Dictionary) -> void:
-	var levels: Dictionary = data.get("levels", {})
-	for level in int(levels.get("turtle_load", 0)):
-		data.money = float(data.get("money", 0.0)) + Data.nice(12000.0 * pow(5.0, level))
-	levels.erase("turtle_load")
+	var old_levels: Dictionary = data.get("levels", {})
+	for step in int(old_levels.get("turtle_load", 0)):
+		data.money = float(data.get("money", 0.0)) + Data.nice(12000.0 * pow(5.0, step))
+	old_levels.erase("turtle_load")
 
 
 ## 예전 지역이 지금의 어느 지역인지: 골목, 문방구, 오락실, 쇼핑몰, 놀이공원, 우주. 쓰던 기계를 모두 그대로 쓸 수 있는 곳으로 옮긴다.
@@ -1454,21 +1454,21 @@ const OLD_KINDS: Array[String] = ["claw", "push", "clip", "gun", "yut", "hoop"]
 ## 지역과 인형이 늘면서 달라진 번호를 고친다. 기계 속 인형은 새로 채운다.
 static func _move_regions(data: Dictionary) -> void:
 	# 하나씩만 주문하던 때의 손님
-	var order: Dictionary = data.get("order", {})
-	if order.has("doll"):
-		order.wants = [[order.doll, 1]]
-	var levels: Dictionary = data.get("levels", {})
-	levels.shop = OLD_SHOPS[clampi(int(levels.get("shop", 0)), 0, OLD_SHOPS.size() - 1)]
-	data.levels = levels
+	var old_order: Dictionary = data.get("order", {})
+	if old_order.has("doll"):
+		old_order.wants = [[old_order.doll, 1]]
+	var old_levels: Dictionary = data.get("levels", {})
+	old_levels.shop = OLD_SHOPS[clampi(int(old_levels.get("shop", 0)), 0, OLD_SHOPS.size() - 1)]
+	data.levels = old_levels
 	data.machines = {}
 	data.mission_stage = -1
 	var move := func(value: Variant) -> int: return _move_doll(int(value))
 	for box: Dictionary in [data] + (data.get("guests", {}) as Dictionary).values():
 		box.bag = (box.get("bag", []) as Array).map(move)
-	var trays: Dictionary = data.get("trays", {})
-	for key: String in trays:
-		trays[key] = (trays[key] as Array).map(move)
-	for want: Array in order.get("wants", []):
+	var old_trays: Dictionary = data.get("trays", {})
+	for key: String in old_trays:
+		old_trays[key] = (old_trays[key] as Array).map(move)
+	for want: Array in old_order.get("wants", []):
 		want[0] = move.call(want[0])
 	for cell: Dictionary in (data.get("drawer", []) as Array) + [data.get("hider", {})]:
 		if cell.has("doll"):
@@ -1486,49 +1486,49 @@ static func _empty_exchanger(data: Dictionary) -> void:
 		wallet.coins = int(wallet.get("coins", 0)) + int(wallet.get("exchange_ready", 0)) + int(wallet.get("exchange_left", 0)) / Data.WON_PER_CREDIT
 		wallet.erase("exchange_ready")
 		wallet.erase("exchange_left")
-		var learned: Array = wallet.get("learned", [])
-		if learned.has("pickup") or int(wallet.get("total_dolls", 0)) > 0:
-			wallet.learned = learned + ["catch", "leave"]
+		var known: Array = wallet.get("learned", [])
+		if known.has("pickup") or int(wallet.get("total_dolls", 0)) > 0:
+			wallet.learned = known + ["catch", "leave"]
 
 
 ## 가게를 옮길 때마다 인형값이 2배가 되던 것이 없어지고 물건값도 그만큼 싸졌다. 갖고 있던 스타도 같은 비율로 바꿔, 살 수 있는 것이 그대로이게 한다.
 ## 컨베이어를 산 사람에게는 가장 빠른 거북이 직원이 온다. 벨트 위에 있던 인형은 거북이가 나른다.
 static func _reprice(data: Dictionary) -> void:
-	var levels: Dictionary = data.get("levels", {})
-	var rate := pow(2.0, int(levels.get("shop", 0)))
+	var old_levels: Dictionary = data.get("levels", {})
+	var rate := pow(2.0, int(old_levels.get("shop", 0)))
 	data.money = floorf(float(data.get("money", 0.0)) / rate)
 	for mission: Dictionary in data.get("missions", []):
 		for key: String in ["reward", "goal", "now"] if mission.type == "earn" else ["reward"]:
 			mission[key] = floorf(float(mission[key]) / rate) if key == "now" else maxf(1.0, roundf(float(mission[key]) / rate))
-	var bought := int(levels.get("conveyor", 0)) > 0
-	levels.erase("conveyor")
+	var bought := int(old_levels.get("conveyor", 0)) > 0
+	old_levels.erase("conveyor")
 	if bought:
-		levels.turtle = Data.upgrade("turtle").max
-	var trays: Dictionary = data.get("trays", {})
+		old_levels.turtle = Data.upgrade("turtle").max
+	var old_trays: Dictionary = data.get("trays", {})
 	for key: String in ["belt", "belt_front"]:
-		if trays.has(key):
+		if old_trays.has(key):
 			var goal := "turtle" if bought else "claw"
-			trays[goal] = trays.get(goal, []) + trays[key]
-			trays.erase(key)
+			old_trays[goal] = old_trays.get(goal, []) + old_trays[key]
+			old_trays.erase(key)
 
 
 ## 따로 놓던 자동 기계를 없애고, 그 자리를 인형 점원으로 바꾼다. 앞에 나와 있던 인형은 원래 기계로 옮긴다.
 static func _hire_clerks(data: Dictionary) -> void:
-	var levels: Dictionary = data.get("levels", {})
-	var trays: Dictionary = data.get("trays", {})
+	var old_levels: Dictionary = data.get("levels", {})
+	var old_trays: Dictionary = data.get("trays", {})
 	for kind in Data.KINDS:
 		var old := "auto_" + kind
-		if levels.has(old):
-			levels[kind + "_clerk"] = levels[old]
-			levels.erase(old)
-		if trays.has(old):
-			trays[kind] = trays.get(kind, []) + trays[old]
-			trays.erase(old)
+		if old_levels.has(old):
+			old_levels[kind + "_clerk"] = old_levels[old]
+			old_levels.erase(old)
+		if old_trays.has(old):
+			old_trays[kind] = old_trays.get(kind, []) + old_trays[old]
+			old_trays.erase(old)
 		(data.get("machines", {}) as Dictionary).erase(old)
 	# 로봇을 응원한 일은 점원을 응원한 것으로 친다.
-	var learned: Array = data.get("learned", [])
-	if learned.has("robot"):
-		learned[learned.find("robot")] = "cheer"
+	var known: Array = data.get("learned", [])
+	if known.has("robot"):
+		known[known.find("robot")] = "cheer"
 
 
 ## 스타를 정수로 바꾸고, 모든 기계가 함께 쓰던 업그레이드를 기계마다 나눈다.
@@ -1547,24 +1547,24 @@ static func _split_upgrades(data: Dictionary, version: int) -> void:
 		for key: String in ["reward", "goal"]:
 			mission[key] = maxf(1.0, roundf(mission[key]))
 		mission.now = floorf(mission.now)
-	var levels: Dictionary = data.get("levels", {})
-	var count := int(levels.get("count", 0))
+	var old_levels: Dictionary = data.get("levels", {})
+	var count := int(old_levels.get("count", 0))
 	for id: String in ["claw_count", "push_lines", "gun_lines"]:
-		levels[id] = count
+		old_levels[id] = count
 	for kind in Data.KINDS:
-		levels[kind + "_wait"] = levels.get("auto_wait", 0) if int(levels.get("auto_" + kind, 0)) > 0 else 0
+		old_levels[kind + "_wait"] = old_levels.get("auto_wait", 0) if int(old_levels.get("auto_" + kind, 0)) > 0 else 0
 	# 5단계였던 판매 가격은 배율이 같거나 조금 더 높은 단계로 옮긴다.
-	levels.price = [0, 2, 4, 6, 9, 10][clampi(int(levels.get("price", 0)), 0, 5)]
+	old_levels.price = [0, 2, 4, 6, 9, 10][clampi(int(old_levels.get("price", 0)), 0, 5)]
 	# 혼자 플레이할 때는 쓸 수 없게 된 추가 기계는 값을 돌려주고, 나와 있던 인형은 첫 기계로 옮긴다.
-	data.money += 10.0 * int(levels.get("claw_add", 0))
-	levels.claw_add = 0
-	data.levels = levels
-	var trays: Dictionary = data.get("trays", {})
-	for key: String in trays.keys():
+	data.money += 10.0 * int(old_levels.get("claw_add", 0))
+	old_levels.claw_add = 0
+	data.levels = old_levels
+	var old_trays: Dictionary = data.get("trays", {})
+	for key: String in old_trays.keys():
 		if key.begins_with("claw_") or key == "belt_front":
-			trays["claw"] = trays.get("claw", []) + trays[key]
-			trays.erase(key)
-	data.trays = trays
+			old_trays["claw"] = old_trays.get("claw", []) + old_trays[key]
+			old_trays.erase(key)
+	data.trays = old_trays
 	# 인형을 놓는 자리가 달라진 기계는 새로 채운다.
 	var machines: Dictionary = data.get("machines", {})
 	for key: String in machines.keys():

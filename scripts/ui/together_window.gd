@@ -71,8 +71,8 @@ func _show_lobby() -> void:
 	my_name.text = Net.profile.name
 	my_name.text_changed.connect(func(text: String) -> void: Net.set_my_name(text))
 	me.add_child(my_name)
-	var open := Ui.button("시험장에 친구 부르기" if Game.practicing else "내 가게에 친구 부르기", Ui.PINK, 28, _content, _open_room)
-	open.custom_minimum_size.y = 72
+	var invite := Ui.button("시험장에 친구 부르기" if Game.practicing else "내 가게에 친구 부르기", Ui.PINK, 28, _content, _open_room)
+	invite.custom_minimum_size.y = 72
 	_note("최대 %d명이 함께해요. 스타와 업그레이드는 함께 쓰고, 크레딧은 각자 가져요." % Net.MAX_PEOPLE)
 	_content.add_child(Ui.label("가까운 방", 26))
 	_rooms = Ui.column(8, _content)

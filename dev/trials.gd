@@ -117,7 +117,7 @@ func _pilot(kind: String, delta: float) -> void:
 				trial.remove_meta("ducks")
 			var pick := ""
 			if foe.act == "low" and not foe.done:
-				# 나락쓸기는 앉아서 막는다. 가끔 늦는다.
+				# 하단은 앉아서 막는다. 가끔 늦는다.
 				if not trial.has_meta("ducks"):
 					trial.set_meta("ducks", randf() < 0.6)
 				machine.input_move.y = float(trial.get_meta("ducks"))
@@ -158,7 +158,7 @@ func _pilot(kind: String, delta: float) -> void:
 				_wait_press = 0.3
 				machine.input_move = [Vector2(-1, 0), Vector2(0, 1), Vector2(1, 0)][way]
 		"cham":
-			machine.input_move.x = (machine as ChamTrial)._hint if machine._age > 0.6 else 0.0
+			machine.input_move.x = float((machine as ChamTrial)._hint) if machine._age > 0.6 else 0.0
 		"mole":
 			var trial := machine as MoleTrial
 			for hole in trial.holes:

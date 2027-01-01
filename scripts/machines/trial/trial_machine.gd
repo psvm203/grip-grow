@@ -5,7 +5,7 @@ extends Machine
 
 const KINDS: Array[String] = ["fight", "bat", "rhythm", "mash", "rps", "cham", "cups", "mole", "race", "wheel", "tetris", "soccer", "volley"]
 const INFO := {
-	"fight": {"name": "철권", "hint": "가만히 상단·중단 막기, S 앉아 하단 막기, W 풍신권, D 기원권, A 나락쓸기", "color": Color("ff7f8f"), "hue": 0.42},
+	"fight": {"name": "격투 기계", "hint": "가만히 상단·중단 막기, S 앉아 하단 막기, W 상단, D 중단, A 하단 공격", "color": Color("ff7f8f"), "hue": 0.42},
 	"bat": {"name": "야구", "hint": "공이 올 때 클릭으로 방망이 휘두르기", "color": Color("5fae7a"), "hue": -0.22},
 	"rhythm": {"name": "리듬게임", "hint": "내려오는 화살표에 맞추어 WASD나 방향키 누르기", "color": Color("9c82ea"), "hue": 0.12},
 	"mash": {"name": "연타", "hint": "클릭이나 스페이스바를 마구 눌러 풍선 터뜨리기", "color": Color("ff86ac"), "hue": 0.34},
@@ -91,7 +91,7 @@ func _read_keys() -> void:
 		_keys[i] = pushed or played and Input.is_action_pressed(ACTIONS[i])
 
 
-## 다른 사람이 하는 판은 철권만 보여 준다. 나머지 기계는 쉬는 모습으로 서 있다.
+## 다른 사람이 하는 판은 격투 기계만 보여 준다. 나머지 기계는 쉬는 모습으로 서 있다.
 func _draw(delta: float) -> void:
 	time += delta
 	_show(delta)

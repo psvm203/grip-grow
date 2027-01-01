@@ -1,6 +1,6 @@
 class_name FightEffects
 extends Node3D
-## 철권 기계의 이펙트: 타격 불꽃, 주먹과 발의 궤적, 번개, 불씨, 먼지, 분노의 불길. 판과 재질은 미리 만들어 두고 돌려쓴다.
+## 격투 기계의 이펙트: 타격 불꽃, 주먹과 발의 궤적, 번개, 불씨, 먼지, 분노의 불길. 판과 재질은 미리 만들어 두고 돌려쓴다.
 
 enum { HIT, GUARD, ELECTRIC, DUST, SWIRL, RAGE }
 

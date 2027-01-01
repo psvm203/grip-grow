@@ -134,9 +134,9 @@ func totals() -> Dictionary:
 		by_kind[kind] = 0.0
 		if Game.has_machine(kind):
 			by_kind[kind] = clerk_dolls(kind)
-			var income: float = manual_dolls(kind) * Data.MACHINES[kind].mult
-			if income > best_income:
-				best_income = income
+			var mine: float = manual_dolls(kind) * Data.MACHINES[kind].mult
+			if mine > best_income:
+				best_income = mine
 				best = kind
 	# 새 지역에 가면 그곳의 인형을 뽑을 때까지 새 기계를 한다.
 	if not _guessing and not Game.missing("shop").is_empty():
@@ -158,8 +158,8 @@ func totals() -> Dictionary:
 		dolls += by_kind[kind]
 	if l("turtle") > 0:
 		# 거북이 직원이 다 나르지 못한 인형은 사람이 가방으로 나른다.
-		var load := Data.cart_size(l("bag")) * Data.TURTLE_SPEED[l("turtle")] / TURTLE_TRIP * 60.0 + Data.BAG_SIZE[l("bag")]
-		income *= minf(1.0, load / maxf(dolls, 0.1))
+		var carried := Data.cart_size(l("bag")) * Data.TURTLE_SPEED[l("turtle")] / TURTLE_TRIP * 60.0 + Data.BAG_SIZE[l("bag")]
+		income *= minf(1.0, carried / maxf(dolls, 0.1))
 	income *= 1.0 + (Data.SHINY_VALUE - 1.0) * shiny_share()
 	income *= 1.0 + 3.0 * Game.MISSION_REWARD * 0.6
 	# 손님은 여러 개를 함께 주문하기도 한다. 두 번째부터는 골라 뽑는 시간이 조금 덜 든다.

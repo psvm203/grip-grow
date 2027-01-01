@@ -223,7 +223,7 @@ func _step_falling(toy: Toy, delta: float) -> void:
 		release(doll)
 
 
-func _on_fallen(_toy: Toy) -> void:
+func _on_fallen(_fallen: Toy) -> void:
 	pass
 
 
@@ -434,15 +434,15 @@ func _read_item(feed: StreamPeerBuffer, slot: int, doll: int) -> Array:
 	return [PackedFloat32Array([toy.x, toy.y, toy.z, toy.yaw, toy.tilt]), goal]
 
 
-func _move_item(slot: int, from: Variant, to: Variant, weight: float) -> void:
+func _move_item(slot: int, from: Variant, to: Variant, part: float) -> void:
 	var toy := _toy(slot)
 	if toy == null:
 		return
-	toy.x = lerpf(from[0], to[0], weight)
-	toy.y = lerpf(from[1], to[1], weight)
-	toy.z = lerpf(from[2], to[2], weight)
-	toy.yaw = lerpf(from[3], to[3], weight)
-	toy.tilt = lerpf(from[4], to[4], weight)
+	toy.x = lerpf(from[0], to[0], part)
+	toy.y = lerpf(from[1], to[1], part)
+	toy.z = lerpf(from[2], to[2], part)
+	toy.yaw = lerpf(from[3], to[3], part)
+	toy.tilt = lerpf(from[4], to[4], part)
 	# 따라 보여 주는 동안에도 저장할 때 쓰는 값을 맞춰 둔다.
 	toy.yaw_goal = toy.yaw
 	toy.tilt_target = toy.tilt

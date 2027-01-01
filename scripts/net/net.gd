@@ -231,7 +231,7 @@ func set_my_name(text: String) -> void:
 		people[HOST_ID].name = profile.name
 
 
-static func clean_name(text: String) -> String:
+func clean_name(text: String) -> String:
 	var plain := ""
 	for letter in text.strip_edges().left(NAME_LENGTH * 2):
 		if letter.unicode_at(0) >= 32:
@@ -240,7 +240,7 @@ static func clean_name(text: String) -> String:
 	return plain if plain else "친구"
 
 
-static func version() -> String:
+func version() -> String:
 	return ProjectSettings.get_setting("application/config/version")
 
 
@@ -498,12 +498,12 @@ func _occupants_changed() -> void:
 
 
 ## 들어온 모든 손님에게 보낸다. 바뀐 상태를 먼저 보내서 소식과 숫자가 어긋나지 않게 한다.
-func _tell(call: Callable, values: Array) -> void:
+func _tell(what: Callable, values: Array) -> void:
 	if role != Role.HOST or _members.is_empty() or _parting:
 		return
 	sync()
 	for id: int in _members:
-		callv("rpc_id", [id, call.get_method()] + values)
+		callv("rpc_id", [id, what.get_method()] + values)
 
 
 ## 방 주인과 손님들의 화면에 같은 일을 보여 준다. what은 Together의 show_ 함수다.
@@ -914,7 +914,7 @@ func _win(key: String, doll: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _trick(type: String, value: int) -> void:
 	var id := _asker()
-	if id and (type == "gift" or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(trick: Array) -> bool: return trick[0] == type))):
+	if id and (type == "gift" or Game.TRICKS.values().any(func(tricks: Array) -> bool: return tricks.any(func(each: Array) -> bool: return each[0] == type))):
 		_count_trick(type, mini(value, 100), id)
 
 

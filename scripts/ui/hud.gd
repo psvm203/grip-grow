@@ -734,7 +734,8 @@ func open_settings() -> void:
 
 
 func open_together() -> void:
-	_toggle(trials if Game.practicing and not Net.is_guest() else together)
+	var practice: GameWindow = trials
+	_toggle(practice if Game.practicing and not Net.is_guest() else together)
 
 
 func open_looks() -> void:

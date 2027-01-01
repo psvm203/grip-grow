@@ -40,9 +40,9 @@ var _streak := 0
 
 
 static func create(model: Node3D) -> ExchangeShow:
-	var show := ExchangeShow.new()
-	show._jelly = Jelly.new(model)
-	return show
+	var made := ExchangeShow.new()
+	made._jelly = Jelly.new(model)
+	return made
 
 
 func _ready() -> void:

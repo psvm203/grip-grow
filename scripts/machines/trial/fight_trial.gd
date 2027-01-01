@@ -1,7 +1,7 @@
 class_name FightTrial
 extends TrialMachine
-## 철권: 호랑이가 되어 곰돌이와 겨룬다. 가만히 서 있으면 상단과 중단을 막고, 앉으면 하단을 막고 상단을 피한다.
-## 기술은 철권8의 카즈야를 본뜬 풍신권(상단), 기원권(중단), 나락쓸기(하단) 세 가지다.
+## 격투 기계: 호랑이가 되어 곰돌이와 겨룬다. 가만히 서 있으면 상단과 중단을 막고, 앉으면 하단을 막고 상단을 피한다.
+## 기술은 상단, 중단, 하단 세 가지다.
 ## 막히거나 헛친 쪽은 한동안 굳는다. 그 틈에 들어가는 기술은 막을 수 없고, 이것이 딜레이 캐치다.
 ## 함께할 때 다른 사람이 앞에 앉으면 곰돌이를 맡아 둘이 겨룬다. 판정은 먼저 앉은 사람의 게임이 맡고, 두 선수가 프레임마다
 ## 무엇을 했는지만 보낸다(take_feed). 나머지 게임은 같은 일을 같은 차례로 되풀이해 똑같은 싸움을 보여 준다.
@@ -24,24 +24,23 @@ enum { HIGH, MID, LOW }
 const FRAME := 1.0 / 60.0
 ## 소수를 더해 가다 생기는 오차로 한 프레임씩 밀리지 않게 두는 여유.
 const HALF := 0.5 * FRAME
-## 약경직과 대경직: 막은 쪽보다 늦게 움직이는 시간(초). 약경직에는 풍신권(11프레임)만, 대경직에는 세 기술이 모두 들어간다.
+## 약경직과 대경직: 막은 쪽보다 늦게 움직이는 시간(초). 약경직에는 상단(11프레임)만, 대경직에는 세 기술이 모두 들어간다.
 const LIGHT := 12.0 * FRAME
 const HEAVY := 23.0 * FRAME
-## 기술. 철권8 카즈야의 프레임과 대미지다(https://wavu.wiki/t/Kazuya_movelist). 막혔을 때의 경직만 이 게임의 규칙을 따른다.
-## hit: 맞는 순간(초), end: 다시 움직일 때까지(초), hurt: 아픈 정도, push: 밀어내는 빠르기, open: 막혔을 때의 경직,
-## gain: 맞혔을 때 상대보다 먼저 움직이는 시간(초), lift: 그냥 맞혔을 때와 카운터로 맞혔을 때 띄우는 빠르기. 나락쓸기는 낮게 띄워 바로 넘어뜨린다.
+## 기술의 hit: 맞는 순간(초), end: 다시 움직일 때까지(초), hurt: 아픈 정도, push: 밀어내는 빠르기, open: 막혔을 때의 경직,
+## gain: 맞혔을 때 상대보다 먼저 움직이는 시간(초), lift: 그냥 맞혔을 때와 카운터로 맞혔을 때 띄우는 빠르기. 하단은 낮게 띄워 바로 넘어뜨린다.
 const MOVES := {
-	"high": {"name": "풍신권", "level": HIGH, "key": NORTH, "hit": 11 * FRAME, "end": 40 * FRAME, "hurt": 20.0, "push": 0.35, "open": LIGHT, "gain": 0.0, "lift": [2.15, 2.15]},
-	"mid": {"name": "기원권", "level": MID, "key": EAST, "hit": 14 * FRAME, "end": 46 * FRAME, "hurt": 22.0, "push": 1.4, "open": HEAVY, "gain": 5 * FRAME, "lift": [0.0, 0.0]},
-	"low": {"name": "나락쓸기", "level": LOW, "key": WEST, "hit": 16 * FRAME, "end": 57 * FRAME, "hurt": 15.0, "push": 0.8, "open": HEAVY, "gain": 0.0, "lift": [0.8, 1.3]},
+	"high": {"level": HIGH, "key": NORTH, "hit": 11 * FRAME, "end": 40 * FRAME, "hurt": 20.0, "push": 0.35, "open": LIGHT, "gain": 0.0, "lift": [2.15, 2.15]},
+	"mid": {"level": MID, "key": EAST, "hit": 14 * FRAME, "end": 46 * FRAME, "hurt": 22.0, "push": 1.4, "open": HEAVY, "gain": 5 * FRAME, "lift": [0.0, 0.0]},
+	"low": {"level": LOW, "key": WEST, "hit": 16 * FRAME, "end": 57 * FRAME, "hurt": 15.0, "push": 0.8, "open": HEAVY, "gain": 0.0, "lift": [0.8, 1.3]},
 }
 ## 상단, 중단, 하단의 이름과 색. 안내판과 기술을 쓸 때 튀는 불꽃이 같은 색이다.
 const LEVELS: Array[String] = ["상단", "중단", "하단"]
 const COLORS: Array[Color] = [Color("7db8ff"), Color("ffa94d"), Color("ff86ac")]
 ## 주먹과 발이 지나간 자리에 남는 궤적의 색.
 const TRAILS: Array[Color] = [Color("4d94ff"), Color(1.0, 0.95, 0.85, 0.35), Color("ff4f7a")]
-## 기원권을 카운터로 맞으면 배를 움켜쥐고 무너진다. 때린 쪽이 이만큼(초) 먼저 움직여, 풍신권(11프레임)과 기원권(14프레임)이 이어서 들어간다.
-const CRUMPLE := 16.0 * FRAME
+## 중단을 카운터로 맞으면 배를 움켜쥐고 무너진다. 때린 쪽이 이만큼(초) 먼저 움직여, 가장 느린 하단(16프레임)까지 이어서 들어간다.
+const CRUMPLE := 20.0 * FRAME
 ## 막은 쪽이 굳는 시간(초).
 const BLOCK := 24.0 * FRAME
 ## 상대가 기술을 쓰기 전에 몸을 움츠려 알려 주는 시간(초). 하단은 보고 앉을 수 있게 길다.
@@ -107,7 +106,7 @@ var _notes: Array[Label3D] = []
 var _combos: Array[Label3D] = []
 var _marks: Array[Label3D] = []
 var _names: Array[Label3D] = []
-## 기원권이 맞으면 고리 가운데에 뜨는 글자.
+## 중단이 맞으면 고리 가운데에 뜨는 글자.
 var _level: Label3D
 
 
@@ -134,15 +133,14 @@ func _set_up() -> void:
 	_stand_ready()
 
 
-## 뒷벽의 안내판: 상단, 중단, 하단을 누르는 키와 기술 이름.
+## 뒷벽의 안내판: 키보드처럼 W 아래에 A, S, D를 놓고, 키마다 하는 일을 적는다.
 func _put_guide() -> void:
-	block(Vector3(0.86, 0.35, 0.03), Vector3(0, 1.915, -0.84), Color("fffaf6"))
-	for id: String in MOVES:
-		var info: Dictionary = MOVES[id]
-		var y: float = 2.022 - 0.107 * info.level
-		block(Vector3(0.115, 0.09, 0.04), Vector3(-0.35, y, -0.82), COLORS[info.level])
-		Toys.label("ASWD"[info.key], 0.095, Color.WHITE, Color("6b5a78"), self, Vector3(-0.35, y, -0.79))
-		var words := Toys.label("%s %s" % [LEVELS[info.level], info.name], 0.1, Color("6b5a78"), Color(0, 0, 0, 0), self, Vector3(-0.25, y, -0.81))
+	block(Vector3(1.16, 0.31, 0.03), Vector3(0, 1.93, -0.84), Color("fffaf6"))
+	for item: Array in [["W", LEVELS[HIGH], COLORS[HIGH], 0, 2.0], ["A", LEVELS[LOW], COLORS[LOW], -1, 1.86], ["S", "앉기", Color("b9a9d6"), 0, 1.86], ["D", LEVELS[MID], COLORS[MID], 1, 1.86]]:
+		var at := Vector3(0.38 * item[3] - 0.1, item[4], -0.82)
+		block(Vector3(0.115, 0.1, 0.04), at, item[2])
+		Toys.label(item[0], 0.095, Color.WHITE, Color("6b5a78"), self, at + Vector3(0, 0, 0.03))
+		var words := Toys.label(item[1], 0.1, Color("6b5a78"), Color(0, 0, 0, 0), self, at + Vector3(0.085, 0, 0.01))
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
@@ -259,8 +257,8 @@ func _replay(deeds: int) -> void:
 		var deed: int = deeds >> BITS * one.index
 		one.crouch = deed & 1 != 0
 		if deed & 6:
-			var level: int = (deed >> 1 & 3) - 1
-			_start(one, MOVES.keys()[level], TELL[level] if one.index == 1 and deeds & TOLD else 0.0)
+			var height: int = (deed >> 1 & 3) - 1
+			_start(one, MOVES.keys()[height], TELL[height] if one.index == 1 and deeds & TOLD else 0.0)
 	clock += FRAME
 	_play(FRAME)
 
@@ -348,16 +346,16 @@ func _play(delta: float) -> void:
 func _judge() -> void:
 	var me := fighters[0]
 	var foe := fighters[1]
-	var won: bool = me.hp > foe.hp
+	var win: bool = me.hp > foe.hp
 	_over = -1.0
 	if duel:
 		sound.emit("cheer")
-		say("비겼어요!" if me.hp == foe.hp else "%s 님 승리!" % _name(int(not won)))
-	elif won:
+		say("비겼어요!" if me.hp == foe.hp else "%s 님 승리!" % _name(int(not win)))
+	elif win:
 		sound.emit("cheer")
 		say("퍼펙트!" if me.hp >= HEALTH else "이겼어요!")
 	if not duel or me.hp != foe.hp:
-		var loser := foe if won else me
+		var loser := foe if win else me
 		loser.act = "down"
 		loser.left = 99.0
 		loser.y = 0.0
@@ -365,7 +363,7 @@ func _judge() -> void:
 		playing = false
 		_wait = REST
 		return
-	finish(0 if not won else 3 if me.hp >= HEALTH else 2 if me.hp >= HEALTH * 0.6 else 1)
+	finish(0 if not win else 3 if me.hp >= HEALTH else 2 if me.hp >= HEALTH * 0.6 else 1)
 
 
 # ------------------------------------------------------------------ 누르는 것
@@ -403,17 +401,17 @@ func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 	one.lag = lag
 	one.move = act
 	one.done = false
-	var level: int = MOVES[act].level
-	_deeds |= level + 1 << BITS * one.index + 1 | (TOLD if lag > 0.0 else 0)
+	var height: int = MOVES[act].level
+	_deeds |= height + 1 << BITS * one.index + 1 | (TOLD if lag > 0.0 else 0)
 	if act != "mid":
-		# 풍신 스텝으로 바닥을 박차며 먼지를 일으킨다.
+		# 낮게 파고드는 기술은 바닥을 박차며 먼지를 일으킨다.
 		_effects.spark(FightEffects.DUST, Vector3(one.x - _way(one) * 0.12, GROUND + 0.1, 0.1), 0.34, Color("cdbfe0"), 0.4)
-	impact.emit(Vector3(one.x + _way(one) * 0.2, GROUND + SIZE * [0.5, 0.4, 0.1][level], 0.25), 0.05, COLORS[level])
+	impact.emit(Vector3(one.x + _way(one) * 0.2, GROUND + SIZE * [0.5, 0.4, 0.1][height], 0.25), 0.05, COLORS[height])
 	if one.index == 0:
-		# 상대가 굳어 있을 때 늦은 기술을 쓰거나 같은 기술을 되풀이하면 제대로 막는다. 풍신권은 앉아서 피한다.
+		# 상대가 굳어 있을 때 늦은 기술을 쓰거나 같은 기술을 되풀이하면 제대로 막는다. 상단은 앉아서 피한다.
 		_same = act == _last
 		var sure := _slack(fighters[1]) > 0.0 or _same and randf() < 0.6
-		_ducks = level != MID if sure else randf() < DUCKS[level]
+		_ducks = height != MID if sure else randf() < DUCKS[height]
 		_last = act
 	if one.index == 0 or duel:
 		sound.emit("throw")
@@ -485,14 +483,14 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 	if one.moving:
 		one.x = move_toward(one.x, -_way(one) * HOME, WALK * delta)
 	if MOVES.has(one.act):
-		var info: Dictionary = MOVES[one.act]
+		var skill: Dictionary = MOVES[one.act]
 		if not one.done and one.age > 0.0:
 			one.x = move_toward(one.x, other.x - _way(one) * CLOSE, LUNGE * delta)
-		if not one.done and one.age > info.hit - HALF:
+		if not one.done and one.age > skill.hit - HALF:
 			one.done = true
 			if absf(one.x - other.x) <= REACH:
-				_touch(one, other, info)
-		elif one.age > info.end - HALF:
+				_touch(one, other, skill)
+		elif one.age > skill.end - HALF:
 			_recover(one)
 	elif one.act == "air":
 		one.rise -= FALL * delta
@@ -559,32 +557,32 @@ func _keep_apart(me: Dictionary, foe: Dictionary) -> void:
 
 
 ## 뻗은 기술이 상대에게 닿았다.
-func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
+func _touch(one: Dictionary, other: Dictionary, skill: Dictionary) -> void:
 	if other.act in ["down", "wake"]:
 		return
 	var ducking: bool = other.crouch and (_free(other) or other.act == "block")
-	if ducking and info.level == HIGH:
+	if ducking and skill.level == HIGH:
 		_open(one, HEAVY)
 		return
-	if other.y > 0.12 and info.level == LOW:
+	if other.y > 0.12 and skill.level == LOW:
 		return
 	var mine := int(one.index)
-	var guards: bool = (_free(other) or other.act == "block") and ducking == (info.level == LOW)
+	var guards: bool = (_free(other) or other.act == "block") and ducking == (skill.level == LOW)
 	var way := _way(one)
-	var high: float = other.body.middle().y if other.act in ["air", "wall"] else GROUND + SIZE * [0.72, 0.4, 0.1][info.level]
+	var high: float = other.body.middle().y if other.act in ["air", "wall"] else GROUND + SIZE * [0.72, 0.4, 0.1][skill.level]
 	var at := Vector3(lerpf(one.x, other.x, 0.62), high, 0.2)
 	if guards:
 		other.act = "block"
 		other.left = BLOCK
 		other.push = way * 0.4
-		_open(one, info.open)
+		_open(one, skill.open)
 		sound.emit("guard")
 		_effects.spark(FightEffects.GUARD, at, 0.42, Color("7fb4ff"), 0.22)
 		_effects.shake = maxf(_effects.shake, 0.15)
 		impact.emit(at, 0.12, Color("cfe6ff"))
 		return
 	var slack := _slack(other)
-	var force: float = info.hurt * SCALE[mini(other.hits, SCALE.size() - 1)]
+	var force: float = skill.hurt * SCALE[mini(other.hits, SCALE.size() - 1)]
 	if _raging(one):
 		force *= 1.15
 	var counter: bool = MOVES.has(other.act) and slack <= 0.0
@@ -600,10 +598,10 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	other.sum += force
 	other.flash = 1.0
 	other.age = 0.0
-	other.blow = info.level
-	other.push = way * info.push
-	var heavy: bool = info.level != LOW
-	var lift: float = info.lift[int(counter)]
+	other.blow = skill.level
+	other.push = way * skill.push
+	var heavy: bool = skill.level != LOW
+	var lift: float = skill.lift[int(counter)]
 	if other.act in ["crumple", "air", "wall"] or lift > 0.0 or other.hp <= 0.0:
 		# 띄우거나 무너뜨린 상대는 떨어지기 전에 이어서 때릴 수 있다. 몇 번 맞으면 멀리 날아간다.
 		var last: bool = other.juggled >= JUGGLES or other.hp <= 0.0
@@ -613,48 +611,48 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 		other.push = way * (2.4 if last else 0.35)
 		other.juggled = 9 if last else other.juggled + 1
 		other.act = "air"
-	elif counter and info.level == MID:
+	elif counter and skill.level == MID:
 		_more = mine == 1 and randf() < 0.5
 		other.act = "crumple"
-		other.left = info.end - info.hit + CRUMPLE
+		other.left = skill.end - skill.hit + CRUMPLE
 		other.stuck = CRUMPLE
 		other.push = way * 0.6
 	else:
 		other.act = "hurt"
-		other.left = info.end - info.hit + info.gain
+		other.left = skill.end - skill.hit + skill.gain
 	if lift > 1.0:
 		sound.emit("launch")
-	_burst(other, at, info, counter)
-	_freeze = 0.13 if info.level == HIGH or counter else 0.1 if heavy else 0.06
+	_burst(other, at, skill, counter)
+	_freeze = 0.13 if skill.level == HIGH or counter else 0.1 if heavy else 0.06
 	sound.emit("heavy" if heavy else "punch")
-	impact.emit(at, 0.35 + force * 0.02, COLORS[info.level])
+	impact.emit(at, 0.35 + force * 0.02, COLORS[skill.level])
 	if other.hits > 1:
 		_combos[mine].text = "%d히트 %d" % [other.hits, roundi(other.sum)]
 		_combos[mine].set_meta("left", 1.3)
 		_combos[mine].scale = Vector3.ONE * 1.3
 
 
-## 맞는 순간의 이펙트. 풍신권은 번개가 터져 맞은 몸에 흐르고, 기원권은 금빛 고리가 소용돌이치며 불씨가 사방으로 튄다.
+## 맞는 순간의 이펙트. 상단은 번개가 터져 맞은 몸에 흐르고, 중단은 금빛 고리가 소용돌이치며 불씨가 사방으로 튄다.
 ## 카운터는 붉게 터지고, 띄우거나 무너뜨리면 잠깐 느려진다.
-func _burst(other: Dictionary, at: Vector3, info: Dictionary, counter: bool) -> void:
-	var size: float = [0.95, 0.85, 0.7][info.level]
-	if info.level == HIGH:
+func _burst(other: Dictionary, at: Vector3, skill: Dictionary, counter: bool) -> void:
+	var size: float = [0.95, 0.85, 0.7][skill.level]
+	if skill.level == HIGH:
 		_effects.spark(FightEffects.ELECTRIC, at, size * 1.1, Color("4d94ff"), 0.36)
 		_effects.zap(other.index, 0.45)
 		_effects.flash(1.0, Color("9ec7ff"))
 		sound.emit("zap")
-	elif info.level == MID:
+	elif skill.level == MID:
 		_effects.spark(FightEffects.SWIRL, at, 0.78 if counter else 0.64, Color("ff8a14") if counter else Color("ffb300"), 0.6)
 		_effects.scatter(at, 70 if counter else 48)
 		_effects.flash(0.9 if counter else 0.6, Color("c4452e"))
 		_level.position = at + Vector3(0, 0, 0.1)
 		_level.set_meta("left", 0.6)
 		_level.scale = Vector3.ONE * 0.2
-	if info.level != MID or counter:
-		_effects.spark(FightEffects.HIT, at, size, Color("ff3d5c") if counter else COLORS[info.level].lerp(Color("ff9a2e"), 0.0 if info.level == HIGH else 0.6), 0.3)
-	if info.level == LOW:
+	if skill.level != MID or counter:
+		_effects.spark(FightEffects.HIT, at, size, Color("ff3d5c") if counter else COLORS[skill.level].lerp(Color("ff9a2e"), 0.0 if skill.level == HIGH else 0.6), 0.3)
+	if skill.level == LOW:
 		_effects.spark(FightEffects.DUST, Vector3(at.x, GROUND + 0.1, 0.15), 0.6, Color("cdbfe0"), 0.45)
-	_effects.shake = maxf(_effects.shake, [0.8, 0.7, 0.45][info.level])
+	_effects.shake = maxf(_effects.shake, [0.8, 0.7, 0.45][skill.level])
 	if counter and other.act in ["crumple", "air"]:
 		_slow = SLOW_TIME
 
@@ -717,14 +715,14 @@ func _pose(index: int, delta: float) -> void:
 	_effects.trace(index, tip, TRAILS[MOVES[act].level] if swings else Color.TRANSPARENT)
 	if swings and act == "mid" and _freeze <= 0.0:
 		_effects.powder(tip)
-	# 되받아치거나 이어서 때릴 수 있는 동안에는 머리 위에 느낌표를 띄운다. 대경직이면 두 개다.
-	_marks[index].text = "!!" if one.stuck == HEAVY else "!"
+	# 되받아치거나 이어서 때릴 수 있는 동안에는 머리 위에 느낌표를 띄운다. 세 기술이 모두 들어가면 두 개다.
+	_marks[index].text = "!" if one.stuck == LIGHT else "!!"
 	_marks[index].visible = playing and act in ["open", "crumple"] and one.left > MOVES.high.hit
 	_marks[index].modulate = Color("ffe28a")
 	_marks[index].position = Vector3(one.x - _way(one) * 0.3, GROUND + one.y + SIZE * (0.98 if act == "open" else 0.76) + 0.03 * sin(time * 20.0), 0.1)
 
 
-## 풍신권을 쓰는 동안에는 주먹에 번개를 두른다. 상대가 번개를 두르고 움츠리면 상단이 온다는 뜻이다.
+## 상단을 쓰는 동안에는 주먹에 번개를 두른다. 상대가 번개를 두르고 움츠리면 상단이 온다는 뜻이다.
 func _charged(one: Dictionary) -> Vector3:
 	return one.body.spot("fist_a") if one.act == "high" and one.age < MOVES.high.hit + 7 * FRAME else Vector3.INF
 

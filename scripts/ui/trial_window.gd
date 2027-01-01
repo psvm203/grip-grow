@@ -20,8 +20,8 @@ func _ready() -> void:
 	var spots := _section("장소")
 	var grid := Ui.grid(4, Vector2i(10, 10), spots)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for place in range(Game.TRIAL_ROOM, Data.SHOPS.size()):
-		_places.append(_add(grid, "시험장" if place == Game.TRIAL_ROOM else Data.SHOPS[place], Ui.SKY, func() -> void: place_asked.emit(place)))
+	for shop in range(Game.TRIAL_ROOM, Data.SHOPS.size()):
+		_places.append(_add(grid, "시험장" if shop == Game.TRIAL_ROOM else Data.SHOPS[shop], Ui.SKY, func() -> void: place_asked.emit(shop)))
 
 
 func _section(text: String) -> HBoxContainer:

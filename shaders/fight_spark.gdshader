@@ -1,5 +1,5 @@
 shader_type spatial;
-// 철권 기계의 타격 이펙트. 늘 화면을 향하는 판에 그린다.
+// 격투 기계의 타격 이펙트. 늘 화면을 향하는 판에 그린다.
 // kind: 0 타격 불꽃, 1 막았을 때의 불꽃, 2 번개가 퍼지는 불꽃, 3 바닥의 먼지, 4 금빛 소용돌이 고리, 5 분노의 불길.
 render_mode unshaded, shadows_disabled, depth_draw_never, cull_disabled;
 

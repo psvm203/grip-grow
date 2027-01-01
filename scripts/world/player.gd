@@ -5,6 +5,8 @@ extends CharacterBody3D
 var frozen := false
 ## 바라보는 방향. 걷는 방향의 기준이 된다.
 var yaw := 0.0
+## 몸이 향한 방향. 3인칭에서 가만히 서 있으면 시점만 돌아 yaw와 달라진다.
+var facing := 0.0
 var avatar: Avatar
 
 ## 피버 타임에 빨라져도 걸어 다니기 어렵지 않게 이보다(m/s) 빨라지지는 않는다.
@@ -65,7 +67,8 @@ func _ready() -> void:
 	add_child(avatar)
 	_doll_label = _make_label()
 	_credit_label = _make_label()
-	_credit_label.position = Vector3(-0.27, 0.82, 0.36)
+	# 손 바로 위는 큰 머리에 가리므로 손 옆에 띄운다. 앞에서 볼 때 얼굴도 가리지 않는다.
+	_credit_label.position = Vector3(-0.5, 0.56, 0.3)
 	Net.style_changed.connect(func() -> void: avatar.wear(Net.profile.style))
 	_ride = AudioStreamPlayer.new()
 	_ride.bus = &"Sound"
@@ -119,6 +122,8 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector2.ZERO
 	if not frozen:
 		direction = Input.get_vector("left", "right", "up", "down")
+	if direction != Vector2.ZERO:
+		facing = yaw
 	var walk := Data.WALK_SPEED[Game.level("speed")]
 	var speed := clampf(walk * Game.rush(), walk, maxf(walk, FASTEST))
 	var target := Basis(Vector3.UP, yaw) * Vector3(direction.x, 0, direction.y) * speed
@@ -133,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	_land()
 	_meet(delta)
 	avatar.airborne = position.y > 0.02
-	avatar.animate(delta, yaw, Vector2(velocity.x, velocity.z).length(), thrust)
+	avatar.animate(delta, facing, Vector2(velocity.x, velocity.z).length(), thrust)
 	_hum(delta, thrust)
 
 

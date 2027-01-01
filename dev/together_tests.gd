@@ -3,7 +3,7 @@ extends "res://dev/tests.gd"
 ##   sh dev/tests.sh room       들어오기, 스타와 크레딧, 판매, 나가기(친구 4명)
 ##   sh dev/tests.sh relay      기계와 사람의 움직임(친구 2명), 방 주인의 게임이 갑자기 꺼질 때(친구 2명)
 ##   sh dev/tests.sh move       가게 이전과 나머지 기계(친구 2명)
-##   sh dev/tests.sh duel       기계 시험장에 함께 가서 철권으로 겨루기(친구 2명)
+##   sh dev/tests.sh duel       기계 시험장에 함께 가서 격투 기계로 겨루기(친구 2명)
 ## 방 주인이 검사를 이끌고, 친구에게는 Net과 따로 연결한 통로(Wire)로 할 일을 시킨다.
 
 ## 묶음: [방의 포트, 친구 수]
@@ -13,7 +13,7 @@ var me := 0
 var part := ""
 ## 방의 포트와 주소. 검사용 통로는 포트에 10을 더해 쓴다.
 var room_port := 0
-var here := ""
+var room_address := ""
 var friends := 0
 var wire: Node
 var _peers := {}
@@ -43,7 +43,7 @@ func _ready() -> void:
 	me = int(OS.get_cmdline_user_args()[1])
 	room_port = PARTS[part][0]
 	friends = PARTS[part][1]
-	here = "127.0.0.1:%d" % room_port
+	room_address = "127.0.0.1:%d" % room_port
 	_group = part if me == 0 else "%s_friend%d" % [part, me]
 	Engine.max_fps = 60
 	Game.events_enabled = false
@@ -338,7 +338,7 @@ func _lead() -> void:
 
 
 func _bring(number: int) -> void:
-	same(await ask(number, "enter", [here]), "", "참가")
+	same(await ask(number, "enter", [room_address]), "", "참가")
 
 
 func _is_home(number: int, seconds: float) -> bool:
@@ -355,12 +355,12 @@ func _check_joining() -> void:
 		await answer(ticket)
 	var searching := tell(1, "search")
 	await ask(4, "fake_version", ["0.0.1"])
-	var why: String = await ask(4, "enter", [here])
+	var why: String = await ask(4, "enter", [room_address])
 	check(why.contains(Net.version()), "버전이 다르면 까닭을 알려 준다: " + why)
 	same(await see(4, "Net.is_online()"), false, "버전이 다르면 들어오지 못한다")
 	await ask(4, "fake_version", [Net.version()])
-	same(await answer(searching), [["주인", 1, here]], "가까운 방 찾기")
-	same(await ask(1, "enter", [here]), "", "참가")
+	same(await answer(searching), [["주인", 1, room_address]], "가까운 방 찾기")
+	same(await ask(1, "enter", [room_address]), "", "참가")
 	same(await see(1, "Net.is_guest()"), true, "손님이 되었다")
 	same(Game.players, 2, "인원이 늘었다")
 	same(await see(1, "Game.players"), 2, "손님도 인원을 안다")
@@ -372,12 +372,12 @@ func _check_joining() -> void:
 	same(main.together.friends.size(), 1, "방 주인에게도 친구가 보인다")
 	# 한 컴퓨터에서 게임을 두 개 켜면 id가 같다. 그래도 지갑은 따로 갖는다.
 	await ask(2, "borrow_id", [await see(1, "Net.profile.id")])
-	var rest := [tell(2, "enter", [here]), tell(3, "enter", [here])]
+	var rest := [tell(2, "enter", [room_address]), tell(3, "enter", [room_address])]
 	for ticket: int in rest:
 		same(await answer(ticket), "", "함께 참가")
 	same(Net.people.size(), 4, "네 명이 모였다")
 	same(Game.guests.size(), 3, "손님마다 지갑이 따로 있다")
-	why = await ask(4, "enter", [here])
+	why = await ask(4, "enter", [room_address])
 	check(why.contains("가득"), "다섯 번째는 들어오지 못한다: " + why)
 	same(Net.people.values().map(func(person: Dictionary) -> int: return person.color).size(), 4, "사람마다 색이 있다")
 	same(await see(2, "main.together.friends.size()"), 3, "손님끼리도 보인다")
@@ -925,7 +925,7 @@ func run_ahead(seconds: float) -> bool:
 	return flew[0]
 
 
-## 철권의 지금 모습: 겨루는 판인지, 하는 중인지, 체력과 하는 일.
+## 격투 기계의 지금 모습: 겨루는 판인지, 하는 중인지, 체력과 하는 일.
 func bout() -> Array:
 	var fight: FightTrial = main.machines.fight
 	return [fight.duel, fight.playing, fight.fighters.map(func(one: Dictionary) -> Array: return [snappedf(one.hp, 0.01), one.act, snappedf(one.x, 0.001)])]
@@ -934,7 +934,7 @@ func bout() -> Array:
 ## 파이트 소리가 난 뒤 두 선수가 모두 움직일 수 있을 때까지 기다린다.
 func wait_free() -> bool:
 	var fight: FightTrial = main.machines.fight
-	return await until(func() -> bool: return fight._fighting() and fight.fighters.all(func(one: Dictionary) -> bool: return fight._free(one)), 8.0)
+	return await until(func() -> bool: return fight._fighting() and fight.fighters.all(func(one: Dictionary) -> bool: return FightTrial._free(one)), 8.0)
 
 
 ## 방향키를 톡 누르고, 맞은 상대가 일어날 때까지 되풀이한다. 판이 끝나면 그만둔다.
@@ -965,7 +965,7 @@ func _check_duel() -> void:
 	main.hud.close_windows()
 	await ask(1, "own_shop", [77.0])
 	await ask(2, "only_open")
-	same(await ask(1, "search"), [["주인", 1, here]], "시험장의 방도 저절로 찾는다")
+	same(await ask(1, "search"), [["주인", 1, room_address]], "시험장의 방도 저절로 찾는다")
 	same((await see(1, "Net.lobby.rooms.values()"))[0].shop, Game.TRIAL_ROOM, "시험장인지 알 수 있다")
 	await _bring(1)
 	await _bring(2)
@@ -976,7 +976,7 @@ func _check_duel() -> void:
 
 	# 친구가 혼자 하는 판이 모두에게 똑같이 보인다.
 	var fight: FightTrial = main.machines.fight
-	same(await ask(1, "use_machine", ["fight"]), true, "친구가 철권을 한다")
+	same(await ask(1, "use_machine", ["fight"]), true, "친구가 격투 기계를 한다")
 	await ask(1, "press", ["action"])
 	check(await until(func() -> bool: return fight.playing and fight.clock > 1.0, 4.0), "혼자 하는 판이 보인다")
 	same([fight.mirror, fight.duel], [true, false], "아직 혼자 한다")
@@ -1002,9 +1002,9 @@ func _check_duel() -> void:
 	same([fight._names[0].text, fight._names[1].text, fight._names[0].visible], ["하나", "둘", true], "두 사람의 이름이 보인다")
 	await same_bouts("시작")
 	await ask(2, "tap", ["left"])
-	check(await until(func() -> bool: return fight.fighters[0].act == "down", 2.0), "도전한 사람의 나락쓸기에 넘어진다")
+	check(await until(func() -> bool: return fight.fighters[0].act == "down", 2.0), "도전한 사람의 하단에 넘어진다")
 	await wait_free()
-	await same_bouts("나락쓸기 뒤")
+	await same_bouts("하단을 맞힌 뒤")
 	same(fight.fighters[0].hp, FightTrial.HEALTH - 15.0, "도전한 사람이 때렸다")
 	await ask(1, "tap", ["up"])
 	await wait(0.4)
@@ -1121,7 +1121,7 @@ func _check_leaving() -> void:
 	same(await see(1, "main.hud.title_open()"), true, "제목 화면으로 돌아간다")
 	var record: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
 	Game._load_guests(record.guests)
-	same(await ask(1, "enter", [here]), "", "다시 참가")
+	same(await ask(1, "enter", [room_address]), "", "다시 참가")
 	same(await see(1, "Game.coins"), 21, "크레딧이 남아 있다")
 	same(await see(1, "Game.bag"), [6, 2] as Array[int], "가방 속 인형도 남아 있다")
 	# 목표
@@ -1144,7 +1144,7 @@ func _check_leaving() -> void:
 	# 손님으로 있다가 게임을 바로 끈다. 바꾼 설정만 내 저장에 남는다.
 	Net.claim("claw")
 	main.current = main.machines.claw
-	same(await ask(1, "enter", [here]), "", "다시 연 방에 참가")
+	same(await ask(1, "enter", [room_address]), "", "다시 연 방에 참가")
 	same(await see(1, "Net.is_taken('claw')"), true, "들어오자마자 누가 기계를 쓰는지 안다")
 	main.current = null
 	tell(1, "quit_game", [0.25])

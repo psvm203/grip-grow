@@ -57,10 +57,10 @@ func _scan(root: Node, title: String) -> void:
 		for i in faces.size():
 			for j in range(i + 1, faces.size()):
 				_compare(faces[i], faces[j], title, reported, key)
-	for name: String in reported:
+	for spot: String in reported:
 		_found += 1
-		var info: Array = reported[name]
-		print("%s  %.1fcm²  %s" % [name, info[0] * 10000.0, info[1]])
+		var info: Array = reported[spot]
+		print("%s  %.1fcm²  %s" % [spot, info[0] * 10000.0, info[1]])
 
 
 func _collect(node: MeshInstance3D, surface: int, planes: Dictionary) -> void:
@@ -120,11 +120,11 @@ func _compare(one: Array, two: Array, title: String, reported: Dictionary, key: 
 		return owner_name + (file if file else str(node.get_path()).get_slice("/", node.get_path().get_name_count() - 1) + node.mesh.get_class())
 	var names := [label.call(one[4]), label.call(two[4])]
 	names.sort()
-	var name := "%s %s ↔ %s %s" % [title, names[0], names[1], "xyz"[key.x]]
-	var had: Array = reported.get(name, [0.0, ""])
+	var spot := "%s %s ↔ %s %s" % [title, names[0], names[1], "xyz"[key.x]]
+	var had: Array = reported.get(spot, [0.0, ""])
 	var center: Vector2 = (one[3] as Rect2).intersection(two[3]).get_center()
 	var at := Vector3.ZERO
 	at[key.x] = one[2]
 	at[(key.x + 1) % 3] = center.x
 	at[(key.x + 2) % 3] = center.y
-	reported[name] = [had[0] + area, "%s %s/%s" % [(one[4] as Node3D).to_local(at).snappedf(0.001), (one[1] as Color).to_html(false), (two[1] as Color).to_html(false)]]
+	reported[spot] = [had[0] + area, "%s %s/%s" % [(one[4] as Node3D).to_local(at).snappedf(0.001), (one[1] as Color).to_html(false), (two[1] as Color).to_html(false)]]

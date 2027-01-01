@@ -187,27 +187,27 @@ func _build_ground(theme: Dictionary) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(260, 260)
 	Toys.shape(plane, pattern(theme.floor, false), self)
-	var height: float = theme.wall_height
+	var high := height()
 	var room := BOUNDS
 	var center := room.get_center()
 	var material := pattern(theme.wall, true)
-	_wall(Vector3(room.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, room.position.y - 0.45), material)
-	_wall(Vector3(room.size.x + 1.0, height, 0.3), Vector3(center.x, height / 2, room.end.y + 0.45), material, false)
+	_wall(Vector3(room.size.x + 1.0, high, 0.3), Vector3(center.x, high / 2, room.position.y - 0.45), material)
+	_wall(Vector3(room.size.x + 1.0, high, 0.3), Vector3(center.x, high / 2, room.end.y + 0.45), material, false)
 	for side: float in [room.position.x - 0.45, room.end.x + 0.45]:
-		_wall(Vector3(0.3, height, room.size.y + 1.2), Vector3(side, height / 2, center.y), material)
+		_wall(Vector3(0.3, high, room.size.y + 1.2), Vector3(side, high / 2, center.y), material)
 	if theme.has("ceiling"):
-		_ceiling(height, Color(theme.ceiling))
+		_ceiling(Color(theme.ceiling))
 
 
 ## 천장과 등. 햇빛을 가리지 않게 그림자는 끈다.
-func _ceiling(height: float, color: Color) -> void:
+func _ceiling(color: Color) -> void:
 	var center := BOUNDS.get_center()
-	Toys.shape(Toys.cube(Vector3(BOUNDS.size.x + 1.2, 0.2, BOUNDS.size.y + 1.2)), Toys.paint(color, 0.9, 0.12), self, Vector3(center.x, height + 0.1, center.y), false)
+	Toys.shape(Toys.cube(Vector3(BOUNDS.size.x + 1.2, 0.2, BOUNDS.size.y + 1.2)), Toys.paint(color, 0.9, 0.12), self, Vector3(center.x, height() + 0.1, center.y), false)
 	if level == AQUARIUM:
 		return
 	for x in 5:
 		for z in 2:
-			Toys.shape(Toys.cube(Vector3(2.6, 0.08, 0.7)), Toys.paint(Color("fffaf0"), 0.6, 0.75), self, Vector3((x - 2) * 6.6, height - 0.04, center.y - 3.0 + z * 6.0), false)
+			Toys.shape(Toys.cube(Vector3(2.6, 0.08, 0.7)), Toys.paint(Color("fffaf0"), 0.6, 0.75), self, Vector3((x - 2) * 6.6, height() - 0.04, center.y - 3.0 + z * 6.0), false)
 
 
 func _wall(size: Vector3, at: Vector3, material: Material, shadow := true) -> void:

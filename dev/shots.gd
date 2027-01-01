@@ -235,6 +235,7 @@ func _ready() -> void:
 				continue
 			main.player.global_position = main.stations[kind].pad_position()
 			main.player.reset_physics_interpolation()
+			main.turn_view(main.stations[kind].global_rotation.y, 0.0)
 			await _wait(0.1)
 			main._interact()
 			if kind == "hoop":
@@ -813,10 +814,9 @@ func _hand_scenes() -> void:
 		Game.coins = scene[1]
 		Game.bill = scene[2]
 		Game.levels.bag = scene[4]
-		var dolls: Array[int] = []
+		Game.bag.clear()
 		for i: int in scene[3]:
-			dolls.append(i % 8)
-		Game.bag = dolls
+			Game.bag.append(i % 8)
 		main._note = 1000
 		Game.bag_changed.emit()
 		Game.wallet_changed.emit()

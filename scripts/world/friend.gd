@@ -112,9 +112,9 @@ func _process(delta: float) -> void:
 		_track.pop_front()
 	var before := position
 	if _track.size() > 1:
-		var weight := clampf(inverse_lerp(_track[0][0], _track[1][0], time), 0.0, 1.0)
-		position = (_track[0][1] as Vector3).lerp(_track[1][1], weight)
-		_yaw = lerp_angle(_track[0][2], _track[1][2], weight)
+		var part := clampf(inverse_lerp(_track[0][0], _track[1][0], time), 0.0, 1.0)
+		position = (_track[0][1] as Vector3).lerp(_track[1][1], part)
+		_yaw = lerp_angle(_track[0][2], _track[1][2], part)
 	else:
 		position = _track[0][1]
 		_yaw = _track[0][2]

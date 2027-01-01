@@ -1,4 +1,4 @@
-"""철권 기계에서 겨루는 선수를 관절마다 나누어 만든다. 결과는 assets/models/fighters에 둔다.
+"""격투 기계에서 겨루는 선수를 관절마다 나누어 만든다. 결과는 assets/models/fighters에 둔다.
 
 blender --background --factory-startup --python tools/blender/make_fighters.py [-- 이름들 확인용.png]
 머리는 인형(make_dolls.py)의 것을 그대로 쓴다. 팔과 다리는 관절을 원점으로 삼아 아래(-Z)로 뻗으며, 길이는 scripts/machines/trial/fighter.gd와 맞춘다.
