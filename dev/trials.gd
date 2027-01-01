@@ -2,6 +2,7 @@ extends Node
 ## 기계 시험장의 기계를 로봇이 하나씩 해 보고 성적을 적는다. out을 주면 하는 모습을 그림으로 남긴다.
 ##   godot --headless --path . res://dev/trials.tscn -- only=bat,race rounds=6 speed=8
 ##   godot --path . res://dev/trials.tscn -- out=폴더 rounds=1
+## 격투 기계는 stage=1~8로 상대의 단계를 고른다.
 
 const LIMIT := 100.0
 
@@ -9,6 +10,7 @@ var out := ""
 var only: PackedStringArray = PackedStringArray(TrialMachine.KINDS)
 var rounds := 1
 var speed := 1.0
+var stage := 0
 var main: Node
 var machine: TrialMachine
 var _wait_press := 0.0
@@ -24,6 +26,7 @@ func _ready() -> void:
 			"only": only = value.split(",")
 			"rounds": rounds = int(value)
 			"speed": speed = float(value)
+			"stage": stage = int(value)
 	Game.save_path = "user://trials_save.json"
 	Net.profile_path = "user://trials_profile.json"
 	Game.erase_save()
@@ -72,9 +75,11 @@ func _try(kind: String) -> void:
 	var time := 0.0
 	for i in rounds:
 		var before := machine.wins
-		machine.input_fire = true
-		await get_tree().physics_frame
-		await get_tree().physics_frame
+		if stage and machine is FightTrial:
+			(machine as FightTrial).prize = stage - 1
+		while not machine.playing:
+			machine.input_fire = true
+			await get_tree().physics_frame
 		_piloting = true
 		_shot_at.assign([0.6, 2.0, 4.5] if out and i == 0 else [])
 		var began := machine.time
@@ -117,9 +122,9 @@ func _pilot(kind: String, delta: float) -> void:
 				trial.remove_meta("ducks")
 			var pick := ""
 			if foe.act == "low" and not foe.done:
-				# 하단은 앉아서 막는다. 가끔 늦는다.
+				# 하단은 앉아서 막는다. 빨리 나올수록 자주 늦는다.
 				if not trial.has_meta("ducks"):
-					trial.set_meta("ducks", randf() < 0.6)
+					trial.set_meta("ducks", randf() < (foe.lag + FightTrial.MOVES.low.hit - 0.25) * 1.2)
 				machine.input_move.y = float(trial.get_meta("ducks"))
 			elif slack > 0.0 or foe.act in ["crumple", "air"]:
 				# 상대가 굳으면 되받아치고, 띄우거나 무너뜨리면 이어서 때린다.

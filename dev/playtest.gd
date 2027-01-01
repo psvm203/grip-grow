@@ -55,7 +55,7 @@ func _ready() -> void:
 		var pick := _cheapest()
 		Game.levels[pick] += 1
 		if pick == "shop":
-			# 지역마다 인형을 모두 하나씩 뽑아야 다음 지역으로 갈 수 있다.
+			# 지나온 지역의 인형은 하나씩 뽑아 보았을 것이다.
 			for doll in Game.local_dolls():
 				Game.collected[doll] += 1
 	Game._income_factor = -1.0
@@ -101,8 +101,6 @@ func _steer(way: Vector2) -> void:
 ## 해 보니 가장 많이 벌리는 기계. 이따금 다른 기계도 다시 해 본다.
 func _best_machine() -> String:
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return Game.has_machine(kind) and main.stations.has(kind))
-	if not Game.missing("shop").is_empty():
-		return Data.DOLLS[Game.local_dolls().filter(func(doll: int) -> bool: return Game.collected[doll] == 0)[0]].kind
 	for kind: String in kinds:
 		if time >= float(_retry.get(kind, 0.0)):
 			return kind

@@ -57,6 +57,8 @@ const SOUNDS := {
 	"talk": [K + "toggle.ogg", 2.0, 0.0, -13.0],
 	"star": [K + "coin.ogg", 1.0, 0.0, -13.0],
 	"move_shop": [K + "removal-a.ogg", 0.9, 0.0, -2.0],
+	"ready": [K + "ready.ogg", 1.0, 0.0, -4.0],
+	"fight": [K + "fight.ogg", 1.0, 0.0, -2.0],
 }
 ## tools/make_sounds.py로 만든 소리: 이름 → 음량(dB). 음높이는 바꾸지 않는다.
 const MADE := {

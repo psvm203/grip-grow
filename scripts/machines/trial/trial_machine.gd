@@ -101,12 +101,6 @@ func write_net(_full: bool) -> PackedByteArray:
 	return []
 
 
-## 시험 기계에는 크레딧을 받지 않는다.
-func pay() -> bool:
-	free_play = true
-	return super()
-
-
 func held(key_index: int) -> bool:
 	return _keys[key_index]
 
@@ -124,12 +118,12 @@ func settled() -> bool:
 	return true
 
 
-## 판을 끝내고 인형 dolls개를 준다. from은 인형이 튀어나오는 자리다.
-func finish(dolls: int, from := Vector3(0, 1.5, 0.2)) -> void:
+## 판을 끝내고 인형 dolls개를 준다. from은 인형이 튀어나오는 자리이고, gift는 미리 보여 준 상품이다. 없으면 아무 인형이나 준다.
+func finish(dolls: int, from := Vector3(0, 1.5, 0.2), gift := -1) -> void:
 	playing = false
 	_wait = REST
 	for i in dolls:
-		var doll := Game.roll_doll("claw")
+		var doll := gift if gift >= 0 else Game.roll_doll("claw")
 		Effects.fly_doll(self, doll, to_global(from), to_global(TRAY_AT), 0.55 + i * 0.12, 0.3)
 		release(doll)
 	if dolls > 0:

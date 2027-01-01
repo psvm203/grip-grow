@@ -193,12 +193,7 @@ func _make_card(item: Dictionary) -> Dictionary:
 		if Game.buy(item.id):
 			Sfx.play("buy")
 			Ui.pop(picture, 1.2))
-	# 지역을 옮기려면 뽑아야 하는 인형. 아직 뽑지 못한 인형은 그림자로 보여 준다.
-	var wants: HBoxContainer = null
-	if item.id == "shop":
-		wants = Ui.row(6, rows)
-		rows.move_child(wants, 1)
-	return {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card, "wants": wants, "done": false}
+	return {"title": title, "drawing": drawing, "pips": pips, "change": change, "lock": lock, "buy": buy, "card": card, "done": false}
 
 
 ## 처음 사 볼 카드에 테두리를 두르고 사기 버튼을 통통 튀게 한다.
@@ -248,27 +243,9 @@ func update_cards() -> void:
 			Ui.fit_text(parts.change, change_text(item, level, level if done else level + 1), CHANGE_WIDTH - (44.0 if id == "coin" else 0.0), 2, 19)
 		else:
 			Ui.fit_text(parts.change, missing, CHANGE_WIDTH - LOCK_WIDTH, 2, 19)
-		if id == "shop":
-			_show_wants(parts.wants)
 		buy.text = "완료" if done else Data.short(Game.cost(id))
 		buy.icon = null if done else Ui.texture("ui_star")
 		buy.disabled = not Game.can_buy(id)
-
-
-## 지금 지역에서 뽑아야 하는 인형을 나란히 보여 준다.
-func _show_wants(row: Control) -> void:
-	var dolls: Array[int] = []
-	if not Game.is_max("shop"):
-		dolls = Game.local_dolls()
-	row.visible = not dolls.is_empty()
-	while row.get_child_count() < dolls.size():
-		row.add_child(Ui.icon("doll_rabbit", 42))
-	for i in row.get_child_count():
-		var picture: TextureRect = row.get_child(i)
-		picture.visible = i < dolls.size()
-		if picture.visible:
-			picture.texture = Ui.texture("doll_" + String(Data.DOLLS[dolls[i]].id))
-			picture.modulate = Color.WHITE if Game.collected[dolls[i]] > 0 else Color(0.45, 0.38, 0.52, 0.45)
 
 
 ## 단계마다 이름이 있으면 윗줄에 이름, 아랫줄에 효과를 보여 준다. 이름이 이미 카드 제목이거나 한 번에 끝나는 업그레이드는 이름을 뺀다.

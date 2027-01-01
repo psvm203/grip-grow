@@ -123,7 +123,8 @@ func _physics_process(delta: float) -> void:
 	if not frozen:
 		direction = Input.get_vector("left", "right", "up", "down")
 	if direction != Vector2.ZERO:
-		facing = yaw
+		# 3인칭에서는 가는 쪽으로 몸을 돌린다. 1인칭에서는 늘 바라보는 쪽을 향한다.
+		facing = yaw + (atan2(-direction.x, -direction.y) if Game.settings.third else 0.0)
 	var walk := Data.WALK_SPEED[Game.level("speed")]
 	var speed := clampf(walk * Game.rush(), walk, maxf(walk, FASTEST))
 	var target := Basis(Vector3.UP, yaw) * Vector3(direction.x, 0, direction.y) * speed

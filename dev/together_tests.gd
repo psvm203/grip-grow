@@ -449,6 +449,7 @@ func _check_sharing() -> void:
 
 
 func _check_machines() -> void:
+	await stand_at("counter")
 	await same_toys(1, "claw", "가만히 있는 집게 기계")
 	await ask(1, "set_game", ["coins", 50])
 	same(await ask(1, "use_machine", ["claw"]), true, "손님이 기계를 쓴다")
@@ -496,6 +497,8 @@ func _check_machines() -> void:
 
 ## 받은 소식은 띄엄띄엄 오지만 화면에서는 매끄럽게 움직여야 한다.
 func _check_smooth() -> void:
+	# 같은 자리에 겹쳐 서면 서로 밀려나므로 비켜서 있는다.
+	await stand_at("counter")
 	same(await ask(1, "use_machine", ["claw"]), true, "움직임을 재려고 기계를 쓴다")
 	await ask(1, "push_lever", [Vector2(-1, 0), 1.5])
 	await wait(1.0)
@@ -727,9 +730,6 @@ func skip_map() -> void:
 
 func _check_moving() -> void:
 	Game.money = 1e6
-	for doll in Game.local_dolls():
-		Net.win("claw", doll)
-	await wait(0.4)
 	same(await ask(2, "use_machine", ["claw"]), true, "이전하기 전에 기계를 쓴다")
 	await see(1, "Game.buy('shop')")
 	await wait(1.0)
@@ -940,10 +940,10 @@ func wait_free() -> bool:
 ## 방향키를 톡 누르고, 맞은 상대가 일어날 때까지 되풀이한다. 판이 끝나면 그만둔다.
 func keep_hitting(action: String) -> void:
 	var fight: FightTrial = main.machines.fight
-	while fight.playing:
-		await wait_free()
+	while fight.playing and fight._over < 0.0:
 		await tap(action)
 		await wait(0.1)
+		await until(func() -> bool: return fight._over >= 0.0 or not fight.playing or FightTrial._free(fight.fighters[0]) and FightTrial._free(fight.fighters[1]), 8.0)
 
 
 func same_bouts(what: String) -> void:
@@ -977,9 +977,9 @@ func _check_duel() -> void:
 	# 친구가 혼자 하는 판이 모두에게 똑같이 보인다.
 	var fight: FightTrial = main.machines.fight
 	same(await ask(1, "use_machine", ["fight"]), true, "친구가 격투 기계를 한다")
-	await ask(1, "press", ["action"])
-	check(await until(func() -> bool: return fight.playing and fight.clock > 1.0, 4.0), "혼자 하는 판이 보인다")
+	check(await until(func() -> bool: return fight.playing and fight.clock > 2.0, 5.0), "누르지 않아도 시작되는 혼자 하는 판이 보인다")
 	same([fight.mirror, fight.duel], [true, false], "아직 혼자 한다")
+	same(fight.prize, await see(1, "main.machines['fight'].prize"), "걸린 인형도 똑같이 보인다")
 	await ask(1, "keep_busy", [4.0])
 	await ask(1, "quit_machine")
 	await ask(1, "go", ["counter"])
@@ -1021,9 +1021,7 @@ func _check_duel() -> void:
 	await answer(beating)
 	await same_bouts("승부가 난 뒤")
 	same([fight.fighters[0].hp, Game.total_dolls, Game.tray("fight")], [0.0, total, []], "이겨도 인형은 나오지 않는다")
-	await wait(1.0)
-	await ask(2, "press", ["action"])
-	check(await until(func() -> bool: return fight.playing and fight.duel, 2.0), "도전한 사람이 클릭해도 다시 겨룬다")
+	check(await until(func() -> bool: return fight.playing and fight.duel, 5.0), "누르지 않아도 다시 겨룬다")
 	await wait_free()
 	await same_bouts("다시 겨루기")
 

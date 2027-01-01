@@ -134,10 +134,8 @@ func give_everything() -> void:
 	Game._income_factor = -1.0
 
 
-## 이 지역에서 뽑아야 할 인형을 채우고 다음 지역으로 옮긴다. 이동하는 장면은 건너뛴다.
+## 다음 지역으로 옮긴다. 이동하는 장면은 건너뛴다.
 func move_shop() -> void:
-	for doll in Game.local_dolls():
-		Game.win_doll(doll)
 	check(Game.buy("shop"), "%s 이전한다" % Data.with_ro(Data.SHOPS[mini(Game.level("shop"), Data.SHOPS.size() - 1)]))
 	await until(func() -> bool: return main.hud.map.playing(), 3.0)
 	main.hud.map.skip()
@@ -240,21 +238,10 @@ func _test_rules() -> void:
 	same([Data.bought_text("speed", 3), Data.bought_text("claw_force", 2), Data.bought_text("claw_aim", 1), Data.bought_text("claw_clerk", 1), Data.bought_text("push_add", 1), Data.bought_text("turtle", 1)],
 		["스케이트를 샀어요!", "집게 힘이 2단계가 되었어요!", "집게 예상 위치를 샀어요!", "인형 뽑기 점원이 왔어요!", "밀어내기를 추가 설치했어요!", "거북이 직원이 왔어요!"], "산 것을 알리는 말")
 	var price := Game.doll_price(0)
-	check(not Game.buy("shop") and Game.missing("shop") == "이 지역 인형 모두 뽑기 (0/3)", "이 지역의 인형을 뽑아 보기 전에는 옮길 수 없다: %s" % Game.missing("shop"))
-	Game.collected[Data.dolls_of("push")[0]] = 1
-	Game.collected[Data.shiny(Data.dolls_of("claw")[0])] = 1
-	Game.collected[Data.dolls_of("claw")[0]] = 1
-	check(not Game.can_buy("shop") and Game.missing("shop").contains("(1/3)"), "한 종류만 뽑아서는 옮길 수 없다: %s" % Game.missing("shop"))
-	Game.collected[Data.dolls_of("push")[0]] = 0
-	for doll in Game.local_dolls():
-		Game.collected[doll] = 1
-	Game._income_factor = -1.0
-	price = Game.doll_price(0)
 	var bonus_before := 1.0 + Game.bonus_percent() / 100.0
-	check(Game.buy("shop"), "이 지역의 인형을 종류마다 하나씩 뽑으면 옮길 수 있다")
+	check(Game.missing("shop").is_empty() and Game.buy("shop"), "이 지역의 인형을 뽑지 않아도 옮길 수 있다")
 	check(absf(Game.doll_price(0) / price - (bonus_before + 0.5) / bonus_before) < 0.001, "지역을 옮기면 수익이 50% 늘어난다")
-	same(Game.missing("shop"), "이 지역 인형 모두 뽑기 (0/8)", "기계가 둘인 지역에서는 두 기계의 인형을 모두 뽑는다")
-	# 옮기는 길이 운에 막히지 않게, 아직 뽑지 못한 귀한 인형은 조금 더 자주 나온다.
+	# 지금 지역에서 아직 뽑지 못한 귀한 인형은 조금 더 자주 나온다.
 	Game.levels.shop = 3
 	check(Data.grade_chances(3, Game.level("luck"))[4] < Data.LOCAL_CHANCE and is_equal_approx(Game.chances_of("clip")[4], Data.LOCAL_CHANCE), "찾는 인형은 더 자주 나온다")
 	check(is_equal_approx(Game.chances_of("clip").reduce(func(sum: float, chance: float) -> float: return sum + chance, 0.0), 1.0), "확률의 합은 1")
@@ -1760,16 +1747,12 @@ func _test_shows() -> void:
 	await stand_at("counter")
 	Game.money = 1e13
 	Game.levels.shop = 0
-	for doll in Game.local_dolls():
-		Game.collected[doll] = 1
 	Game.buy("shop")
 	check(await until(func() -> bool: return main.hud.map.playing(), 3.0) and main.player.frozen, "지역을 옮기면 지도를 보여 준다")
 	same([main.hud.map._from, main.hud.map._to], [0, 1], "골목에서 오락실로 간다")
 	check(await until(func() -> bool: return not main.hud.map.playing(), 9.0), "도착하면 지도가 저절로 닫힌다")
 	await wait(0.5)
 	check(not main.player.frozen and not main.hud.map.visible, "지도가 닫히면 걸을 수 있다")
-	for doll in Game.local_dolls():
-		Game.collected[doll] = 1
 	Game.buy("shop")
 	await until(func() -> bool: return main.hud.map.playing(), 3.0)
 	await wait(0.8)
@@ -2491,10 +2474,14 @@ func _check_view() -> void:
 	await wait(0.8)
 	var front: Vector3 = main.player.avatar.global_basis.z
 	check(absf(angle_difference(main.player.avatar.rotation.y, body)) < 0.05 and front.dot(main.camera.global_position - main.player.global_position) > 2.0, "가만히 서 있으면 얼굴을 볼 수 있다")
-	steer(Vector2.UP)
-	await wait(0.6)
+	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()]:
+		main.player.global_position = Vector3(-4, 0, 0.5)
+		main.player.reset_physics_interpolation()
+		steer(way)
+		await wait(0.6)
+		check(main.player.avatar.global_basis.z.dot(Basis(Vector3.UP, main.look_yaw) * Vector3(way.x, 0, way.y)) > 0.95, "걸으면 가는 쪽으로 돌아선다(%s)" % way)
+		check(absf(main.camera.global_basis.x.y) < 0.001, "옆으로 가도 화면이 기울지 않는다(%s)" % way)
 	steer(Vector2.ZERO)
-	check(main.player.avatar.global_basis.z.dot(-Basis(Vector3.UP, main.look_yaw).z) > 0.95, "걸으면 카메라가 보는 쪽으로 돌아선다")
 	main.player.global_position = Vector3(-6, 0, 5.4)
 	main.player.reset_physics_interpolation()
 	await wait(0.8)
@@ -2910,7 +2897,13 @@ func _test_trials() -> void:
 	main.hud.trial_pressed.emit()
 	check(await until(func() -> bool: return Game.practicing and main.mode == main.Mode.WALK, 4.0), "기계 시험장에 들어간다")
 	await wait(1.0)
-	same(main.machines.keys(), TrialMachine.KINDS as Array, "시험할 기계가 모두 있다")
+	same(main.machines.keys(), _trial_keys(), "시험할 기계와 가게의 모든 기계가 있다")
+	check(_apart(main.stations.values()), "기계와 설비가 서로 겹치지 않는다")
+	for kind in Data.KINDS:
+		await stand_at(kind)
+		await click()
+		same([main.current, main.current != null and main.current.pay()], [main.machines[kind], true], "시험장에서 %s도 크레딧 없이 한다" % Data.MACHINES[kind].name)
+		await press("back")
 	for kind: String in TrialMachine.KINDS:
 		await stand_at(kind)
 		await click()
@@ -2938,6 +2931,24 @@ func _test_trials() -> void:
 	same([Game.money, Game.total_dolls, main.machines.keys()], [321.0, 5, ["claw"]], "하던 가게는 그대로다")
 
 
+func _trial_keys() -> Array:
+	return Array(TrialMachine.KINDS + Data.KINDS)
+
+
+## 설비들이 바닥에서 차지하는 자리가 서로 겹치지 않는지.
+func _apart(stations: Array) -> bool:
+	var areas := stations.map(func(station: Station) -> Rect2:
+		var size: Vector2 = main.MACHINE_SIZE if main.machines.has(station.kind) else Vector2(1.4, 0.9)
+		if absf(station.global_basis.x.x) < 0.5:
+			size = Vector2(size.y, size.x)
+		return Rect2(Vector2(station.position.x, station.position.z) - size / 2.0, size))
+	for i in areas.size():
+		for k in i:
+			if (areas[i] as Rect2).intersects(areas[k]):
+				return false
+	return true
+
+
 ## 격투 기계: 어떤 기술을 어떻게 막으면 어떤 기술이 딜레이 캐치로 들어가는지 하나하나 해 본다.
 func _test_fight() -> void:
 	await stand_at("fight")
@@ -2946,6 +2957,18 @@ func _test_fight() -> void:
 	main.set_physics_process(false)
 	var me := trial.fighters[0]
 	var foe := trial.fighters[1]
+	trial.playing = false
+	# 앞에 앉으면 누르지 않아도 READY, FIGHT와 함께 시작하고, 끝나면 이어서 다음 판을 한다. 이기면 미리 보여 준 인형을 받는다.
+	check(await until(func() -> bool: return trial.playing and trial._call.visible and trial._call.text == "READY", 1.0), "앉으면 저절로 시작한다")
+	check(await until(func() -> bool: return trial._call.text == "FIGHT" and trial._fighting(), 2.0), "FIGHT와 함께 싸움이 시작된다")
+	var gift: int = Data.dolls_of("claw")[trial.prize]
+	same(range(8).filter(func(i: int) -> bool: return trial._gifts[i].visible), [trial.prize], "걸린 인형을 보여 준다")
+	var had: int = Game.collected[gift]
+	foe.hp = 0.0
+	check(await until(func() -> bool: return not trial.playing, 4.0), "판이 끝난다")
+	same(Game.collected[gift] - had, 3, "한 대도 맞지 않고 이기면 걸려 있던 인형이 3개 나온다")
+	check(Data.dolls_of("claw")[trial.prize] != gift, "다음 판에는 다른 인형을 건다")
+	check(await until(func() -> bool: return trial.playing, 4.0), "끝나면 저절로 다음 판을 시작한다")
 	var ways := {"high": Vector2.UP, "mid": Vector2.RIGHT, "low": Vector2.LEFT}
 	var names := {"high": "상단", "mid": "중단", "low": "하단"}
 	# 상대가 이 기술을 쓰고 나는 서거나 앉아 있다. 마지막은 그 뒤에 확정으로 들어가는 기술이고, null이면 맞는다.
@@ -2955,7 +2978,7 @@ func _test_fight() -> void:
 		var what := "%s %s" % [names[rule[0]], "앉기" if rule[1] else "대기"]
 		for answer: String in ways:
 			trial.playing = true
-			trial.clock = 1.0
+			trial.clock = 2.0
 			trial._begin()
 			trial._think = 99.0
 			trial._start(foe, rule[0])
@@ -2976,7 +2999,7 @@ func _test_fight() -> void:
 			same(sure, rule[2], "%s: 딜레이 캐치" % what)
 	# 상대도 같은 규칙으로 되받아친다. 내 상단이 막히면 상대의 상단만 막을 수 없다.
 	for answer: String in ways:
-		trial.clock = 1.0
+		trial.clock = 2.0
 		trial._begin()
 		trial._think = 99.0
 		trial._start(me, "high")
@@ -2989,12 +3012,13 @@ func _test_fight() -> void:
 		same(me.hp < trial.HEALTH, answer == "high", "내 상단을 막은 상대의 %s" % names[answer])
 	# 중단을 카운터로 맞히면 상대가 무너지고, 세 기술이 모두 이어서 들어간다. 그냥 맞히면 무너지지 않는다.
 	for answer: String in ways:
-		trial.clock = 1.0
+		trial.clock = 2.0
 		trial._begin()
 		trial._think = 99.0
 		trial._start(foe, "low", 0.5)
 		trial._start(me, "mid")
 		check(await until(func() -> bool: return foe.act == "crumple", 1.0), "중단 카운터: 상대가 무너진다")
+		check(trial._counter.get_meta("left") > 0.0, "카운터로 맞히면 그 자리에 알려 준다")
 		var left: float = foe.hp
 		trial.input_move = ways[answer]
 		await wait(0.1)
@@ -3002,7 +3026,21 @@ func _test_fight() -> void:
 		check(await until(func() -> bool: return me.act == answer and me.age < 0.1 and not me.done, 2.0), "중단 카운터: 미리 누른 %s이 나간다" % names[answer])
 		await until(func() -> bool: return me.done, 1.0)
 		same([foe.hp < left, foe.act], [true, "air"], "중단 카운터 뒤의 %s" % names[answer])
-	trial.clock = 1.0
+	# 상단으로 띄우면 중단과 하단이 이어서 들어간다. 맞자마자 누르든 떨어지기 직전에 누르든 된다.
+	for late: float in [0.05, 0.46]:
+		trial.clock = 2.0
+		trial._begin()
+		trial._think = 99.0
+		trial._counter.set_meta("left", 0.0)
+		foe.merge({"act": "open", "left": 0.6}, true)
+		for move: String in ["high", "mid", "low"]:
+			trial.input_move = ways[move]
+			await until(func() -> bool: return me.act == move and me.done, 1.5)
+			trial.input_move = Vector2.ZERO
+			await wait(late)
+		same(foe.hits, 3, "상단, 중단, 하단이 이어진다(%.2f초 뒤에 누를 때)" % late)
+		check(not trial._counter.visible, "카운터가 아니면 글자가 없다")
+	trial.clock = 2.0
 	trial._begin()
 	trial._think = 99.0
 	trial._start(me, "mid")
@@ -3012,7 +3050,7 @@ func _test_fight() -> void:
 	# 하단은 그냥 맞혀도 넘어뜨린다.
 	for one: Dictionary in [me, foe]:
 		var other := foe if one == me else me
-		trial.clock = 1.0
+		trial.clock = 2.0
 		trial._begin()
 		trial._think = 99.0
 		trial._start(one, "low")
@@ -3025,7 +3063,7 @@ func _test_fight() -> void:
 			check(Game.buy("fight_wall") and Game.buy("fight_rage"), "시험장에서 벽꽝과 레이지를 산다")
 			trial.playing = true
 		for victim: Dictionary in [me, foe]:
-			trial.clock = 1.0
+			trial.clock = 2.0
 			trial._begin()
 			trial._think = 99.0
 			var side := -1.0 if victim == me else 1.0
@@ -3033,7 +3071,7 @@ func _test_fight() -> void:
 			await until(func() -> bool: return victim.walled or victim.act == "down", 2.0)
 			same(victim.walled, bought or victim == me, "벽꽝(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if victim == me else "상대"])
 		for mine: bool in [true, false]:
-			trial.clock = 1.0
+			trial.clock = 2.0
 			trial._begin()
 			trial._think = 99.0
 			var one := me if mine else foe
@@ -3043,6 +3081,23 @@ func _test_fight() -> void:
 			trial._ducks = true
 			await until(func() -> bool: return one.done, 1.0)
 			same(roundi(trial.HEALTH - other.hp), (25 if bought else 22) if mine else 17, "레이지(%s, %s)" % ["산 뒤" if bought else "사기 전", "나" if mine else "상대"])
+	# 귀한 인형이 걸릴수록 상대가 강하다: 가만히 있는 나를 더 많이 때리고, 내 기술을 더 잘 막는다.
+	var lasted := []
+	for stage: int in [0, 7]:
+		trial.prize = stage
+		trial.clock = 2.0
+		trial._begin()
+		trial.playing = true
+		await until(func() -> bool: return me.hp <= 0.0 or trial.clock > 40.0, 42.0)
+		lasted.append(me.hp / trial.HEALTH if me.hp > 0.0 else trial.clock / 1000.0)
+		var read := 0
+		for i in 60:
+			trial._last = ""
+			foe.act = ""
+			trial._start(me, "low")
+			read += int(trial._ducks)
+		lasted.append(read)
+	check(lasted[2] < lasted[0] and lasted[3] > lasted[1] + 30, "8단계는 1단계보다 강하다: %s" % [lasted])
 	trial.playing = false
 	main.set_physics_process(true)
 	await press("back")
@@ -3060,7 +3115,7 @@ func _test_trial_tools() -> void:
 	check(not tools.visible, "고르면 창이 닫힌다")
 	tools.upgrades_asked.emit(true)
 	check(await until(func() -> bool: return levels_of.call() == most and main.turtle != null, 4.0), "모든 업그레이드")
-	same(main.machines.keys(), TrialMachine.KINDS as Array, "업그레이드해도 시험장에 그대로 있다")
+	same(main.machines.keys(), _trial_keys(), "업그레이드해도 시험장에 그대로 있다")
 	await wait(1.6)
 	tools.place_asked.emit(6)
 	check(await until(func() -> bool: return Game.level("shop") == 6 and main.machines.size() == Data.KINDS.size() * 2, 4.0), "우주로 가면 기계가 두 대씩 있다")
@@ -3080,7 +3135,7 @@ func _test_trial_tools() -> void:
 	same(Game.level("shop"), 6, "해제해도 있던 지역에 그대로 있다")
 	await wait(1.6)
 	tools.place_asked.emit(Game.TRIAL_ROOM)
-	check(await until(func() -> bool: return Game.in_trial_room() and main.machines.keys() == Array(TrialMachine.KINDS), 4.0), "시험장으로 돌아온다")
+	check(await until(func() -> bool: return Game.in_trial_room() and main.machines.keys() == _trial_keys(), 4.0), "시험장으로 돌아온다")
 	await wait(1.6)
 
 

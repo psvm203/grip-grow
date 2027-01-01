@@ -44,8 +44,8 @@ const FLOAT := {"hip": Vector3(0, 0.2, 0), "turn": 18.0, "lean": -14.0, "nod": -
 const LYING := {"hip": Vector3(0, 0.13, 0), "turn": 14.0, "twist": 0.0, "lean": 0.0, "look": 30.0, "nod": -4.0, "flip": 90.0, "hand_a": Vector3(-0.05, 0.1, 0.2), "hand_b": Vector3(-0.05, 0.08, -0.2), "foot_a": Vector3(-0.02, -0.19, 0.1), "foot_b": Vector3(0.1, -0.06, -0.07)}
 const ROLL := {"hip": Vector3(0, 0.15, 0), "turn": 40.0, "lean": 44.0, "nod": 0.0, "flip": 24.0, "hand_a": Vector3(0.1, -0.17, 0.06), "hand_b": Vector3(0.14, -0.14, 0), "foot_a": Vector3(-0.04, 0, 0.1), "foot_b": Vector3(0.12, 0, -0.06)}
 const SPLAT := {"hip": Vector3(0, 0.3, 0), "turn": 12.0, "lean": -14.0, "nod": -30.0, "flip": 8.0, "hand_a": Vector3(-0.1, 0.15, 0.17), "hand_b": Vector3(-0.1, 0.15, -0.17), "foot_a": Vector3(0.04, 0.0, 0.1), "foot_b": Vector3(0.12, 0.06, -0.06), "heel_a": 40.0}
-## 이기면 팔짱을 끼고 화면을 내려다본다.
-const PROUD := {"hip": Vector3(0, 0.318, 0), "turn": 76.0, "twist": 0.0, "lean": -6.0, "look": 72.0, "nod": -7.0, "hand_a": Vector3(0.16, -0.09, 0.13), "hand_b": Vector3(-0.16, -0.06, 0.15), "foot_a": Vector3(-0.11, 0, 0.03), "foot_b": Vector3(0.11, 0, 0.0)}
+## 이기면 두 팔을 번쩍 들고 깡충거린다.
+const PROUD := {"hip": Vector3(0, 0.3, 0), "turn": 80.0, "twist": 0.0, "lean": -6.0, "look": 76.0, "nod": -10.0, "hand_a": Vector3(-0.17, 0.26, 0.05), "hand_b": Vector3(0.17, 0.26, 0.05), "foot_a": Vector3(-0.12, 0, 0.04), "foot_b": Vector3(0.12, 0, 0.02)}
 
 ## 기술마다 [프레임, 자세]를 늘어놓는다. 두 번째 자세가 상대가 몸을 움츠려 알려 주는 자세다.
 const MOTIONS := {
@@ -113,7 +113,7 @@ func act_out(one: Dictionary, delta: float, time: float, ground: float, won: boo
 	var weight := 1.0 - exp(-quick * delta)
 	for key: String in goal:
 		_now[key] = lerp_angle(_now[key], goal[key], weight) if key == "spin" else lerp(_now[key], goal[key], weight)
-	position = Vector3(one.x + sin(time * 190.0) * shake, ground + one.y, 0)
+	position = Vector3(one.x + sin(time * 190.0) * shake, ground + one.y + (absf(sin(time * 7.0)) * 0.05 if won else 0.0), 0)
 	# 서 있는 동안에는 숨 쉬듯 몸을 까딱이고, 자리를 옮길 때는 잔걸음을 친다.
 	var idle := act.is_empty() and not won
 	_place(sin(time * 6.5 + _way) * (0.008 if idle else 0.0), absf(sin(time * 13.0)) * 0.035 if idle and one.moving else 0.0)

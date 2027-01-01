@@ -10,10 +10,13 @@ const BACK_Z := -6.0
 const FRONT_Z := 6.2
 const MACHINE_GAP := 2.5
 const MACHINE_SIZE := Vector2(2.4, 2.1)
-## 이 빠르기(m/s)부터 시야가 넓어지고, 가장 빠를 때 이만큼(도) 넓어진다. LEAN은 이동속도 단계마다 옆으로 1m/s 움직일 때 기우는 정도(라디안)다.
+## 시험장의 뒷줄에 놓는 기계의 수와, 두 줄에서 가장 왼쪽에 놓는 기계의 자리.
+const TRIAL_ROW := 10
+const TRIAL_BACK_X := -8.6
+const TRIAL_FRONT_X := -14.6
+## 이 빠르기(m/s)부터 시야가 넓어지고, 가장 빠를 때 이만큼(도) 넓어진다.
 const RUSH_FROM := 4.0
 const RUSH_FOV := 9.0
-const LEAN: Array[float] = [0.0, 0.0, 0.0, 0.0042, 0.0036, 0.0008]
 ## 한 자리에서 이어서 보여 주는 업그레이드 그림의 수.
 const MOST_PICTURES := 5
 ## 추가로 설치한 기계는 처음 기계와 다른 색으로 보여 준다(색상환에서 돌리는 정도).
@@ -66,7 +69,6 @@ var customer: Customer
 var hidden: HiddenDoll
 var showcase: Showcase
 var _wide := 0.0
-var _lean := 0.0
 ## 창을 연 동안 산 업그레이드.
 var _bought: Array[String] = []
 ## 기계에서 무언가 맞았을 때 화면을 당기는 정도(0~1).
@@ -392,9 +394,8 @@ func build_world() -> void:
 		for kind in TrialMachine.KINDS:
 			_place_machine(kind)
 		_last_machine = TrialMachine.KINDS[0]
-	else:
-		for kind in Data.KINDS:
-			_place_machines(kind)
+	for kind in Data.KINDS:
+		_place_machines(kind)
 	_place_turtle()
 	_place_luck()
 	lake = null
@@ -406,7 +407,8 @@ func build_world() -> void:
 		world.add_child(lake)
 	player = Player.new()
 	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, 0)
+	# 시험장에서는 시작하는 자리까지 기계가 늘어서므로 가운데로 물러난다.
+	player.position = START + Vector3(START_GAPS[Net.my_color()], 0, -4.0 if Game.in_trial_room() else 0.0)
 	player.crowd = together.crowd
 	player.ceiling = shop.headroom()
 	player.crashed.connect(func(id: int, push: Vector3) -> void: Net.bump(id, push))
@@ -520,12 +522,14 @@ static func machine_kind(key: String) -> String:
 
 
 ## 기계가 놓일 자리와 방향. 그 가게에 있는 기계 종류의 수만큼 가운데에서 양쪽으로 나란히 늘어선다.
+## 시험장에는 모든 기계를 두 줄로 놓는다. 뒷줄은 서랍장을, 앞줄은 판매대를 비켜 벽 쪽으로 붙인다.
 static func slot(key: String, shop_level: int) -> Transform3D:
-	var trial := TrialMachine.KINDS.find(key)
-	if trial >= 0:
-		var row := ceili(TrialMachine.KINDS.size() / 2.0)
-		var side := 1.0 if trial < row else -1.0
-		return Transform3D(Basis.IDENTITY if side > 0.0 else Basis(Vector3.UP, PI), Vector3((trial % row - (row - 1) / 2.0) * side * MACHINE_GAP, 0, BACK_Z if side > 0.0 else FRONT_Z))
+	if Game.in_trial_room():
+		var all := TrialMachine.KINDS + Data.KINDS
+		var nth := all.find(key)
+		if nth < TRIAL_ROW:
+			return Transform3D(Basis.IDENTITY, Vector3(TRIAL_BACK_X + nth * MACHINE_GAP, 0, BACK_Z))
+		return Transform3D(Basis(Vector3.UP, PI), Vector3(TRIAL_FRONT_X + (all.size() - 1 - nth) * MACHINE_GAP, 0, FRONT_Z))
 	var kinds := Data.KINDS.filter(func(kind: String) -> bool: return int(Data.MACHINES[kind].shop) <= shop_level)
 	var x := (kinds.find(machine_kind(key)) - (kinds.size() - 1) / 2.0) * MACHINE_GAP
 	if key == machine_kind(key):
@@ -824,7 +828,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var turn: Vector2 = event.screen_relative * LOOK_SPEED * float(Game.settings.look)
 			var facing := player.facing
 			turn_view(look_yaw - turn.x, look_pitch - turn.y)
-			# 3인칭에서 가만히 서 있으면 카메라만 돌아 얼굴을 볼 수 있다. 걸으면 다시 카메라가 보는 쪽으로 돌아선다.
+			# 3인칭에서 가만히 서 있으면 카메라만 돌아 얼굴을 볼 수 있다. 걸으면 가는 쪽으로 돌아선다.
 			if is_third():
 				player.facing = facing
 	if hud.ending.visible:
@@ -1516,17 +1520,14 @@ func _change_view(seconds := 0.45) -> void:
 	_view_time = seconds
 
 
-## 빨리 달리면 시야가 조금 넓어지고, 탈것을 타고 옆으로 가면 살짝 기운다.
+## 빨리 달리면 시야가 조금 넓어진다.
 func _rush(delta: float) -> void:
 	var going := player.velocity if mode == Mode.WALK else Vector3.ZERO
-	var weight := 1.0 - exp(-delta * 5.0)
-	_wide = lerpf(_wide, RUSH_FOV * smoothstep(RUSH_FROM, Data.WALK_SPEED[-1], going.length()), weight)
-	_lean = lerpf(_lean, -(Basis(Vector3.UP, -look_yaw) * going).x * LEAN[Game.level("speed")], weight)
+	_wide = lerpf(_wide, RUSH_FOV * smoothstep(RUSH_FROM, Data.WALK_SPEED[-1], going.length()), 1.0 - exp(-delta * 5.0))
 	# 시야가 바뀌어도 손과 가방은 같은 크기로 보이게 한다.
 	var stretch := tan(deg_to_rad(camera.fov + _wide) / 2.0) / tan(deg_to_rad(FOV) / 2.0)
 	_hands.scale = Vector3(stretch, stretch, 1.0)
 	camera.fov += _wide
-	camera.rotate_object_local(Vector3.BACK, _lean)
 
 
 func _move_camera(delta: float) -> void:

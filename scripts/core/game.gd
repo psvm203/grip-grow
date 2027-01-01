@@ -229,7 +229,7 @@ func is_max(id: String) -> bool:
 
 
 func has_machine(kind: String) -> bool:
-	return Data.MACHINES.has(kind) and level("shop") >= int(Data.MACHINES[kind].shop)
+	return Data.MACHINES.has(kind) and (in_trial_room() or level("shop") >= int(Data.MACHINES[kind].shop))
 
 
 ## 기계를 해금하지 않았거나, 먼저 끝내야 할 업그레이드가 남았으면 잠긴다. 시험 기계의 업그레이드는 시험장에서만 열린다. 잠긴 업그레이드는 화면에 나오지 않는다.
@@ -237,18 +237,17 @@ func is_locked(id: String) -> bool:
 	var item := Data.upgrade(id)
 	if item.has("kind") and not (in_trial_room() if TrialMachine.KINDS.has(item.kind) else has_machine(item.kind)):
 		return true
+	# 시험장에는 기계를 종류마다 한 대씩만 놓는다.
+	if item.has("alone") and in_trial_room():
+		return true
 	return item.has("need") and not item.need.all(is_max)
 
 
 ## 화면에는 보이지만 먼저 갖춰야 할 것이 있는 업그레이드의 조건. 바로 살 수 있으면 비어 있다.
-## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있고, 가게를 옮기려면 지금 지역의 인형을 종류마다 하나씩은 뽑아야 한다.
+## 혼자서는 기계를 함께 돌릴 점원이 있어야 한 대 더 놓을 수 있다.
 func missing(id: String) -> String:
 	if is_max(id):
 		return ""
-	if id == "shop":
-		var dolls := local_dolls()
-		var found := dolls.filter(func(doll: int) -> bool: return collected[doll] > 0).size()
-		return "" if found == dolls.size() else "이 지역 인형 모두 뽑기 (%d/%d)" % [found, dolls.size()]
 	var first: String = Data.upgrade(id).get("alone", "")
 	return "%s 필요" % Data.upgrade(first).name if not first.is_empty() and players < 2 and level(first) == 0 else ""
 
@@ -258,7 +257,7 @@ func local_kinds() -> Array:
 	return Data.KINDS.filter(func(kind: String) -> bool: return int(Data.MACHINES[kind].shop) == level("shop"))
 
 
-## 지금 지역에서 처음 나온 기계들의 인형 가운데 이 지역에서 뽑을 수 있는 것. 종류마다 하나씩 뽑으면 다음 지역으로 옮길 수 있다.
+## 지금 지역에서 처음 나온 기계들의 인형 가운데 이 지역에서 뽑을 수 있는 것.
 func local_dolls() -> Array[int]:
 	var result: Array[int] = []
 	for kind: String in local_kinds():
@@ -430,7 +429,7 @@ func play_cost() -> int:
 
 ## 신용카드가 있거나 피버 타임이면 크레딧을 쓰지 않는다.
 func plays_free() -> bool:
-	return level("card") > 0 or in_fever()
+	return level("card") > 0 or in_fever() or in_trial_room()
 
 
 func add_credit(amount: int) -> void:
@@ -674,7 +673,7 @@ func machine_keys(kind: String) -> Array[String]:
 	var keys: Array[String] = []
 	if has_machine(kind):
 		keys.append(kind)
-		for number in level(kind + "_add"):
+		for number in 0 if in_trial_room() else level(kind + "_add"):
 			keys.append("%s_%d" % [kind, number + 2])
 	return keys
 
@@ -801,7 +800,7 @@ func _end_order(happy: bool) -> void:
 
 
 ## 인형 하나가 소품 뒤에 숨는다. 도감에 없는 인형이 있으면 그 가운데 가장 흔한 인형이, 없으면 아무나 숨는다.
-## 너무 귀한 인형은 숨지 않지만, 다음 지역으로 가려면 뽑아야 하는 인형은 귀해도 숨는다.
+## 너무 귀한 인형은 숨지 않지만, 지금 지역에서 아직 뽑지 못한 인형은 귀해도 숨는다.
 func send_hider() -> void:
 	var grades := _open_grades()
 	var dolls: Array[int] = []
@@ -1220,7 +1219,7 @@ func start_practice() -> void:
 
 ## 시험장에서는 길을 안내하지 않는다.
 func _skip_guide() -> void:
-	for step: String in ["atm", "exchange", "pickup", "counter", "upgrade", "leave", "hider", "cheer", "fever"] + TrialMachine.KINDS:
+	for step: String in ["atm", "exchange", "pickup", "counter", "upgrade", "leave", "hider", "cheer", "fever"] + TrialMachine.KINDS + Data.KINDS:
 		learn(step)
 
 

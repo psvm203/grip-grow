@@ -183,7 +183,7 @@ const MISSIONS: Array[Array] = [
 const SHOPS: Array[String] = ["골목", "오락실", "쇼핑몰", "수족관", "놀이공원", "과자나라", "우주"]
 ## 가게마다 흐르는 배경음악(assets/audio/music_이름.ogg).
 const SHOP_MUSIC: Array[String] = ["alley", "arcade", "mall", "aqua", "park", "candy", "space"]
-## 지금 지역의 기계에서 아직 뽑지 못한 인형은 등급이 높아도 적어도 이 확률로 들어온다. 다음 지역으로 가는 길이 운에 막히지 않게 한다.
+## 지금 지역의 기계에서 아직 뽑지 못한 인형은 등급이 높아도 적어도 이 확률로 들어온다. 떠나기 전에 도감을 채우기 쉽게 한다.
 const LOCAL_CHANCE := 0.05
 
 ## 가게마다 나오는 가장 높은 등급.

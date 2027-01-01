@@ -23,8 +23,6 @@ var skill := 1.0
 var policy := "best"
 var verbose := false
 var collected: Array[float] = []
-## 업그레이드를 산 뒤의 수입을 어림하는 중인지. 새 지역의 첫 인형을 뽑는 잠깐 동안의 수입은 빼고 견준다.
-var _guessing := false
 var _hunt := 0.0
 
 
@@ -138,11 +136,6 @@ func totals() -> Dictionary:
 			if mine > best_income:
 				best_income = mine
 				best = kind
-	# 새 지역에 가면 그곳의 인형을 뽑을 때까지 새 기계를 한다.
-	if not _guessing and not Game.missing("shop").is_empty():
-		for doll in Game.local_dolls():
-			if Game.collected[doll] == 0:
-				best = Data.DOLLS[doll].kind
 	# 사람이 하는 동안 점원은 한 대 더 놓은 기계로 옮겨 간다. 없으면 쉰다.
 	var by_hand := manual_dolls(best) * (1.0 + lucky_share())
 	by_kind[best] = by_hand + (by_kind[best] if l(best + "_add") > 0 else 0.0)
@@ -189,7 +182,7 @@ func shiny_share() -> float:
 
 
 func collect(by_kind: Dictionary, minutes: float) -> void:
-	# 다음 지역으로 가려고 찾는 인형은 가끔 소품 뒤에 숨어 있기도 하다.
+	# 지금 지역에서 아직 뽑지 못한 인형은 가끔 소품 뒤에 숨어 있기도 하다.
 	_hunt += minutes
 	while _hunt > HIDER_EVERY:
 		_hunt -= HIDER_EVERY
@@ -218,7 +211,6 @@ func _run() -> void:
 	var order: Array[String] = []
 	var waits: Array[float] = []
 	var shop_times: Array[String] = []
-	var found_times: Array[String] = []
 	while minutes < 900.0:
 		var now := totals()
 		# 투자 대비 수입 증가가 가장 큰 업그레이드를 고른다.
@@ -237,9 +229,7 @@ func _run() -> void:
 				continue
 			Game.levels[id] += 1
 			Game._income_factor = -1.0
-			_guessing = true
 			var gain: float = totals().income / now.income - 1.0
-			_guessing = false
 			Game.levels[id] -= 1
 			Game._income_factor = -1.0
 			# 당장 효과가 작아도 조건을 여는 업그레이드는 언젠가 산다.
@@ -255,15 +245,12 @@ func _run() -> void:
 			spent = maxf(Game.cost(pick) - Game.money, 0.0) / now.income + UPGRADE_SECONDS / 60.0
 		if goal_time < 0.0 and dolls + now.dolls * spent >= Data.GOAL:
 			goal_time = minutes + (Data.GOAL - dolls) / now.dolls
-		var was_missing := not Game.missing("shop").is_empty()
 		minutes += spent
 		dolls += now.dolls * spent
 		fevers += now.fever * spent * 60.0 / Game.fever_time()
 		Game.fevers = int(fevers)
 		Game.money += now.income * spent
 		collect(now.by_kind, spent)
-		if was_missing and Game.missing("shop").is_empty():
-			found_times.append("%s %.0f분" % [Data.SHOPS[l("shop")], minutes])
 		if pick.is_empty():
 			if goal_time >= 0.0:
 				break
@@ -283,7 +270,6 @@ func _run() -> void:
 	print("RESULT %s skill=%.2f 목표 %d개 달성 %.0f분(%.1f시간) | 구매 %d회 | 모두 구매 %.0f분 | 대기 중앙 %.1f분, 최대 %.1f분, 10분 초과 %d회 | 도감 +%d%%" % [
 		policy, skill, Data.GOAL, goal_time, goal_time / 60.0, order.size(), minutes, waits[waits.size() / 2], waits[-1], long, Game.album_percent()])
 	print("RESULT 가게: ", ", ".join(shop_times))
-	print("RESULT 그 지역의 인형을 모두 뽑은 때: ", ", ".join(found_times))
 	if verbose:
 		for cat in Data.CATEGORIES:
 			var sum := 0.0
