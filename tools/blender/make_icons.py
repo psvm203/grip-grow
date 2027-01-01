@@ -778,13 +778,4 @@ def ui_drawer():
 ICONS = [value for name, value in list(globals().items()) if name.startswith(("up_", "ui_")) and callable(value)]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for maker in ICONS:
-        if names and maker.__name__ not in names:
-            continue
-        maker()
-        results.append(finish(maker.__name__, "icons", normalize=1.0))
-    if sheet:
-        contact_sheet(results, sheet, columns=11, spacing=1.4, size=(1800, 860))
+    build([(maker.__name__, maker, "icons") for maker in ICONS], normalize=1.0, columns=11, spacing=1.4, size=(1800, 860))

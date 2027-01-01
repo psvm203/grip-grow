@@ -15,28 +15,28 @@ from faces import *  # noqa: F403
 
 WHITE = "#fffaf6"
 METAL = "#dfe4f2"
-OUT = "machines"
 
 
-def cabinet(main, light, accent, floor, back=True):
+def cabinet(main, accent, floor):
     """기계 공통 몸통. 앞은 -Y."""
     box((0, 0.05, 0.42), (2.3, 1.96, 0.84), main, 0.12, seg=4)
-    box((0, 0.05, 0.06), (2.38, 2.04, 0.12), light, 0.05)
+    box((0, 0.05, 0.06), (2.38, 2.04, 0.12), WHITE, 0.05)
     # 바닥(윗면 0.92)이 이 판보다 조금 높아야 한다. 높이가 같으면 두 색이 자글자글 깜박인다(dev/overlap.gd).
-    box((0, 0.05, 0.86), (2.36, 2.02, 0.1), light, 0.045)
+    box((0, 0.05, 0.86), (2.36, 2.02, 0.1), WHITE, 0.045)
     box((0, 0.05, 0.905), (2.04, 1.72, 0.03), floor, 0.01)
     for x in (-1, 1):
         for y in (-0.87, 0.97):
-            box((x * 1.09, y, 1.7), (0.13, 0.13, 1.62), light, 0.055)
+            box((x * 1.09, y, 1.7), (0.13, 0.13, 1.62), WHITE, 0.055)
     box((0, 0.05, 2.62), (2.4, 2.06, 0.26), main, 0.12, seg=4)
-    box((0, 0.05, 2.48), (2.3, 1.96, 0.06), light, 0.025)
-    if back:
-        box((0, 0.97, 1.7), (2.1, 0.05, 1.6), floor, 0.01)
+    box((0, 0.05, 2.48), (2.3, 1.96, 0.06), WHITE, 0.025)
+    box((0, 0.97, 1.7), (2.1, 0.05, 1.6), floor, 0.01)
     # 간판 자리와 전구
-    box((0, -0.93, 2.8), (1.7, 0.16, 0.5), light, 0.1, seg=4)
+    box((0, -0.93, 2.8), (1.7, 0.16, 0.5), WHITE, 0.1, seg=4)
     box((0, -1.0, 2.8), (1.52, 0.06, 0.35), accent, 0.06)
     for i in range(9):
         ball(((i - 4) * 0.27, -1.0, 2.5), (0.035,) * 3, ("#fff2a8", "#ffffff")[i % 2], gloss=True, seg=8)
+    outlet(-0.66, accent)
+    coin_slot(0.86)
 
 
 def outlet(x, accent):
@@ -54,17 +54,15 @@ def coin_slot(x, z=0.62):
     box((x, -0.995, z + 0.03), (0.025, 0.02, 0.11), "#6b6478", 0.004)
 
 
-def panel(accent, light):
-    box((0.1, -1.06, 0.88), (1.5, 0.36, 0.12), light, 0.05, rot=(14, 0, 0))
+def panel(accent):
+    box((0.1, -1.06, 0.88), (1.5, 0.36, 0.12), WHITE, 0.05, rot=(14, 0, 0))
     ball((0.55, -1.1, 0.95), (0.1, 0.1, 0.05), accent, gloss=True, seg=16)
     ring((0.55, -1.1, 0.94), 0.11, 0.018, "#ffffff", rot=(14, 0, 0), gloss=True, sides=6)
 
 
 def claw_cabinet():
-    cabinet("#ffb3cb", WHITE, "#ff86ac", "#ffeef4")
-    outlet(-0.66, "#ff86ac")
-    coin_slot(0.86)
-    panel("#ff6f9c", WHITE)
+    cabinet("#ffb3cb", "#ff86ac", "#ffeef4")
+    panel("#ff6f9c")
     for y in (-0.7, 0.8):
         cyl((0, y, 2.42), 0.03, 2.06, METAL, rot=(0, 90, 0), gloss=True, seg=10)
     # 출구 구멍과 칸막이 받침
@@ -74,19 +72,15 @@ def claw_cabinet():
 
 
 def pusher_cabinet():
-    cabinet("#a5e3cb", WHITE, "#5cc6a0", "#eefaf4")
-    outlet(-0.66, "#5cc6a0")
-    coin_slot(0.86)
-    panel("#ff9a76", WHITE)
+    cabinet("#a5e3cb", "#5cc6a0", "#eefaf4")
+    panel("#ff9a76")
     for x in (-0.05, 0.2, 0.45):
         box((x, -0.95, 0.42), (0.14, 0.05, 0.36), WHITE, 0.05, rot=(0, 25, 0))
 
 
 def clip_cabinet():
-    cabinet("#a8d3fb", WHITE, "#5fa9ef", "#eef6ff")
-    outlet(-0.66, "#5fa9ef")
-    coin_slot(0.86)
-    panel("#ffcf5c", WHITE)
+    cabinet("#a8d3fb", "#5fa9ef", "#eef6ff")
+    panel("#ffcf5c")
     cyl((0, 0.05, 1.7), 0.1, 1.56, WHITE, bevel=0.02)
     cyl((0, 0.05, 0.98), 0.3, 0.14, "#c9e4ff", top=0.18, bevel=0.03)
     for i in range(4):
@@ -94,9 +88,7 @@ def clip_cabinet():
 
 
 def gun_cabinet():
-    cabinet("#cbb9f7", WHITE, "#9c82ea", "#f5f0ff")
-    outlet(-0.66, "#9c82ea")
-    coin_slot(0.86)
+    cabinet("#cbb9f7", "#9c82ea", "#f5f0ff")
     box((0.1, -1.06, 0.87), (1.5, 0.4, 0.1), "#ffe0a3", 0.04)
     for i in range(8):
         color = ("#ff9fb5", WHITE)[i % 2]
@@ -107,10 +99,8 @@ def gun_cabinet():
 
 
 def dart_cabinet():
-    cabinet("#ffb1b4", WHITE, "#ef6f7c", "#e6f5fd")
-    outlet(-0.66, "#ef6f7c")
-    coin_slot(0.86)
-    panel("#5fa9ef", WHITE)
+    cabinet("#ffb1b4", "#ef6f7c", "#e6f5fd")
+    panel("#5fa9ef")
     # 뒷벽의 구름과 바닥의 풀밭
     _clouds(((-0.7, 2.2, 1.5), (0.55, 2.28, 1.2), (0.1, 1.62, 1.3), (-0.82, 1.5, 1.0), (0.85, 1.62, 1.1)), "#ffffff", 0.94)
     for i in range(9):
@@ -122,10 +112,8 @@ def dart_cabinet():
 
 # 볼링 핀이 서는 자리. 게임의 BowlMachine.PIN_GAP, HEAD_Z와 같다(깊이는 부호가 반대).
 def bowl_cabinet():
-    cabinet("#eebdee", WHITE, "#d987d6", "#fff0f8")
-    outlet(-0.66, "#d987d6")
-    coin_slot(0.86)
-    panel("#ffd35c", WHITE)
+    cabinet("#eebdee", "#d987d6", "#fff0f8")
+    panel("#ffd35c")
     # 과자로 만든 레인과 사탕 난간
     for i in range(6):
         box((-0.75 + i * 0.3, 0.06, 0.9215), (0.292, 1.66, 0.009), ("#ffe2b8", "#ffd7a3")[i % 2], 0.003)
@@ -188,9 +176,7 @@ YUT_ROWS = ((0.99, -0.2), (1.27, 0.1), (1.57, 0.4), (1.91, 0.68))
 
 
 def yut_cabinet():
-    cabinet("#ffdf9c", WHITE, "#f0a94a", "#fff6e2")
-    outlet(-0.66, "#f0a94a")
-    coin_slot(0.86)
+    cabinet("#ffdf9c", "#f0a94a", "#fff6e2")
     box((0.1, -1.06, 0.88), (1.5, 0.36, 0.12), WHITE, 0.05, rot=(14, 0, 0))
     # 윷을 던지는 멍석
     box((0, -0.56, 0.925), (1.7, 0.48, 0.012), "#f3dcae", 0.005)
@@ -223,9 +209,7 @@ STANDS = ((1.04, 0.5), (1.22, 0.7))
 
 
 def hoop_cabinet():
-    cabinet("#ffbf9f", WHITE, "#f5835a", "#fff1e6")
-    outlet(-0.66, "#f5835a")
-    coin_slot(0.86)
+    cabinet("#ffbf9f", "#f5835a", "#fff1e6")
     box((0.1, -1.06, 0.87), (1.5, 0.4, 0.1), "#ffe0a3", 0.04)
     # 코트 바닥과 흰 선
     box((0, -0.18, 0.925), (2.02, 1.24, 0.014), "#f6c994", 0.005)
@@ -810,15 +794,4 @@ JOBS = [
 ]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for maker in JOBS:
-        if names and maker.__name__ not in names:
-            continue
-        maker()
-        results.append(finish(maker.__name__, OUT))
-    if sheet:
-        for item in results[8:]:
-            item.scale = (3, 3, 3)
-        contact_sheet(results, sheet, columns=8, spacing=3.6, size=(1800, 860))
+    build([(maker.__name__, maker, "machines") for maker in JOBS], fit=2.8, columns=8, spacing=3.6, size=(1800, 860))

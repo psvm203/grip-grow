@@ -17,10 +17,8 @@ SKIN = "#ffe0cc"
 
 def cabinet():
     """어느 시험 기계나 같은 몸통을 쓰고, 게임에서 색을 돌려 구별한다."""
-    M.cabinet("#a8d3fb", WHITE, "#5fa9ef", "#f3f1ff")
-    M.outlet(-0.66, "#5fa9ef")
-    M.coin_slot(0.86)
-    M.panel("#ffcf5c", WHITE)
+    M.cabinet("#a8d3fb", "#5fa9ef", "#f3f1ff")
+    M.panel("#ffcf5c")
     for i, (x, r) in enumerate(((-0.08, 0.075), (0.14, 0.1), (0.4, 0.075))):
         cyl((x, -0.95, 0.42), r, 0.05, (WHITE, "#ffe28a", WHITE)[i], rot=(90, 0, 0), bevel=0.018)
 
@@ -255,15 +253,4 @@ def volley_net():
 MAKERS = [cabinet, glove, bat, baseball, hand_rock, hand_scissors, hand_paper, hand_point, cup, hammer, burrow, mole, helmet, kart, cone, roulette, pad, balloon, pump, pump_handle, tetris_cell, goal, football, volleyball, volley_net]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for maker in MAKERS:
-        if names and maker.__name__ not in names:
-            continue
-        maker()
-        obj = finish(maker.__name__, "tests")
-        obj.scale = (1.1 / max(obj.dimensions),) * 3
-        results.append(obj)
-    if sheet:
-        contact_sheet(results, sheet, columns=7, size=(1800, 860))
+    build([(maker.__name__, maker, "tests") for maker in MAKERS], columns=7, size=(1800, 860))

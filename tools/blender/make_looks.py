@@ -8,6 +8,7 @@ blender --background --factory-startup --python tools/blender/make_looks.py [-- 
 """
 import os
 import sys
+from functools import partial
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -875,39 +876,29 @@ def _jacket_tinted(cloth):
 OUTFITS = {name: _outfit(globals()[f"_{name}_plain"], globals()[f"_{name}_tinted"]) for name in ("overalls", "hoodie", "dress", "stripe", "apron", "vest", "jacket")}
 
 
-def _makers():
-    """이름 → [만드는 함수, 재질의 알파]. 피부와 머리카락은 비닐, 옷과 모자는 천이다."""
+def _vinyl(maker, *values):
+    maker(*values)
+    _skin(alpha=0.5)
+
+
+def _jobs():
+    """[이름, 만드는 함수, 폴더]들. 피부와 머리카락은 비닐, 옷과 모자는 천이다."""
     result = {}
     for name, value in list(globals().items()):
         if not callable(value) or name.startswith("_"):
             continue
         if name.startswith(("hair_", "tie_")):
-            result[name] = (lambda value=value: value(False), 0.5)
-            result[name + "_hat"] = (lambda value=value: value(True), 0.5)
+            result[name] = partial(_vinyl, value, False)
+            result[name + "_hat"] = partial(_vinyl, value, True)
         elif name.startswith(("skin_", "face_")):
-            result[name] = (value, 0.5)
+            result[name] = partial(_vinyl, value)
         elif name.startswith(("hat_", "glasses_", "sleeve_", "leg_")):
-            result[name] = (value, 1.0)
+            result[name] = value
     for name, maker in OUTFITS.items():
-        result["plain_" + name] = (lambda maker=maker: maker(0), 1.0)
-        result["clothes_" + name] = (lambda maker=maker: maker(1), 1.0)
-    return result
+        result["plain_" + name] = partial(maker, 0)
+        result["clothes_" + name] = partial(maker, 1)
+    return [(name, maker, "look") for name, maker in result.items()]
 
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for name, (maker, alpha) in _makers().items():
-        # 이름이 hair_, hat_처럼 밑줄로 끝나면 그 종류를 모두 만든다.
-        if names and not any(name == word or word.endswith("_") and name.startswith(word) for word in names):
-            continue
-        maker()
-        if alpha < 1.0:
-            _skin(alpha=alpha)
-        obj = finish(name, "look")
-        size = max(obj.dimensions)
-        obj.scale = (1.15 / size,) * 3
-        results.append(obj)
-    if sheet:
-        contact_sheet(results, sheet, columns=9, size=(1800, 1000))
+    build(_jobs(), columns=9, size=(1800, 1000))

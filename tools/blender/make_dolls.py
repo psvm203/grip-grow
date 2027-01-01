@@ -1985,13 +1985,4 @@ DOLLS = [
 ]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for maker in DOLLS:
-        if names and maker.__name__ not in names:
-            continue
-        made(maker)
-        results.append(finish(maker.__name__, "dolls", normalize=1.0))
-    if sheet:
-        contact_sheet(results, sheet)
+    build([(maker.__name__, lambda maker=maker: made(maker), "dolls") for maker in DOLLS], normalize=1.0)

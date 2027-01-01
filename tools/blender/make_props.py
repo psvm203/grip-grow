@@ -751,17 +751,5 @@ PROPS = [lake, lake_monster, lamp_post, trash_cans, crates, vending, gumball, ar
          turtle_clerk, turtle_cart, cart_wheel]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for makers, folder in ((PLAYER, "player"), (DECOR, "decor"), (PROPS, "props")):
-        for maker in makers:
-            if names and maker.__name__ not in names:
-                continue
-            maker()
-            obj = finish(maker.__name__, folder)
-            size = max(obj.dimensions)
-            obj.scale = (1.15 / size,) * 3
-            results.append(obj)
-    if sheet:
-        contact_sheet(results, sheet, columns=11, size=(1900, 900))
+    jobs = [(maker.__name__, maker, folder) for makers, folder in ((PLAYER, "player"), (DECOR, "decor"), (PROPS, "props")) for maker in makers]
+    build(jobs, columns=11, size=(1900, 900))

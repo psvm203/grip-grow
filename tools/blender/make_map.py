@@ -162,15 +162,4 @@ MAKERS = [map_0, map_1, map_2, map_3, map_4, map_5, map_6, map_truck]
 METAL = P.METAL
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for maker in MAKERS:
-        if names and maker.__name__ not in names:
-            continue
-        maker()
-        obj = finish(maker.__name__, "map")
-        obj.scale = (1.15 / max(obj.dimensions),) * 3
-        results.append(obj)
-    if sheet:
-        contact_sheet(results, sheet, columns=4, size=(1800, 1000))
+    build([(maker.__name__, maker, "map") for maker in MAKERS], columns=4, size=(1800, 1000))

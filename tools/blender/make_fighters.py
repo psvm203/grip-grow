@@ -125,17 +125,5 @@ def foot(who, look):
 PARTS = [head, chest, hips, arm, forearm, fist, thigh, shin, foot]
 
 if __name__ == "__main__":
-    reset()
-    results = []
-    names, sheet = chosen()
-    for who, look in LOOKS.items():
-        for part in PARTS:
-            name = "%s_%s" % (who, part.__name__)
-            if names and name not in names:
-                continue
-            part(who, look)
-            obj = finish(name, "fighters")
-            obj.scale = (1.1 / max(obj.dimensions),) * 3
-            results.append(obj)
-    if sheet:
-        contact_sheet(results, sheet, columns=9, size=(1800, 460))
+    jobs = [("%s_%s" % (who, part.__name__), lambda part=part, who=who, look=look: part(who, look), "fighters") for who, look in LOOKS.items() for part in PARTS]
+    build(jobs, columns=9, size=(1800, 460))

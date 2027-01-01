@@ -22,13 +22,6 @@ _neck = []
 _material = None
 
 
-def chosen():
-    """명령줄에서 고른 [모델 이름들, 확인용 그림 경로]."""
-    words = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    sheets = [word for word in words if word.endswith(".png")]
-    return [word for word in words if word not in sheets], sheets[0] if sheets else ""
-
-
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _parts.clear()
@@ -322,6 +315,16 @@ def belt(skin, z, height, color, lift=0.02, gloss=False, seg=36, rows=6):
     return _add(bm, color, gloss)
 
 
+def _fan(bm, center, loops):
+    """가운데 점에서 고리들을 차례로 이어 면을 채운다."""
+    seg = len(loops[0])
+    for k in range(seg):
+        bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
+    for a, b in zip(loops, loops[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+
+
 def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rings=3, outline=None, at=(0, 0), base=0.0, floating=False):
     """겉면을 따라 휘는 둥근 조각. w와 h는 반지름이고 lift만큼 가운데가 도톰하다.
     outline(각도)은 다른 모양의 테두리, at은 조각 안에서 옮긴 거리, base는 다른 조각 위에 얹을 때의 높이다.
@@ -352,11 +355,7 @@ def patch(skin, x, z, w, h, color, lift=0.01, turn=0.0, gloss=False, seg=22, rin
             u, v = outline(angle) if outline else (math.cos(angle), math.sin(angle))
             loop.append(vert(u, v, t, sunk))
         loops.append(loop)
-    for k in range(seg):
-        bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
-    for a, b in zip(loops, loops[1:]):
-        for k in range(seg):
-            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+    _fan(bm, center, loops)
     return _add(bm, color, gloss)
 
 
@@ -382,11 +381,7 @@ def plate(skin, x, z, wide, high, color, lift=0.012, turn=0.0, power=2.0, gloss=
     soft = lift * 1.6 / min(wide, high)
     steps = [(i / rings * (1 - soft), lift) for i in range(1, rings + 1)] + [(1 - soft + soft * math.sin(math.radians(a)), lift * math.cos(math.radians(a))) for a in (30, 55, 75)] + [(1.0, -0.004), (1.0, -0.014)]
     loops = [[vert(u * t, v * t, lifted) for u, v in (rim(k / seg * math.tau) for k in range(seg))] for t, lifted in steps]
-    for k in range(seg):
-        bm.faces.new((center, loops[0][k], loops[0][(k + 1) % seg]))
-    for a, b in zip(loops, loops[1:]):
-        for k in range(seg):
-            bm.faces.new((a[k], b[k], b[(k + 1) % seg], a[(k + 1) % seg]))
+    _fan(bm, center, loops)
     return _add(bm, color, gloss)
 
 
@@ -500,6 +495,26 @@ def export(objects, name, folder):
                               export_active_vertex_color_when_no_material=True, export_texcoords=False,
                               export_animations=False, export_apply=False, export_extras=True)
     print("saved", folder, name, sum(len(o.data.polygons) for o in objects))
+
+
+def build(jobs, fit=1.15, normalize=None, **sheet):
+    """jobs의 [이름, 만드는 함수, 폴더]들을 만들어 저장한다. 명령줄에 이름을 적으면 그것만 만들고, 그림 경로를 적으면 크기를 fit에 맞추어 한 장에 그린다."""
+    reset()
+    words = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    pictures = [word for word in words if word.endswith(".png")]
+    # 이름이 hair_, hat_처럼 밑줄로 끝나면 그 종류를 모두 만든다.
+    names = [word for word in words if word not in pictures]
+    results = []
+    for name, maker, folder in jobs:
+        if names and not any(name == word or word.endswith("_") and name.startswith(word) for word in names):
+            continue
+        maker()
+        obj = finish(name, folder, normalize)
+        if not normalize:
+            obj.scale = (fit / max(obj.dimensions),) * 3
+        results.append(obj)
+    for path in pictures:
+        contact_sheet(results, path, **sheet)
 
 
 def contact_sheet(objects, path, columns=8, spacing=1.35, size=(1600, 900)):
