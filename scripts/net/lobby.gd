@@ -80,7 +80,7 @@ func _reply() -> void:
 			continue
 		_ear.set_dest_address(_ear.get_packet_ip(), _ear.get_packet_port())
 		_ear.put_packet(JSON.stringify({
-			"room": _room, "name": Net.name_of(Net.HOST_ID), "shop": Game.level("shop"), "dolls": Game.total_dolls,
+			"room": _room, "name": Net.name_of(Net.HOST_ID), "shop": Game.practice_place if Game.practicing else Game.level("shop"), "dolls": Game.total_dolls,
 			"people": Net.people.size(), "version": Net.version(), "port": Net.port,
 		}).to_utf8_buffer())
 
@@ -110,7 +110,7 @@ func _listen() -> void:
 			continue
 		var info: Dictionary = json.data
 		var room := str(info.get("room", "")).left(16)
-		var shop := clampi(int(info.get("shop", 0)), 0, Data.SHOPS.size() - 1)
+		var shop := clampi(int(info.get("shop", 0)), Game.TRIAL_ROOM, Data.SHOPS.size() - 1)
 		var news := {
 			"address": rooms[room].address if rooms.has(room) else "%s:%d" % [_eye.get_packet_ip(), int(info.get("port", 0))],
 			"name": Net.clean_name(str(info.get("name", ""))), "shop": shop, "dolls": maxi(0, int(info.get("dolls", 0))),

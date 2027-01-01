@@ -3,6 +3,8 @@ extends TrialMachine
 ## 철권: 호랑이가 되어 곰돌이와 겨룬다. 가만히 서 있으면 상단과 중단을 막고, 앉으면 하단을 막고 상단을 피한다.
 ## 기술은 철권8의 카즈야를 본뜬 풍신권(상단), 기원권(중단), 나락쓸기(하단) 세 가지다.
 ## 막히거나 헛친 쪽은 한동안 굳는다. 그 틈에 들어가는 기술은 막을 수 없고, 이것이 딜레이 캐치다.
+## 함께할 때 다른 사람이 앞에 앉으면 곰돌이를 맡아 둘이 겨룬다. 판정은 먼저 앉은 사람의 게임이 맡고, 두 선수가 프레임마다
+## 무엇을 했는지만 보낸다(take_feed). 나머지 게임은 같은 일을 같은 차례로 되풀이해 똑같은 싸움을 보여 준다.
 ## 여기서는 판정만 하고, 움직이는 모습은 Fighter가, 불꽃과 번개는 FightEffects가 맡는다.
 
 const TIME := 45.0
@@ -60,6 +62,15 @@ const JUGGLES := 3
 const FALL := 5.4
 ## 체력이 이보다 적게(비율) 남으면 불타올라 더 세진다. 상대는 처음부터, 나는 레이지를 산 뒤부터다.
 const RAGE := 0.25
+## 프레임마다 보내는 한 바이트. 선수마다 세 비트씩 앉았는지(1)와 시작한 기술(2, 4)을 적고, 그 뒤에 상대가 움츠렸다 시작했는지를 적는다.
+## START이면 새 판이 시작되었다는 뜻이고, 나머지 비트에 이번 판의 규칙을 적는다.
+const BITS := 3
+const TOLD := 64
+const START := 128
+## 도전한 사람이 보내는 키 가운데 클릭. 나머지는 방향키의 순서대로다.
+const CLICK := 16
+## 두 사람이 겨룰 때는 누구와 싸우는지 볼 수 있게 이만큼(초) 더 기다렸다가 시작한다.
+const GREET := 1.2
 
 ## 나와 상대. act: 하고 있는 것(기술 이름, block, open, hurt, crumple, air, wall, down, wake), left: act가 끝날 때까지 남은 시간.
 var fighters: Array[Dictionary] = []
@@ -78,12 +89,24 @@ var _last := ""
 var _same := false
 ## 카메라가 두 선수에게 다가간 정도(0~1).
 var _zoom := 0.0
+## 두 사람이 겨루는 판인지. 이때는 두 선수 모두 벽꽝과 레이지를 쓰고, 인형은 걸지 않는다.
+var duel := false
+## 이번 판에 나도 벽꽝과 레이지를 쓰는지.
+var _wall := false
+var _rage := false
+## 이번 프레임에 두 선수가 한 일과, 받았지만 아직 보여 주지 않은 일.
+var _deeds := 0
+var _feed: Array[int] = []
+## 도전한 사람이 누르고 있는 키와, 내가 도전했을 때 마지막으로 보낸 키.
+var _rival_keys := 0
+var _told := 0
 var _effects: FightEffects
 var _bars: Array[MeshInstance3D] = []
 var _ghosts: Array[MeshInstance3D] = []
 var _notes: Array[Label3D] = []
 var _combos: Array[Label3D] = []
 var _marks: Array[Label3D] = []
+var _names: Array[Label3D] = []
 ## 기원권이 맞으면 고리 가운데에 뜨는 글자.
 var _level: Label3D
 
@@ -103,6 +126,7 @@ func _set_up() -> void:
 		_notes.append(_words(0.13, Vector3(side * 0.8, 1.84, -0.3)))
 		_combos.append(_words(0.12, Vector3(side * 0.8, 1.69, -0.3)))
 		_marks.append(_words(0.2, Vector3.ZERO))
+		_names.append(_words(0.09, Vector3(side * 0.47, 2.235, -0.7)))
 	_board.position.y = 2.3
 	_level = _words(0.13, Vector3.ZERO)
 	_level.text = LEVELS[MID]
@@ -141,7 +165,126 @@ func _stand_ready() -> void:
 			"crouch": false, "want": "", "want_left": 0.0, "stuck": 0.0, "lag": 0.0, "move": "high", "blow": HIGH, "moving": false, "hits": 0, "sum": 0.0, "juggled": 0, "walled": false, "prone": false}, true)
 
 
+# ------------------------------------------------------------------ 둘이 겨루기
+func set_played(value: bool) -> void:
+	super(value)
+	_told = 0
+
+
+func _step(delta: float) -> void:
+	if duel != Net.rivals.has(key):
+		_change_foe()
+	_deeds = 0
+	var going := playing and played
+	super(delta)
+	if going:
+		for one in fighters:
+			_deeds |= int(one.crouch) << BITS * one.index
+		Net.send_feed(key, [_deeds])
+
+
+## 도전자가 오면 하던 판을 그만두고 바로 겨룬다. 상대가 떠나면 다시 혼자 하는 판을 기다린다.
+func _change_foe() -> void:
+	duel = not duel
+	playing = false
+	_wait = 0.0
+	_over = -1.0
+	_slow = 0.0
+	_rival_keys = 0
+	_feed.clear()
+	_stand_ready()
+	if duel:
+		input_fire = true
+	else:
+		say("상대가 떠났어요", BAD)
+
+
+## 기계를 쓰는 사람의 게임에서는 도전한 사람이 누른 키를, 나머지 게임에서는 두 선수가 한 일을 받는다.
+func take_feed(news: int) -> void:
+	if mirror:
+		_feed.append(news)
+	elif duel:
+		_hear(news)
+
+
+func _hear(keys: int) -> void:
+	var fresh := keys & ~_rival_keys
+	_rival_keys = keys
+	if fresh & CLICK:
+		input_fire = true
+	for id: String in MOVES:
+		if fresh & 1 << MOVES[id].key and _fighting():
+			_ask(fighters[1], id)
+
+
+## 도전한 사람은 누른 키를 보내기만 하고, 그 결과는 되돌아온 것을 보여 준다.
+## shortcut: 상대의 게임까지 오가는 시간만큼 늦게 움직인다. 먼 곳의 사람과 느리다고 느끼면 먼저 움직여 보고 맞추는 방식으로 바꾼다.
+func _tell_keys() -> void:
+	_read_keys()
+	var keys := CLICK if input_fire else 0
+	input_fire = false
+	for i in 4:
+		keys |= int(_keys[i]) << i
+	if keys != _told:
+		_told = keys
+		Net.send_feed(key, [keys])
+
+
+func _draw(delta: float) -> void:
+	if played:
+		_tell_keys()
+	if duel and not Net.rivals.has(key):
+		_change_foe()
+	# 한 프레임에 하나씩 보여 주되, 밀리면 빨리 감아 따라잡는다.
+	for i in ceili(_feed.size() / 2.0):
+		_replay(_feed.pop_front())
+	super(delta)
+
+
+func take_over(state: Dictionary) -> void:
+	# 아직 보여 주지 않은 것까지 겪은 모습에서 이어 간다.
+	while not _feed.is_empty():
+		_replay(_feed.pop_front())
+	super(state)
+
+
+## 다른 게임에서 있었던 한 프레임을 똑같이 되풀이한다.
+## shortcut: 판이 시작된 뒤에 방에 들어온 사람은 다음 판부터 볼 수 있다. 중간부터 보여 주려면 두 선수의 상태를 통째로 보낸다.
+func _replay(deeds: int) -> void:
+	if deeds & START:
+		duel = deeds & 1 != 0
+		_wall = deeds & 2 != 0
+		_rage = deeds & 4 != 0
+		playing = true
+		clock = 0.0
+		_begin()
+		return
+	if not playing:
+		return
+	for one in fighters:
+		var deed: int = deeds >> BITS * one.index
+		one.crouch = deed & 1 != 0
+		if deed & 6:
+			var level: int = (deed >> 1 & 3) - 1
+			_start(one, MOVES.keys()[level], TELL[level] if one.index == 1 and deeds & TOLD else 0.0)
+	clock += FRAME
+	_play(FRAME)
+
+
+## 선수의 이름. 혼자 하는 판에는 쓰지 않는다.
+func _name(index: int) -> String:
+	return Net.name_of((Net.occupants if index == 0 else Net.rivals).get(key, 0))
+
+
+func _fighting() -> bool:
+	return playing and clock > 0.9 and _over < 0.0
+
+
 func _begin() -> void:
+	if not mirror:
+		_wall = duel or level("fight_wall") > 0
+		_rage = duel or level("fight_rage") > 0
+		Net.send_feed(key, [START | int(duel) | int(_wall) << 1 | int(_rage) << 2])
 	_stand_ready()
 	_freeze = 0.0
 	_slow = 0.0
@@ -152,18 +295,25 @@ func _begin() -> void:
 	_judged = false
 	_more = false
 	_last = ""
-	say("준비!")
+	if duel:
+		clock = -GREET
+		for i in 2:
+			_names[i].text = _name(i)
+			_names[i].modulate = Net.color_of((Net.occupants if i == 0 else Net.rivals).get(key, 0))
+		say("나는 %s! 상대는 %s 님" % [["호랑이", "곰돌이"][int(mirror)], _name(int(not mirror))])
+	else:
+		say("준비!")
 	sound.emit("tick")
 
 
 func _play(delta: float) -> void:
 	var me := fighters[0]
 	var foe := fighters[1]
-	var fighting := clock > 0.9 and _over < 0.0
+	var fighting := _fighting()
 	if clock > 0.9 and clock - delta <= 0.9:
 		say("파이트!")
 		sound.emit("fever_end")
-	if fighting:
+	if fighting and not mirror:
 		_listen(me)
 	# 세게 맞는 순간에는 잠깐 멈추고, 승부가 나면 느리게 흐른다.
 	if _freeze > 0.0:
@@ -176,13 +326,20 @@ func _play(delta: float) -> void:
 	if ending:
 		_over -= delta
 		delta *= 0.35
-	if fighting:
-		_drive(foe, me, delta)
+	if mirror:
+		pass # 두 선수가 한 일은 _replay가 이미 옮겼다.
+	elif fighting:
+		if duel:
+			foe.crouch = _rival_keys & 1 << SOUTH != 0
+		else:
+			_drive(foe, me, delta)
 		for one in fighters:
 			_obey(one, delta)
 	else:
 		me.crouch = false
-	for i in 2:
+	# 둘이 겨룰 때는 같은 순간에 때려도 한쪽만 유리하지 않게 차례를 번갈아 바꾼다.
+	var first := int(duel and roundi(clock / FRAME) % 2 != 0)
+	for i: int in [first, 1 - first]:
 		_advance(fighters[i], fighters[1 - i], delta)
 	_keep_apart(me, foe)
 	if fighting and (foe.hp <= 0.0 or me.hp <= 0.0 or clock >= TIME + 0.9):
@@ -199,13 +356,21 @@ func _judge() -> void:
 	var foe := fighters[1]
 	var won: bool = me.hp > foe.hp
 	_over = -1.0
-	if won:
+	if duel:
+		sound.emit("cheer")
+		say("비겼어요!" if me.hp == foe.hp else "%s 님 승리!" % _name(int(not won)))
+	elif won:
 		sound.emit("cheer")
 		say("퍼펙트!" if me.hp >= HEALTH else "이겼어요!")
-	var loser := foe if won else me
-	loser.act = "down"
-	loser.left = 99.0
-	loser.y = 0.0
+	if not duel or me.hp != foe.hp:
+		var loser := foe if won else me
+		loser.act = "down"
+		loser.left = 99.0
+		loser.y = 0.0
+	if duel or mirror:
+		playing = false
+		_wait = REST
+		return
 	finish(0 if not won else 3 if me.hp >= HEALTH else 2 if me.hp >= HEALTH * 0.6 else 1)
 
 
@@ -245,6 +410,7 @@ func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 	one.move = act
 	one.done = false
 	var level: int = MOVES[act].level
+	_deeds |= level + 1 << BITS * one.index + 1 | (TOLD if lag > 0.0 else 0)
 	if act != "mid":
 		# 풍신 스텝으로 바닥을 박차며 먼지를 일으킨다.
 		_effects.spark(FightEffects.DUST, Vector3(one.x - _way(one) * 0.12, GROUND + 0.1, 0.1), 0.34, Color("cdbfe0"), 0.4)
@@ -255,12 +421,13 @@ func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 		var sure := _slack(fighters[1]) > 0.0 or _same and randf() < 0.6
 		_ducks = level != MID if sure else randf() < DUCKS[level]
 		_last = act
+	if one.index == 0 or duel:
 		sound.emit("throw")
 
 
 ## 레이지로 불타오르는지.
 func _raging(one: Dictionary) -> bool:
-	return (one.index == 1 or level("fight_rage") > 0) and one.hp < HEALTH * RAGE
+	return (one.index == 1 or _rage) and one.hp < HEALTH * RAGE
 
 
 func _way(one: Dictionary) -> float:
@@ -379,7 +546,7 @@ func _recover(one: Dictionary) -> void:
 func _keep_apart(me: Dictionary, foe: Dictionary) -> void:
 	for one in fighters:
 		# 상대는 처음부터 나를 벽에 부딪히게 하고, 나는 벽꽝을 산 뒤부터 할 수 있다.
-		if (one.index == 0 or level("fight_wall") > 0) and absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
+		if (one.index == 0 or _wall) and absf(one.x) > EDGE and absf(one.push) > 1.1 and one.act in ["hurt", "air"] and not one.walled and signf(one.push) == signf(one.x):
 			one.walled = true
 			one.act = "wall"
 			one.left = 0.42
@@ -534,7 +701,9 @@ func _show(delta: float) -> void:
 	_effects.step(delta, bodies, fists)
 	# 승부가 나거나 카운터로 띄우면 카메라가 다가간다.
 	_zoom = lerpf(_zoom, 1.0 if _over >= 0.0 or _slow > 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
-	_board.text = str(ceili(clampf(TIME + 0.9 - clock, 0.0, TIME))) if playing else "클릭해서 시작"
+	_board.text = str(ceili(clampf(TIME + 0.9 - clock, 0.0, TIME))) if playing else "클릭해서 다시 대결" if duel else "클릭해서 시작"
+	for label in _names:
+		label.visible = duel
 
 
 func _pose(index: int, delta: float) -> void:

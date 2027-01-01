@@ -81,7 +81,7 @@ func _show_lobby() -> void:
 	my_name.text = Net.profile.name
 	my_name.text_changed.connect(func(text: String) -> void: Net.set_my_name(text))
 	me.add_child(my_name)
-	var open := Ui.button("내 가게에 친구 부르기", Ui.PINK, 28)
+	var open := Ui.button("시험장에 친구 부르기" if Game.practicing else "내 가게에 친구 부르기", Ui.PINK, 28)
 	open.custom_minimum_size.y = 72
 	open.pressed.connect(_open_room)
 	_content.add_child(open)
@@ -122,7 +122,7 @@ func _show_rooms() -> void:
 		_rooms.add_child(card)
 		var line := Ui.row(12)
 		card.add_child(line)
-		var text := Ui.label("%s 님의 %s · 인형 %s개 · %d/%d명" % [room.name, Data.SHOPS[room.shop], Data.comma(room.dolls), room.people, Net.MAX_PEOPLE], 22)
+		var text := Ui.label("%s 님의 %s · 인형 %s개 · %d/%d명" % [room.name, "기계 시험장" if room.shop == Game.TRIAL_ROOM else Data.SHOPS[room.shop], Data.comma(room.dolls), room.people, Net.MAX_PEOPLE], 22)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(text)
 		var enter := Ui.button("참가하기", Ui.MINT, 22)
@@ -151,7 +151,7 @@ func _show_joining() -> void:
 # ------------------------------------------------------------------ 함께할 때
 func _show_room() -> void:
 	var hosting := not Net.is_guest()
-	var title := "내 가게가 열려 있어요" if hosting else "%s 님의 가게" % Net.name_of(Net.HOST_ID)
+	var title := "방이 열려 있어요" if hosting and Game.practicing else "내 가게가 열려 있어요" if hosting else "%s 님의 가게" % Net.name_of(Net.HOST_ID)
 	_content.add_child(Ui.label("%s (%d/%d명)" % [title, Net.people.size(), Net.MAX_PEOPLE], 28))
 	var people := Ui.row(10)
 	_content.add_child(people)

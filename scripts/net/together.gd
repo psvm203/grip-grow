@@ -136,6 +136,9 @@ func is_mine(key: String) -> bool:
 
 ## 자리를 뜬 기계는 움직임이 모두 끝난 뒤에 내놓는다.
 func _let_go() -> void:
+	for key: String in Net.rivals.keys():
+		if Net.rivals[key] == Net.my_id() and (game.current == null or game.current.key != key):
+			Net.release(key, {})
 	for key: String in Net.occupants.keys():
 		if Net.occupants[key] != Net.my_id():
 			continue
@@ -205,6 +208,11 @@ func send_everything() -> void:
 func show_machine(key: String, data: PackedByteArray) -> void:
 	if has_machine(key) and game.machines[key].mirror:
 		(game.machines[key] as Machine).show_net_view(data)
+
+
+func show_feed(key: String, data: PackedByteArray) -> void:
+	if has_machine(key) and game.machines[key] is FightTrial:
+		(game.machines[key] as FightTrial).take_feed(data[0])
 
 
 # ------------------------------------------------------------------ 받은 소식 보여 주기

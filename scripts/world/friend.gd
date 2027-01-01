@@ -77,8 +77,10 @@ func tumble() -> void:
 
 func move_to(at: Vector3, yaw: float, working: bool) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	# 기계 앞에 앉거나 물러날 때는 미끄러지지 않고 바로 옮긴다. 미끄러지면 옆에 선 사람이 부딪혀 날아간다.
+	var moved := avatar.working != working
 	avatar.working = working
-	if _track.is_empty() or (_track[-1][1] as Vector3).distance_to(at) > JUMP:
+	if moved or _track.is_empty() or (_track[-1][1] as Vector3).distance_to(at) > JUMP:
 		_track = [[now, at, yaw]]
 		position = at
 		_yaw = yaw

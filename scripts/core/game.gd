@@ -1197,11 +1197,17 @@ static func update_guest(record: Dictionary, news: Dictionary) -> void:
 func visit(data: Dictionary) -> void:
 	var kept := settings.duplicate()
 	var known := learned.duplicate()
+	_end_practice()
 	from_dict(data)
 	settings = kept
 	for step in known:
 		learn(step)
 	visiting = true
+	if data.has("practice"):
+		_events_before = events_enabled
+		practicing = true
+		practice_place = clampi(int(data.practice), TRIAL_ROOM, Data.SHOPS.size() - 1)
+		_skip_guide()
 
 
 ## 기계 시험장에 들어간다. 크레딧 없이 놀 수 있고, 안내와 이벤트는 나오지 않는다.
@@ -1216,6 +1222,11 @@ func start_practice() -> void:
 	levels.speed = 3
 	levels.bag = 3
 	practice_at(TRIAL_ROOM)
+	_skip_guide()
+
+
+## 시험장에서는 길을 안내하지 않는다.
+func _skip_guide() -> void:
 	for step: String in ["atm", "exchange", "pickup", "counter", "upgrade", "leave", "hider", "cheer", "fever"] + TrialMachine.KINDS:
 		learn(step)
 
@@ -1267,11 +1278,15 @@ func practice_dolls() -> void:
 	money_changed.emit()
 
 
-## 내 가게로 돌아온다.
-func go_home() -> void:
+func _end_practice() -> void:
 	if practicing:
 		practicing = false
 		events_enabled = _events_before
+
+
+## 내 가게로 돌아온다.
+func go_home() -> void:
+	_end_practice()
 	visiting = false
 	started = false
 	players = 1

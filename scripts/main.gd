@@ -237,11 +237,12 @@ func _to_title() -> void:
 	hud.close_windows()
 	if Game.practicing:
 		hud.transition("", func() -> void:
+			Net.close()
 			leave()
 			_clear_world()
 			Game.go_home()
 			build_world()
-			hud.show_practice(false)
+			hud.show_practice()
 			hud.refresh_all()
 			_show_title())
 		return
@@ -261,7 +262,7 @@ func _open_trials() -> void:
 		_clear_world()
 		Game.start_practice()
 		build_world()
-		hud.show_practice(true)
+		hud.show_practice()
 		hud.refresh_all()
 		start_game())
 
@@ -275,18 +276,20 @@ func _practice(text: String, change: Callable, stay: bool) -> void:
 		var look := Vector2(look_yaw, look_pitch)
 		_clear_world()
 		change.call()
+		Net.invite_again()
 		build_world()
 		if stay:
 			player.global_position = Vector3(spot.x, 0, spot.z)
 			player.reset_physics_interpolation()
 			turn_view(look.x, look.y)
-		hud.show_practice(true)
+		hud.show_practice()
 		hud.refresh_all()
 		_play_music())
 
 
 func _collect_all() -> void:
 	Game.practice_dolls()
+	Net.invite_again()
 	hud.close_windows()
 	hud.refresh_all()
 	hud.toast("모든 인형을 모았어요!", Color("8a6fd0"), "ui_album")
@@ -324,10 +327,11 @@ func _on_entered(data: Dictionary) -> void:
 	Game.visit(data.game)
 	Game.players = Net.people.size()
 	build_world()
+	hud.show_practice()
 	hud.refresh_all()
 	start_game()
 	Net.ask_machines()
-	hud.transition("%s 님의 가게에 왔어요!" % Net.name_of(Net.HOST_ID), Callable(), true)
+	hud.transition("%s 님의 %s에 왔어요!" % [Net.name_of(Net.HOST_ID), "시험장" if Game.in_trial_room() else "가게"], Callable(), true)
 
 
 ## 친구의 가게에서 나와 내 가게의 제목 화면으로 돌아간다.
@@ -345,6 +349,7 @@ func _on_left(reason: String) -> void:
 	_clear_world()
 	Game.go_home()
 	build_world()
+	hud.show_practice()
 	hud.refresh_all()
 	_show_title(reason)
 	hud.transition("내 가게로 돌아왔어요", Callable(), true)
@@ -354,6 +359,9 @@ func _on_left(reason: String) -> void:
 func pose() -> Array:
 	if current:
 		var at := (stations[current.key] as Station).pad_position()
+		if Net.rivals.has(current.key):
+			# 겨루는 두 사람은 구경하는 사람이 그 사이로 볼 수 있게 떨어져 선다.
+			at += current.global_basis.x * (0.75 if Net.rivals[current.key] == Net.my_id() else -0.75)
 		return [at, current.global_rotation.y, true]
 	return [player.global_position.snappedf(0.001), snappedf(look_yaw, 0.01), false]
 
@@ -609,7 +617,7 @@ func _on_upgraded(id: String) -> void:
 			leave()
 			if Game.practicing:
 				Game.practice_at(Game.level("shop"))
-				hud.show_practice(true)
+				hud.show_practice()
 			build_world()
 			Game.save_game()
 			hud.refresh_all()
@@ -1068,6 +1076,8 @@ func _on_claimed(key: String, ok: bool) -> void:
 
 
 func _taken_text(key: String) -> String:
+	if Net.rivals.has(key):
+		return "%s 님과 %s 님이 겨루는 중이에요" % [Net.name_of(Net.occupants.get(key, 0)), Net.name_of(Net.rivals[key])]
 	return "%s 님이 뽑는 중이에요" % Net.name_of(Net.occupants.get(key, 0))
 
 
@@ -1458,8 +1468,11 @@ func _update_guide(near: Station) -> void:
 			hint = "" if Game.knows("hider") else "클릭해서 숨은 인형 찾기"
 		elif near and machines.has(near.kind) and _faces(near):
 			var machine: Machine = machines[near.kind]
-			ready = not Net.is_taken(near.kind)
-			if ready:
+			var rival := Net.can_challenge(near.kind)
+			ready = rival or not Net.is_taken(near.kind)
+			if rival:
+				hint = "클릭해서 %s 님에게 도전" % Net.name_of(Net.occupants[near.kind])
+			elif ready:
 				hint = "클릭해서 %s 시작" % Machine.info(machine.kind).name
 			else:
 				hint = _taken_text(near.kind)

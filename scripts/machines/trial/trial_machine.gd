@@ -69,10 +69,7 @@ func _build() -> void:
 func _step(delta: float) -> void:
 	time += delta
 	_wait -= delta
-	_before = _keys.duplicate()
-	for i in 4:
-		var pushed: bool = [input_move.x < -0.4, input_move.y > 0.4, input_move.y < -0.4, input_move.x > 0.4][i]
-		_keys[i] = pushed or played and Input.is_action_pressed(ACTIONS[i])
+	_read_keys()
 	if playing:
 		# 하다가 자리를 떠나면 그대로 멈추어 두었다가 이어서 한다.
 		if played:
@@ -83,6 +80,23 @@ func _step(delta: float) -> void:
 		clock = 0.0
 		_begin()
 	_show(delta)
+
+
+func _read_keys() -> void:
+	_before = _keys.duplicate()
+	for i in 4:
+		var pushed: bool = [input_move.x < -0.4, input_move.y > 0.4, input_move.y < -0.4, input_move.x > 0.4][i]
+		_keys[i] = pushed or played and Input.is_action_pressed(ACTIONS[i])
+
+
+## 다른 사람이 하는 판은 철권만 보여 준다. 나머지 기계는 쉬는 모습으로 서 있다.
+func _draw(delta: float) -> void:
+	time += delta
+	_show(delta)
+
+
+func write_net(_full: bool) -> PackedByteArray:
+	return []
 
 
 ## 시험 기계에는 크레딧을 받지 않는다.
@@ -101,6 +115,11 @@ func tapped(key_index: int) -> bool:
 
 func busy() -> bool:
 	return playing
+
+
+## 하던 판은 자리를 떠나는 순간 멈추므로 언제든 다른 사람에게 넘길 수 있다.
+func settled() -> bool:
+	return true
 
 
 ## 판을 끝내고 인형 dolls개를 준다. from은 인형이 튀어나오는 자리다.

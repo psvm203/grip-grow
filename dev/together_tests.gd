@@ -3,10 +3,11 @@ extends "res://dev/tests.gd"
 ##   sh dev/tests.sh room       들어오기, 스타와 크레딧, 판매, 나가기(친구 4명)
 ##   sh dev/tests.sh relay      기계와 사람의 움직임(친구 2명), 방 주인의 게임이 갑자기 꺼질 때(친구 2명)
 ##   sh dev/tests.sh move       가게 이전과 나머지 기계(친구 2명)
+##   sh dev/tests.sh duel       기계 시험장에 함께 가서 철권으로 겨루기(친구 2명)
 ## 방 주인이 검사를 이끌고, 친구에게는 Net과 따로 연결한 통로(Wire)로 할 일을 시킨다.
 
 ## 묶음: [방의 포트, 친구 수]
-const PARTS := {"room": [24850, 4], "relay": [24870, 4], "move": [24890, 2]}
+const PARTS := {"room": [24850, 4], "relay": [24870, 4], "move": [24890, 2], "duel": [24910, 2]}
 
 var me := 0
 var part := ""
@@ -286,6 +287,9 @@ func _lead() -> void:
 	if _peers.size() < friends:
 		return
 	await open_game()
+	if part == "duel":
+		await _check_duel()
+		return
 	# 제목 화면의 함께하기 창에서 이름을 적고 방을 연다.
 	main.hud.open_together()
 	await wait(0.1)
@@ -919,6 +923,185 @@ func run_ahead(seconds: float) -> bool:
 		return false, seconds)
 	steer(Vector2.ZERO)
 	return flew[0]
+
+
+## 철권의 지금 모습: 겨루는 판인지, 하는 중인지, 체력과 하는 일.
+func bout() -> Array:
+	var fight: FightTrial = main.machines.fight
+	return [fight.duel, fight.playing, fight.fighters.map(func(one: Dictionary) -> Array: return [snappedf(one.hp, 0.01), one.act, snappedf(one.x, 0.001)])]
+
+
+## 파이트 소리가 난 뒤 두 선수가 모두 움직일 수 있을 때까지 기다린다.
+func wait_free() -> bool:
+	var fight: FightTrial = main.machines.fight
+	return await until(func() -> bool: return fight._fighting() and fight.fighters.all(func(one: Dictionary) -> bool: return fight._free(one)), 8.0)
+
+
+## 방향키를 톡 누르고, 맞은 상대가 일어날 때까지 되풀이한다. 판이 끝나면 그만둔다.
+func keep_hitting(action: String) -> void:
+	var fight: FightTrial = main.machines.fight
+	while fight.playing:
+		await wait_free()
+		await tap(action)
+		await wait(0.1)
+
+
+func same_bouts(what: String) -> void:
+	await wait(0.3)
+	var here := bout()
+	same([await ask(1, "bout"), await ask(2, "bout")], [here, here], "%s: 세 화면이 같다" % what)
+
+
+func _check_duel() -> void:
+	main._open_trials()
+	await until(func() -> bool: return Game.practicing and main.mode == main.Mode.WALK, 4.0)
+	await wait(0.6)
+	main.hud.open_together()
+	same(main.hud.trials.visible, true, "시험장에서는 시험 도구가 열린다")
+	main.hud.trials.together_asked.emit()
+	same([main.hud.trials.visible, main.hud.together.visible], [false, true], "시험 도구에서 함께하기를 연다")
+	main.hud.together._open_room()
+	same(Net.role, Net.Role.HOST, "시험장에서 방을 연다")
+	main.hud.close_windows()
+	await ask(1, "own_shop", [77.0])
+	await ask(2, "only_open")
+	same(await ask(1, "search"), [["주인", 1, here]], "시험장의 방도 저절로 찾는다")
+	same((await see(1, "Net.lobby.rooms.values()"))[0].shop, Game.TRIAL_ROOM, "시험장인지 알 수 있다")
+	await _bring(1)
+	await _bring(2)
+	same([await see(1, "Game.in_trial_room()"), await see(2, "main.machines.keys()")], [true, main.machines.keys()], "친구도 시험장으로 온다")
+	await see(1, "main.hud.open_together()")
+	same(await see(1, "[main.hud.trials.visible, main.hud.together.visible]"), [false, true], "시험 도구는 방 주인만 쓴다")
+	await see(1, "main.hud.close_windows()")
+
+	# 친구가 혼자 하는 판이 모두에게 똑같이 보인다.
+	var fight: FightTrial = main.machines.fight
+	same(await ask(1, "use_machine", ["fight"]), true, "친구가 철권을 한다")
+	await ask(1, "press", ["action"])
+	check(await until(func() -> bool: return fight.playing and fight.clock > 1.0, 4.0), "혼자 하는 판이 보인다")
+	same([fight.mirror, fight.duel], [true, false], "아직 혼자 한다")
+	await ask(1, "keep_busy", [4.0])
+	await ask(1, "quit_machine")
+	await ask(1, "go", ["counter"])
+	await same_bouts("혼자 하다 만 판")
+	same([Net.occupants.has("fight"), fight.mirror], [false, false], "판을 두고 떠나도 기계를 내놓는다")
+
+	# 다른 친구가 도전하면 하던 판을 그만두고 바로 겨룬다.
+	await ask(1, "use_machine", ["fight"])
+	await stand_at("fight")
+	check(Net.can_challenge("fight"), "혼자 하는 사람에게는 도전할 수 있다")
+	await wait(0.1)
+	check(main.hud._hint.text.contains("하나 님에게 도전"), "도전하라고 안내한다: " + main.hud._hint.text)
+	await stand_at("drawer")
+	var total := Game.total_dolls
+	same(await ask(2, "use_machine", ["fight"]), true, "다른 친구가 도전한다")
+	same([Net.occupants.fight, Net.rivals.fight], [_net_id("하나"), _net_id("둘")], "누가 겨루는지 안다")
+	same(await use_machine("fight"), false, "세 번째 사람은 끼어들 수 없다")
+	same(main._taken_text("fight"), "하나 님과 둘 님이 겨루는 중이에요", "누가 겨루는지 알려 준다")
+	check(await wait_free(), "겨루기가 시작된다")
+	same([fight._names[0].text, fight._names[1].text, fight._names[0].visible], ["하나", "둘", true], "두 사람의 이름이 보인다")
+	await same_bouts("시작")
+	await ask(2, "tap", ["left"])
+	check(await until(func() -> bool: return fight.fighters[0].act == "down", 2.0), "도전한 사람의 나락쓸기에 넘어진다")
+	await wait_free()
+	await same_bouts("나락쓸기 뒤")
+	same(fight.fighters[0].hp, FightTrial.HEALTH - 15.0, "도전한 사람이 때렸다")
+	await ask(1, "tap", ["up"])
+	await wait(0.4)
+	same([fight.fighters[1].hp, fight.fighters[0].act], [FightTrial.HEALTH, "open"], "도전한 사람도 가만히 서 있으면 상단을 막는다")
+	await ask(2, "hold", ["down", 2.5])
+	await wait(0.3)
+	await ask(1, "tap", ["left"])
+	await wait(0.4)
+	same(fight.fighters[1].hp, FightTrial.HEALTH, "도전한 사람이 앉으면 하단을 막는다")
+	await wait(2.5)
+	# 끝까지 때린다. 이겨도 인형은 나오지 않는다.
+	var beating := tell(2, "keep_hitting", ["left"])
+	check(await until(func() -> bool: return not fight.playing, 40.0), "승부가 난다")
+	await answer(beating)
+	await same_bouts("승부가 난 뒤")
+	same([fight.fighters[0].hp, Game.total_dolls, Game.tray("fight")], [0.0, total, []], "이겨도 인형은 나오지 않는다")
+	await wait(1.0)
+	await ask(2, "press", ["action"])
+	check(await until(func() -> bool: return fight.playing and fight.duel, 2.0), "도전한 사람이 클릭해도 다시 겨룬다")
+	await wait_free()
+	await same_bouts("다시 겨루기")
+
+	# 먼저 하던 사람이 떠나면 도전한 사람이 이어받고, 방 주인이 다시 도전한다.
+	await ask(1, "quit_machine")
+	await ask(1, "go", ["counter"])
+	await wait(0.3)
+	same([Net.occupants.get("fight"), Net.rivals, fight.mirror, fight.duel], [_net_id("둘"), {}, true, false], "남은 사람이 기계를 이어받는다")
+	same(await see(2, "[main.machines['fight'].mirror, main.machines['fight'].duel, main.current != null]"), [false, false, true], "남은 사람은 그대로 기계 앞에 있다")
+	same(await use_machine("fight"), true, "방 주인이 도전한다")
+	check(await wait_free(), "방 주인과 겨룬다")
+	same([fight.mirror, Net.rivals.fight], [true, Net.HOST_ID], "판정은 먼저 앉은 친구의 게임이 맡는다")
+	var pressed := Engine.get_physics_frames()
+	tap("left")
+	await until(func() -> bool: return fight.fighters[1].act == "low", 1.0)
+	check(Engine.get_physics_frames() - pressed <= 9, "도전한 사람의 기술도 바로 나간다(%d프레임)" % (Engine.get_physics_frames() - pressed))
+	check(await until(func() -> bool: return fight.fighters[0].hp < FightTrial.HEALTH, 1.0), "방 주인이 때린다")
+	await wait_free()
+	await same_bouts("방 주인이 도전한 판")
+	await quit_machine()
+	await wait(0.3)
+	same([Net.rivals, await see(2, "[main.machines['fight'].duel, main.machines['fight'].playing]")], [{}, [false, false]], "도전한 사람이 떠나면 혼자 하는 판을 기다린다")
+	await ask(2, "quit_machine")
+	await wait(0.3)
+	check(main.player.position.y < 0.05 and not main.player._flung, "곁에서 기계를 떠나는 사람에게 부딪혀 날아가지 않는다(%s)" % main.player.position)
+	await ask(2, "go", ["drawer"])
+
+	# 방 주인이 하는 중에 친구가 도전했다가 연결이 끊긴다.
+	same(await use_machine("fight"), true, "방 주인이 먼저 한다")
+	same(await ask(1, "use_machine", ["fight"]), true, "친구가 방 주인에게 도전한다")
+	check(await wait_free(), "친구와 겨룬다")
+	await tap("left")
+	await wait_free()
+	await same_bouts("방 주인이 먼저 앉은 판")
+	same(fight.fighters[1].hp, FightTrial.HEALTH - 15.0, "방 주인이 때렸다")
+	await ask(1, "leave_room")
+	await wait(0.5)
+	same([Net.rivals, fight.duel, fight.playing, main.current == fight], [{}, false, false, true], "상대가 방에서 나가도 기계는 그대로다")
+	same([await see(1, "Game.practicing"), await see(1, "Game.money")], [false, 77.0], "나간 친구는 자기 가게로 돌아간다")
+	await _bring(1)
+	# 이번에는 방 주인이 겨루다가 떠난다.
+	await ask(1, "use_machine", ["fight"])
+	await quit_machine()
+	await wait(0.3)
+	same([Net.occupants.get("fight"), fight.mirror, await see(1, "main.machines['fight'].mirror")], [_net_id("하나"), true, false], "방 주인이 떠나면 도전한 친구가 이어받는다")
+
+	# 시험 도구로 옮겨 다니면 모두 함께 간다.
+	main.hud.trials.place_asked.emit(6)
+	check(await until(func() -> bool: return Game.level("shop") == 6 and main.machines.has("hoop"), 4.0), "방 주인이 우주로 옮긴다")
+	await wait(1.0)
+	same(Net.occupants, {}, "아무도 기계를 쓰지 않는다")
+	for number in [1, 2]:
+		same(await see(number, "[Game.practice_place, main.machines.has('hoop'), main.machines.has('fight')]"), [6, true, false], "친구도 함께 우주로 간다")
+	main.hud.trials.dolls_asked.emit()
+	await wait(1.0)
+	same([await see(1, "Game.album_progress()"), await see(2, "Game.album_progress()")], [1.0, 1.0], "모은 인형도 함께 본다")
+	main.hud.settings.title_requested.emit()
+	check(await until(func() -> bool: return not Game.practicing and main.hud.title_open(), 4.0), "제목 화면으로 돌아간다")
+	await wait(0.8)
+	same([Net.role, await see(1, "main.hud.title_open()"), await see(2, "Game.practicing")], [Net.Role.ALONE, true, false], "방이 닫히고 친구도 돌아간다")
+
+
+## 아무 키나 눌러 기술을 섞어 쓴다.
+func keep_busy(seconds: float) -> void:
+	for i in int(seconds / 0.25):
+		await tap(["left", "right", "up"].pick_random())
+		await wait(0.2)
+
+
+## 사람이 누르는 만큼 짧게 누른다.
+func tap(action: String) -> void:
+	await hold(action, 0.05)
+	await wait(0.1)
+
+
+func hold(action: String, seconds: float) -> void:
+	Input.action_press(action)
+	get_tree().create_timer(seconds).timeout.connect(func() -> void: Input.action_release(action))
 
 
 func _check_leaving() -> void:

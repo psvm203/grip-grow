@@ -38,6 +38,8 @@ const PART_MSEC := 600
 const NAME_LENGTH := 8
 const HOST_ID := 1
 const LONG := 1000
+## 두 사람이 마주 서서 겨룰 수 있는 기계.
+const DUEL := "fight"
 
 var role := Role.ALONE
 var joining := false
@@ -45,6 +47,8 @@ var joining := false
 var people := {}
 ## 기계를 쓰는 중인 사람: 기계 이름 → 번호.
 var occupants := {}
+## 그 사람에게 도전해 같은 기계에서 겨루는 사람: 기계 이름 → 번호.
+var rivals := {}
 var port := PORT
 ## 방을 열 때 처음 써 보는 번호와, 손님을 받는 네트워크 주소("*"는 전부). 검사할 때만 바꾼다.
 var first_port := PORT
@@ -164,6 +168,11 @@ func _set_score(id: int, won: int) -> void:
 ## 다른 사람이 쓰고 있는 기계인지 알려 준다.
 func is_taken(key: String) -> bool:
 	return occupants.has(key) and occupants[key] != my_id()
+
+
+## 다른 사람이 혼자 쓰고 있어 도전할 수 있는 기계인지 알려 준다.
+func can_challenge(key: String) -> bool:
+	return key == DUEL and is_taken(key) and not rivals.has(key)
 
 
 ## 이 기계를 내 게임에서 직접 움직이는지. 아무도 쓰지 않는 기계는 방 주인이 움직인다.
@@ -328,6 +337,7 @@ func _leave(reason: String, reachable := true) -> void:
 	role = Role.ALONE
 	people = {HOST_ID: _me()}
 	occupants.clear()
+	rivals.clear()
 	asked = 0
 	left.emit(reason)
 	room_changed.emit()
@@ -415,14 +425,27 @@ func _on_arrived(id: int) -> void:
 	if line:
 		line.set_timeout(32, 5000, 12000)
 	_people_changed()
+	_invite(id)
+	person_came.emit(info.name)
+
+
+## 손님에게 가게를 통째로 보여 준다.
+func _invite(id: int) -> void:
 	# 기계의 상태는 저장할 때처럼 한곳에 모아 보낸다.
 	Game.saving.emit()
 	var shop := Game.to_dict()
 	for key: String in ["settings", "guests", "learned"]:
 		shop.erase(key)
-	shop.merge(Game.guest(info.id), true)
-	_welcome.rpc_id(id, {"game": shop, "people": people, "occupants": occupants})
-	person_came.emit(info.name)
+	shop.merge(Game.guest(_members[id]), true)
+	if Game.practicing:
+		shop.practice = Game.practice_place
+	_welcome.rpc_id(id, {"game": shop, "people": people, "occupants": occupants, "rivals": rivals})
+
+
+## 시험 도구로 한꺼번에 바꾼 곳으로 모두를 다시 부른다. 바뀐 것을 하나씩 알리면 손님의 화면에 소식이 쏟아진다.
+func invite_again() -> void:
+	for id: int in _members:
+		_invite(id)
 
 
 func _on_gone(id: int) -> void:
@@ -437,15 +460,29 @@ func _on_gone(id: int) -> void:
 
 ## 떠난 손님이 쓰던 기계를 방 주인이 이어받는다.
 func _forget(id: int) -> void:
+	for key: String in rivals.keys():
+		if rivals[key] == id:
+			rivals.erase(key)
 	for key: String in occupants.keys():
 		if occupants[key] == id:
-			occupants.erase(key)
-			if stage:
-				stage.take_over(key, {})
+			_pass_on(key, {})
 	_members.erase(id)
 	people.erase(id)
 	Game.forget_tries(id)
 	_occupants_changed()
+
+
+## 기계를 쓰던 사람이 떠났다. 겨루던 사람이 있으면 그 사람이, 없으면 방 주인이 이어받는다.
+func _pass_on(key: String, state: Dictionary) -> void:
+	occupants.erase(key)
+	var next: int = rivals.get(key, HOST_ID)
+	if rivals.erase(key):
+		occupants[key] = next
+	if stage and next == HOST_ID:
+		stage.take_over(key, state)
+	elif stage:
+		stage.hand_over(key)
+		_promoted.rpc_id(next, key)
 
 
 func _people_changed() -> void:
@@ -457,7 +494,7 @@ func _people_changed() -> void:
 
 func _occupants_changed() -> void:
 	if role == Role.HOST:
-		_tell(_occupied, [occupants])
+		_tell(_occupied, [occupants, rivals])
 
 
 ## 들어온 모든 손님에게 보낸다. 바뀐 상태를 먼저 보내서 소식과 숫자가 어긋나지 않게 한다.
@@ -527,7 +564,8 @@ func claim(key: String) -> void:
 			_claim.rpc_id(HOST_ID, key)
 		return
 	if is_taken(key):
-		claimed.emit(key, false)
+		claimed.emit(key, _challenge(key, HOST_ID))
+		_occupants_changed()
 		return
 	if not occupants.has(key):
 		occupants[key] = HOST_ID
@@ -535,13 +573,27 @@ func claim(key: String) -> void:
 	claimed.emit(key, true)
 
 
+## 혼자 겨루던 사람의 상대로 세운다. 세울 수 없으면 false.
+func _challenge(key: String, id: int) -> bool:
+	if key != DUEL or rivals.has(key) or occupants[key] == id:
+		return false
+	rivals[key] = id
+	return true
+
+
 ## 다 쓴 기계를 내놓는다. state는 손님이 방 주인에게 넘기는 기계의 상태다.
 func release(key: String, state: Dictionary) -> void:
-	occupants.erase(key)
 	if role == Role.GUEST:
+		(rivals if rivals.get(key) == my_id() else occupants).erase(key)
 		_release.rpc_id(HOST_ID, key, state)
+		return
+	if rivals.get(key) == HOST_ID:
+		rivals.erase(key)
+	elif rivals.has(key):
+		_pass_on(key, {})
 	else:
-		_occupants_changed()
+		occupants.erase(key)
+	_occupants_changed()
 
 
 ## 기계에서 인형이 나왔다. 스타와 인형 수는 방 주인이 센다. 점원은 방 주인의 게임에서만 뽑는다.
@@ -728,13 +780,37 @@ func _pass_machine(key: String, data: PackedByteArray, from: int) -> void:
 			_friend_machine.rpc_id(id, key, data)
 
 
+## 겨루는 기계에서 프레임마다 있었던 일이나 도전한 사람이 누른 키를, 빠짐없이 차례대로 보낸다.
+func send_feed(key: String, data: PackedByteArray) -> void:
+	if role == Role.GUEST:
+		_feed.rpc_id(HOST_ID, key, data)
+	else:
+		_pass_feed(key, data, HOST_ID)
+
+
+## 기계를 쓰는 사람의 소식은 모두에게, 도전한 사람의 소식은 기계를 쓰는 사람에게만 전한다.
+func _pass_feed(key: String, data: PackedByteArray, from: int) -> void:
+	var to := people.keys() if occupants.get(key) == from else [occupants[key]] if rivals.get(key) == from else []
+	for id: int in to:
+		if id == from:
+			continue
+		if id != HOST_ID:
+			_friend_feed.rpc_id(id, key, data)
+		elif stage:
+			stage.show_feed(key, data)
+
+
 ## 가게를 새로 만들면 기계도 모두 새것이 되므로 아무도 쓰지 않는 상태로 되돌린다.
-## 손님은 내가 쓰던 기계만 잊는다. 나머지는 방 주인이 알려 준다.
+## 손님은 내가 쓰던 기계만 내놓는다. 나머지는 방 주인이 알려 준다.
 func forget_machines() -> void:
 	asked = 0
-	for key: String in occupants.keys():
-		if role != Role.GUEST or occupants[key] == my_id():
-			occupants.erase(key)
+	if role == Role.GUEST:
+		for key: String in occupants.keys() + rivals.keys():
+			if my_id() in [occupants.get(key), rivals.get(key)]:
+				release(key, {})
+		return
+	occupants.clear()
+	rivals.clear()
 	_occupants_changed()
 
 
@@ -861,6 +937,11 @@ func _claim(key: String) -> void:
 	var id := _asker()
 	if id == 0:
 		return
+	if occupants.has(key) and _challenge(key, id):
+		# 누가 겨루는지 모두에게 알리기 전에 먼저 알려야, 그 소식을 들었을 때 이미 기계 앞에 있다.
+		_faced.rpc_id(id, key)
+		_occupants_changed()
+		return
 	if occupants.has(key) or stage == null or not stage.has_machine(key):
 		_claimed.rpc_id(id, key, false, {})
 		return
@@ -872,11 +953,12 @@ func _claim(key: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _release(key: String, state: Dictionary) -> void:
 	var id := _asker()
-	if id == 0 or occupants.get(key) != id:
+	if id == 0 or not id in [occupants.get(key), rivals.get(key)]:
 		return
-	occupants.erase(key)
-	if stage:
-		stage.take_over(key, state if _is_plain(state, 0) else {})
+	if rivals.get(key) == id:
+		rivals.erase(key)
+	else:
+		_pass_on(key, state if _is_plain(state, 0) else {})
 	_occupants_changed()
 
 
@@ -936,15 +1018,23 @@ func _machine(key: String, data: PackedByteArray) -> void:
 	_pass_machine(key, data, id)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _feed(key: String, data: PackedByteArray) -> void:
+	var id := _asker()
+	if id and data.size() == 1:
+		_pass_feed(key, data, id)
+
+
 # ------------------------------------------------------------------ 방 주인이 손님에게
 @rpc("authority", "call_remote", "reliable")
 func _welcome(data: Dictionary) -> void:
-	if not joining:
+	if not joining and role != Role.GUEST:
 		return
 	joining = false
 	role = Role.GUEST
 	people = data.people
 	occupants = data.occupants
+	rivals = data.rivals
 	asked = 0
 	_personal = 0
 	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(HOST_ID)
@@ -976,9 +1066,10 @@ func _people(list: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _occupied(list: Dictionary) -> void:
+func _occupied(list: Dictionary, others: Dictionary) -> void:
 	if role == Role.GUEST:
 		occupants = list
+		rivals = others
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1019,6 +1110,24 @@ func _claimed(key: String, ok: bool, state: Dictionary) -> void:
 		if stage:
 			stage.take_over(key, state)
 	claimed.emit(key, ok)
+
+
+## 기계를 쓰던 사람의 상대가 되었다.
+@rpc("authority", "call_remote", "reliable")
+func _faced(key: String) -> void:
+	if role == Role.GUEST:
+		rivals[key] = my_id()
+		claimed.emit(key, true)
+
+
+## 겨루던 상대가 떠나 내가 기계를 이어받는다. 나도 막 떠났으면 방 주인이 곧 돌려받는다.
+@rpc("authority", "call_remote", "reliable")
+func _promoted(key: String) -> void:
+	if role == Role.GUEST and rivals.get(key) == my_id():
+		rivals.erase(key)
+		occupants[key] = my_id()
+		if stage:
+			stage.take_over(key, {})
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1156,3 +1265,9 @@ func _friend_pose(id: int, place: Vector3, yaw: float, working: bool) -> void:
 func _friend_machine(key: String, data: PackedByteArray) -> void:
 	if role == Role.GUEST and stage:
 		stage.show_machine(key, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _friend_feed(key: String, data: PackedByteArray) -> void:
+	if role == Role.GUEST and stage:
+		stage.show_feed(key, data)

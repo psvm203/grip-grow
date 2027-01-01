@@ -5,16 +5,18 @@ extends GameWindow
 signal upgrades_asked(on: bool)
 signal dolls_asked
 signal place_asked(place: int)
+signal together_asked
 
 var _places: Array[Button] = []
 
 
 func _ready() -> void:
-	setup("시험 도구", "ui_mission", Vector2(760, 470))
+	setup("시험 도구", "ui_mission", Vector2(760, 535))
 	var row := _section("업그레이드")
 	_add(row, "모든 업그레이드", Ui.PINK, func() -> void: upgrades_asked.emit(true))
 	_add(row, "모든 업그레이드 해제", Color("c3b7d0"), func() -> void: upgrades_asked.emit(false))
 	_add(_section("인형"), "모든 인형 수집", Ui.LILAC, func() -> void: dolls_asked.emit())
+	_add(_section("친구"), "함께하기", Ui.MINT, func() -> void: together_asked.emit())
 	var spots := _section("장소")
 	var grid := GridContainer.new()
 	grid.columns = 4

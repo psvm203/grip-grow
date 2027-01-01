@@ -112,6 +112,7 @@ func _ready() -> void:
 	together.room_opened.connect(func() -> void:
 		if title_open():
 			start_pressed.emit())
+	trials.together_asked.connect(func() -> void: _toggle(together))
 	ending = Ending.new()
 	_root.add_child(ending)
 	ending.closed.connect(func() -> void: window_changed.emit())
@@ -340,7 +341,7 @@ func _build_menu() -> void:
 			_dot = _add_dot(button)
 		elif item[2] == "2":
 			_album_dot = _add_dot(button)
-	show_practice(false)
+	show_practice()
 
 
 ## 단추 모서리에 볼 것이 있다고 알리는 점을 붙인다.
@@ -636,9 +637,9 @@ func show_title(has_save: bool, notice := "") -> void:
 			Ui.paint_button(fresh, Color("f0a3ad")))
 
 
-## 기계 시험장에서는 목표와 미션, 업그레이드, 도감, 함께하기를 감춘다.
-## 시험장에서는 함께하기 대신 시험 도구를 둔다. 미션은 방이 아닌 가게를 둘러볼 때만 보인다.
-func show_practice(on: bool) -> void:
+## 시험장에서는 함께하기 대신 시험 도구를 둔다. 시험 도구는 방 주인만 쓴다. 미션은 방이 아닌 가게를 둘러볼 때만 보인다.
+func show_practice() -> void:
+	var on := Game.practicing and not Net.is_guest()
 	if _missions:
 		(_missions.get_parent() as Control).visible = not Game.in_trial_room()
 	(_menu.get_child(3) as Control).visible = not on
@@ -854,7 +855,7 @@ func open_settings() -> void:
 
 
 func open_together() -> void:
-	_toggle(trials if Game.practicing else together)
+	_toggle(trials if Game.practicing and not Net.is_guest() else together)
 
 
 func open_looks() -> void:
