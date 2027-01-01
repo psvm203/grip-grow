@@ -53,10 +53,8 @@ func _ready() -> void:
 		if event is InputEventMouseButton and event.pressed:
 			skip())
 	var view := SubViewportContainer.new()
-	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.stretch = true
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(view)
+	Ui.cover(view, self)
 	_room = SubViewport.new()
 	_room.own_world_3d = true
 	_room.msaa_3d = Viewport.MSAA_4X
@@ -64,11 +62,7 @@ func _ready() -> void:
 	_room.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	view.add_child(_room)
 	_banner = Ui.outlined(Ui.label("", 62, Color("ff8fb3"), null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 22)
-	_banner.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_banner.offset_bottom = -70
-	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(_banner)
+	Ui.pin(_banner, Control.PRESET_CENTER_BOTTOM, Vector2(0, -70), self)
 
 
 ## from 가게에서 to 가게까지 가는 모습을 보여 준다.

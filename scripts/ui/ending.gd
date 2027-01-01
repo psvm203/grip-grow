@@ -28,10 +28,8 @@ func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade = ColorRect.new()
-	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shade.color = Color("ffeaf1")
-	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_shade)
+	Ui.cover(_shade, self)
 	_confetti = CPUParticles2D.new()
 	_confetti.texture = load("res://assets/effects/heart.png")
 	_confetti.amount = 70

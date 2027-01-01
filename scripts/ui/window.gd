@@ -17,11 +17,10 @@ func setup(title: String, icon_name: String, size_px: Vector2) -> void:
 	visible = false
 	var shade := ColorRect.new()
 	shade.color = Color(0.36, 0.27, 0.42, 0.35)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			close())
-	add_child(shade)
+	Ui.cover(shade, self, Control.MOUSE_FILTER_STOP)
 	_card = Ui.panel(Ui.PAPER, 34, 24, 24)
 	_card.custom_minimum_size = size_px
 	if place == Vector2.INF:

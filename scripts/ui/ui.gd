@@ -254,6 +254,24 @@ static func panel(color := PAPER, radius := 24, margin := 16, shadow := 10) -> P
 	return node
 
 
+## 화면을 모두 덮는다.
+static func cover(node: Control, parent: Node, filter := Control.MOUSE_FILTER_IGNORE) -> void:
+	node.set_anchors_preset(Control.PRESET_FULL_RECT)
+	node.mouse_filter = filter
+	parent.add_child(node)
+
+
+## 화면의 가장자리(preset)에서 gap만큼 떨어뜨려 붙인다(오른쪽과 아래는 음수). 내용이 길어지면 화면 안쪽으로 늘어난다.
+static func pin(node: Control, preset: Control.LayoutPreset, gap: Vector2, parent: Node) -> void:
+	node.set_anchors_preset(preset)
+	var grow := [Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN]
+	node.grow_horizontal = grow[int(node.anchor_left * 2.0)]
+	node.grow_vertical = grow[int(node.anchor_top * 2.0)]
+	node.set_offset(SIDE_RIGHT if node.anchor_left == 1.0 else SIDE_LEFT, gap.x)
+	node.set_offset(SIDE_BOTTOM if node.anchor_top == 1.0 else SIDE_TOP, gap.y)
+	parent.add_child(node)
+
+
 static func row(gap := 10, parent: Node = null) -> HBoxContainer:
 	var node := HBoxContainer.new()
 	node.add_theme_constant_override("separation", gap)
