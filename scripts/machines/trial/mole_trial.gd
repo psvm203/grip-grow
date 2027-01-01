@@ -26,8 +26,7 @@ func _set_up() -> void:
 		var hat := model("tests/helmet", Vector3.ZERO, 1.0, mole)
 		holes.append({"at": at, "node": mole, "hat": hat, "up": 0.0, "rise": 0.0, "safe": false, "dizzy": 0.0})
 	_board.position.y = 1.86
-	_hammer = Node3D.new()
-	add_child(_hammer)
+	_hammer = Toys.group(self)
 	var head := model("tests/hammer", Vector3(0, 0, 0), 0.95, _hammer)
 	head.rotation.y = PI / 2.0
 

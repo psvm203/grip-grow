@@ -30,8 +30,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	var row := Ui.row(26)
-	add_child(row)
+	var row := Ui.row(26, self)
 	var frame := PanelContainer.new()
 	_glow = Ui.own_box(Color.WHITE, 28, 0)
 	frame.add_theme_stylebox_override("panel", _glow)
@@ -48,9 +47,8 @@ func _ready() -> void:
 	frame.add_child(_arrows)
 	for step: int in [-1, 1]:
 		_arrows.add_child(_make_arrow(step))
-	_words = Ui.column(12)
+	_words = Ui.column(12, row)
 	_words.custom_minimum_size = Vector2(500, 0)
-	row.add_child(_words)
 
 
 ## 인형의 양옆에 놓는 둥근 단추. 화살표는 굵은 선으로 둥글게 그린다.
@@ -79,21 +77,8 @@ func _make_arrow(step: int) -> Button:
 
 ## 인형 혼자 서 있는 작은 방.
 func _make_room() -> SubViewport:
-	var room := SubViewport.new()
-	room.size = VIEW
-	room.transparent_bg = true
-	room.own_world_3d = true
-	room.msaa_3d = Viewport.MSAA_4X
-	room.handle_input_locally = false
-	room.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	Toys.light_room(room)
-	var camera := Camera3D.new()
-	camera.fov = 28.0
-	camera.position = Vector3(0, HEIGHT * 0.72, 3.0)
-	camera.rotation.x = -0.075
-	room.add_child(camera)
-	_stand = Node3D.new()
-	room.add_child(_stand)
+	var room := Toys.room(VIEW, 28.0, Vector3(0, HEIGHT * 0.72, 3.0), -0.075)
+	_stand = Toys.group(room)
 	return room
 
 
@@ -113,9 +98,8 @@ func show_doll(which: int) -> void:
 func _dress() -> void:
 	if is_instance_valid(_toy):
 		_toy.queue_free()
-	_toy = Toys.doll(Data.shiny(doll) if _golden else doll, HEIGHT)
+	_toy = Toys.doll(Data.shiny(doll) if _golden else doll, HEIGHT, _stand)
 	Toys.no_halo(_toy)
-	_stand.add_child(_toy)
 	_jelly = Jelly.new(_toy)
 	_glow.bg_color = Color("ffe9a8") if _golden else Data.GRADE_COLORS[Data.DOLLS[doll].grade].lerp(Color.WHITE, 0.62)
 
@@ -125,17 +109,15 @@ func _write() -> void:
 	var info := Data.DOLLS[doll]
 	var count := Game.collected[doll]
 	var color: Color = Data.GRADE_COLORS[info.grade]
-	var head := Ui.row(12)
-	_words.add_child(head)
+	var head := Ui.row(12, _words)
 	head.add_child(Ui.label(info.name, 38))
 	var grade := Ui.panel(color, 14, 10, 0)
 	grade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	grade.add_child(Ui.label(Data.GRADES[info.grade], 20, Color.WHITE))
 	head.add_child(grade)
-	var price := Ui.row(6)
+	var price := Ui.row(6, _words)
 	price.add_child(Ui.icon("ui_star", 30))
 	price.add_child(Ui.label(Data.short(Game.doll_price(Data.shiny(doll) if _golden else doll)), 26, Color("c98a1e")))
-	_words.add_child(price)
 	for chapter in DollStories.CHAPTERS.size():
 		var goal: int = Data.ALBUM_STEPS[chapter]
 		if count >= goal:
@@ -143,34 +125,25 @@ func _write() -> void:
 		else:
 			_words.add_child(_story("%d개 모으면 %s를 들려줘요 (%d/%d)" % [goal, DollStories.CHAPTERS[chapter], count, goal], false))
 			break
-	var space := Control.new()
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_words.add_child(space)
-	var buttons := Ui.row(10)
-	_words.add_child(buttons)
+	Ui.space(_words)
+	var buttons := Ui.row(10, _words)
 	if Game.collected[Data.shiny(doll)] > 0:
-		var swap := Ui.button("원래 색" if _golden else "반짝이", Ui.GOLD, 22)
+		var swap := Ui.button("원래 색" if _golden else "반짝이", Ui.GOLD, 22, buttons)
 		swap.pressed.connect(func() -> void:
 			_golden = not _golden
 			_spin = 9.0
 			_dress()
 			_jelly.kick(2.0)
 			_write())
-		buttons.add_child(swap)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_child(gap)
-	var back := Ui.button("돌아가기", Ui.PINK, 22)
-	back.pressed.connect(close)
-	buttons.add_child(back)
+	Ui.space(buttons)
+	Ui.button("돌아가기", Ui.PINK, 22, buttons, close)
 
 
 func _story(text: String, open_yet: bool) -> Control:
 	var card := Ui.panel(Color("fff3f7") if open_yet else Color("f1ebf4"), 18, 14, 0)
-	var words := Ui.label(Ui.keep_words(text), 21, Ui.INK if open_yet else Ui.SOFT)
+	var words := Ui.label(Ui.keep_words(text), 21, Ui.INK if open_yet else Ui.SOFT, card)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.custom_minimum_size.x = 470
-	card.add_child(words)
 	return card
 
 

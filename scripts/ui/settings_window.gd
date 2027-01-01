@@ -22,31 +22,19 @@ func _ready() -> void:
 	_look = _slider("마우스 감도", "look")
 	_toggle("전체 화면", "fullscreen")
 	_toggle("3인칭 시점 (V)", "third")
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(gap)
-	var buttons := Ui.row(12)
-	body.add_child(buttons)
-	_erase = Ui.button("새로하기", Color("f0a3ad"), 22)
-	_erase.pressed.connect(_ask_erase)
-	buttons.add_child(_erase)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_child(space)
-	_title = Ui.button("타이틀로", Ui.MINT, 22)
-	_title.pressed.connect(func() -> void: title_requested.emit())
-	buttons.add_child(_title)
-	var quit := Ui.button("저장하고 끝내기", Ui.SKY, 22)
-	quit.pressed.connect(func() -> void: Game.quit())
-	buttons.add_child(quit)
+	Ui.space(body)
+	var buttons := Ui.row(12, body)
+	_erase = Ui.button("새로하기", Color("f0a3ad"), 22, buttons, _ask_erase)
+	Ui.space(buttons)
+	_title = Ui.button("타이틀로", Ui.MINT, 22, buttons, func() -> void: title_requested.emit())
+	Ui.button("저장하고 끝내기", Ui.SKY, 22, buttons, func() -> void: Game.quit())
 
 
 func _line(text: String) -> HBoxContainer:
 	var line := Ui.row(16)
 	line.custom_minimum_size.y = 58
-	var name_label := Ui.label(text, 26)
+	var name_label := Ui.label(text, 26, Ui.INK, line)
 	name_label.custom_minimum_size.x = 220
-	line.add_child(name_label)
 	body.add_child(line)
 	return line
 
@@ -67,7 +55,7 @@ func _slider(text: String, key: String) -> HSlider:
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var number := Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	var number := Ui.label("", 26, Ui.INK, null, HORIZONTAL_ALIGNMENT_RIGHT)
 	number.custom_minimum_size.x = 56
 	slider.set_meta("number", number)
 	slider.value_changed.connect(func(value: float) -> void:

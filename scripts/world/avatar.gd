@@ -84,34 +84,25 @@ static func create(looks: Dictionary, shadow := false) -> Avatar:
 
 
 func _build() -> void:
-	_torso = Node3D.new()
-	add_child(_torso)
-	_outfit = _joint(_torso, Vector3(0, HIP, 0))
-	_head = _joint(_torso, Vector3(0, NECK, 0))
+	_torso = Toys.group(self)
+	_outfit = Toys.group(_torso, Vector3(0, HIP, 0))
+	_head = Toys.group(_torso, Vector3(0, NECK, 0))
 	for side in [-1.0, 1.0]:
-		var arm := _joint(_torso, Vector3(side * SHOULDER.x, HIP + SHOULDER.y, 0))
+		var arm := Toys.group(_torso, Vector3(side * SHOULDER.x, HIP + SHOULDER.y, 0))
 		arm.rotation.z = side * ARM_OUT
 		_arms.append(arm)
-		var leg := _joint(self, Vector3(side * THIGH, HIP, 0))
+		var leg := Toys.group(self, Vector3(side * THIGH, HIP, 0))
 		_legs.append(leg)
-		var shoe := MeshInstance3D.new()
-		shoe.material_override = Toys.soft()
-		leg.add_child(shoe)
-		_shoes.append(shoe)
-	_bag = MeshInstance3D.new()
-	_bag.material_override = Toys.soft()
+		_shoes.append(Toys.shape(null, Toys.soft(), leg))
+	_bag = Toys.shape(null, Toys.soft(), _torso)
 	_bag.scale = Vector3.ONE * BAG_SIZE
-	_torso.add_child(_bag)
-	_board = Toys.make("player/kickboard")
-	add_child(_board)
+	_board = Toys.make("player/kickboard", 1.0, self)
 	for i in 3:
-		var toy := Toys.doll(0, 0.3)
-		_torso.add_child(toy)
+		var toy := Toys.doll(0, 0.3, _torso)
 		_load.append(toy)
-	_crown = Toys.make("decor/wear_crown", CROWN_SIZE)
+	_crown = Toys.make("decor/wear_crown", CROWN_SIZE, self)
 	_crown.set_instance_shader_parameter("tint", Color("ffd45c"))
 	_crown.visible = false
-	add_child(_crown)
 	_bill = Bill.create(Data.ATM_NOTES[0][0])
 	_bill.pose(Bill.SIZE.y / 2.0, 1.5)
 	_bill.position = Vector3(-0.25, 0.46, 0.27)
@@ -127,13 +118,6 @@ func _build() -> void:
 	_build_jets()
 
 
-func _joint(parent: Node3D, at: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.position = at
-	parent.add_child(node)
-	return node
-
-
 ## 두 부츠의 밑창에서 뒤로 뿜는 파란 불꽃과 불티.
 func _build_jets() -> void:
 	var cone := CylinderMesh.new()
@@ -144,16 +128,11 @@ func _build_jets() -> void:
 	cone.rings = 8
 	cone.cap_top = false
 	cone.cap_bottom = false
-	var fire := ShaderMaterial.new()
-	fire.shader = load("res://shaders/jet.gdshader")
+	var fire := Toys.shader("jet")
 	for i in 2:
-		var flame := MeshInstance3D.new()
-		flame.mesh = cone
-		flame.material_override = fire
-		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var flame := Toys.shape(cone, fire, self, Vector3.ZERO, false)
 		flame.set_instance_shader_parameter("seed", i * 1.7)
 		flame.visible = false
-		add_child(flame)
 		_flames.append(flame)
 	_sparks = CPUParticles3D.new()
 	_sparks.mesh = Effects.sprite_mesh(Effects.SPRITES.sparkle, 0.13)

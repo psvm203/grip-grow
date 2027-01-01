@@ -1235,7 +1235,7 @@ BALL = (0.0, 0.0, 0.54)
 SIZE = 0.4
 
 
-def ball_body(color, shoe=None, arms=((-0.38, 0.46, -0.5, 0.36), (0.38, 0.46, 0.5, 0.36)), legs=(-1, 1), shoe_line="#ffffff"):
+def ball_body(color, shoe=None, arms=((-0.38, 0.46, -0.5, 0.36), (0.38, 0.46, 0.5, 0.36)), legs=(-1, 1)):
     """짧은 팔다리가 달린 공. arms는 팔마다의 [뿌리 x, z, 끝 x, z]다."""
     body = dough(color)
     for side in legs:
@@ -1633,7 +1633,6 @@ def nutcracker():
             body.egg((side * 0.315, 0.04, z), (0.085, 0.13, 0.085), white, blend=0.01)
     body.egg((0, 0.05, 0.99), (0.33, 0.29, 0.27), navy, blend=0.004, power=2.6)
     body.build()
-    front = body.face((0, 0, 0))
     hat = Skin((0, 0.05, 0.99), (0.33, 0.29, 0.27), puffy(2.6))
     belt(hat, -0.17, 0.045, gold, lift=0.018, seg=44)
     prism(star_outline(0.095, 0.056), 0.05, "#fff0b0", pos=(0, -0.25, 1.05), rot=(-10, 0, 0), bevel=0.018, gloss=True)
@@ -1657,7 +1656,7 @@ def nutcracker():
 
 def genie():
     """소원을 들어주기 전에 낮잠부터 자는 요술 램프의 요정"""
-    gold, deep, blue, pale = "#ffc53a", "#f0a12e", "#58aef2", "#a7dbff"
+    gold, deep, blue = "#ffc53a", "#f0a12e", "#58aef2"
     lamp = dough(gold, 0.03)
     lamp.turned((0.04, 0, 0.055), (0.21, 0.18, 0.055), puffy(2.6), deep, blend=0.01)
     lamp.egg((0.04, 0, 0.21), (0.33, 0.25, 0.145), power=2.3)

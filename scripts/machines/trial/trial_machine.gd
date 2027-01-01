@@ -35,6 +35,10 @@ var _wait := 0.0
 var _keys: Array[bool] = [false, false, false, false]
 var _before: Array[bool] = [false, false, false, false]
 var _board: Label3D
+## 공을 하나씩 던지는 기계에서 이번 판에 거둔 결과들.
+var results := []
+var _lamps: Array[MeshInstance3D] = []
+var _lamp_colors: Array[Color] = []
 
 
 static func make(kind_name: String) -> Machine:
@@ -60,9 +64,7 @@ func _hire() -> void:
 
 
 func _build() -> void:
-	_board = Toys.label("", 0.17, Color.WHITE, Color("6b5a78"))
-	_board.position = Vector3(0, 2.26, -0.8)
-	add_child(_board)
+	_board = Toys.label("", 0.17, Color.WHITE, Color("6b5a78"), self, Vector3(0, 2.26, -0.8))
 	_set_up()
 
 
@@ -151,25 +153,31 @@ static func index_of(id: String) -> int:
 
 ## 기계 안에 세우는 인형. 후광은 떼어 낸다.
 func figure(id: String, size: float, at := Vector3.ZERO, parent: Node = self) -> MeshInstance3D:
-	var doll := Toys.doll(index_of(id), size)
+	var doll := Toys.doll(index_of(id), size, parent, at)
 	Toys.no_halo(doll)
-	doll.position = at
-	parent.add_child(doll)
 	return doll
 
 
 func model(path: String, at := Vector3.ZERO, size := 1.0, parent: Node = self) -> MeshInstance3D:
-	var node := Toys.make(path, size)
-	node.position = at
-	parent.add_child(node)
-	return node
+	return Toys.make(path, size, parent, at)
 
 
 func block(size: Vector3, at: Vector3, color: Color, parent: Node = self) -> MeshInstance3D:
-	var node := Toys.box(size, color)
-	node.position = at
-	parent.add_child(node)
-	return node
+	return Toys.box(size, color, parent, at)
+
+
+## 공을 하나씩 던지는 기계의 뒤쪽에 늘어놓아 결과를 보여 주는 전구. colors는 결과마다의 색이다.
+func put_lamps(count: int, colors: Array[Color]) -> void:
+	_lamp_colors = colors
+	for i in count:
+		_lamps.append(Toys.shape(Toys.ball(0.035), null, self, Vector3((i - (count - 1) / 2.0) * 0.12, 2.06, -0.8)))
+	show_results([])
+
+
+func show_results(now: Array) -> void:
+	results = now
+	for i in _lamps.size():
+		_lamps[i].material_override = Toys.paint(_lamp_colors[now[i]] if i < now.size() else Color("fffaf6"), 0.5, 0.3)
 
 
 # 아래는 기계마다 다르게 만든다.

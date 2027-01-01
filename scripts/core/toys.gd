@@ -17,8 +17,7 @@ static var _aura: QuadMesh
 
 static func soft() -> ShaderMaterial:
 	if _soft == null:
-		_soft = ShaderMaterial.new()
-		_soft.shader = load("res://shaders/soft.gdshader")
+		_soft = shader("soft")
 	return _soft
 
 
@@ -47,6 +46,24 @@ static func light_room(room: Node) -> Environment:
 		light.shadow_opacity = 0.7
 		room.add_child(light)
 	return world.environment
+
+
+## 인형을 따로 보여 주는 방을 화면 속의 작은 화면으로 만든다. 카메라는 at에서 tilt만큼 고개를 숙인다.
+static func room(size: Vector2i, fov: float, at: Vector3, tilt: float) -> SubViewport:
+	var view := SubViewport.new()
+	view.size = size
+	view.transparent_bg = true
+	view.own_world_3d = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.handle_input_locally = false
+	view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	light_room(view)
+	var camera := Camera3D.new()
+	camera.fov = fov
+	camera.position = at
+	camera.rotation.x = tilt
+	view.add_child(camera)
+	return view
 
 
 static func glass() -> StandardMaterial3D:
@@ -79,16 +96,104 @@ static func fit(index: int) -> Dictionary:
 	return _fits[path]
 
 
-static func make(path: String, scale := 1.0) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh(path)
-	node.material_override = soft()
+## 만든 것은 parent가 있으면 그 아래의 at에 붙인다. 아래의 doll, shape, box, label도 같다.
+static func make(path: String, scale := 1.0, parent: Node = null, at := Vector3.ZERO) -> MeshInstance3D:
+	var node := shape(mesh(path), soft(), null, at)
 	node.scale = Vector3.ONE * scale
+	if parent:
+		parent.add_child(node)
 	return node
 
 
-static func doll(index: int, size: float) -> MeshInstance3D:
-	var node := make("dolls/" + Data.shape(index), size)
+## 여러 모형을 묶는 빈 마디.
+static func group(parent: Node, at := Vector3.ZERO) -> Node3D:
+	var node := Node3D.new()
+	_put(node, parent, at)
+	return node
+
+
+## 코드로 만든 모양.
+static func shape(form: Mesh, material: Material, parent: Node = null, at := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = form
+	node.material_override = material
+	if not shadow:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_put(node, parent, at)
+	return node
+
+
+static func cube(size: Vector3) -> BoxMesh:
+	var form := BoxMesh.new()
+	form.size = size
+	return form
+
+
+static func quad(size: Vector2) -> QuadMesh:
+	var form := QuadMesh.new()
+	form.size = size
+	return form
+
+
+static func ball(radius := 0.5) -> SphereMesh:
+	var form := SphereMesh.new()
+	form.radius = radius
+	form.height = radius * 2.0
+	return form
+
+
+static func rod(radius: float, height: float, sides := 32) -> CylinderMesh:
+	var form := CylinderMesh.new()
+	form.top_radius = radius
+	form.bottom_radius = radius
+	form.height = height
+	form.radial_segments = sides
+	form.rings = 1
+	return form
+
+
+static func ring(inner: float, outer: float, rings: int, sides: int) -> TorusMesh:
+	var form := TorusMesh.new()
+	form.inner_radius = inner
+	form.outer_radius = outer
+	form.rings = rings
+	form.ring_segments = sides
+	return form
+
+
+## shaders 아래의 셰이더를 입힌 재질.
+static func shader(path: String, values := {}) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/%s.gdshader" % path)
+	for key: String in values:
+		material.set_shader_parameter(key, values[key])
+	return material
+
+
+## 보이지 않는 벽. boxes는 상자마다의 [크기, 자리]다.
+static func wall(parent: Node, boxes: Array, layer := 1) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	for item: Array in boxes:
+		var side := CollisionShape3D.new()
+		var form := BoxShape3D.new()
+		form.size = item[0]
+		side.shape = form
+		side.position = item[1]
+		body.add_child(side)
+	parent.add_child(body)
+	return body
+
+
+static func _put(node: Node3D, parent: Node, at: Vector3) -> void:
+	node.position = at
+	if parent:
+		parent.add_child(node)
+
+
+static func doll(index: int, size: float, parent: Node = null, at := Vector3.ZERO) -> MeshInstance3D:
+	var node := make("dolls/" + Data.shape(index), size, parent, at)
 	_polish(node, index)
 	return node
 
@@ -110,11 +215,8 @@ static func _halo(node: MeshInstance3D, index: int) -> void:
 		old = MeshInstance3D.new()
 		old.name = "Aura"
 		if _aura == null:
-			_aura = QuadMesh.new()
-			_aura.size = Vector2.ONE * 1.7
-			var glow := ShaderMaterial.new()
-			glow.shader = load("res://shaders/aura.gdshader")
-			_aura.material = glow
+			_aura = quad(Vector2.ONE * 1.7)
+			_aura.material = shader("aura")
 		old.mesh = _aura
 		old.position.y = 0.48
 		old.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -172,21 +274,13 @@ static func soften(root: Node) -> void:
 			if original == null or original.albedo_texture == null:
 				continue
 			if not _pastel.has(original.albedo_texture):
-				var material := ShaderMaterial.new()
-				material.shader = load("res://shaders/pastel.gdshader")
-				material.set_shader_parameter("colormap", original.albedo_texture)
-				_pastel[original.albedo_texture] = material
+				_pastel[original.albedo_texture] = shader("pastel", {"colormap": original.albedo_texture})
 			node.set_surface_override_material(i, _pastel[original.albedo_texture])
 
 
 ## 색이 하나인 상자. 코드로 만드는 단순한 부품에 쓴다.
-static func box(size: Vector3, color: Color, roughness := 0.8) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = size
-	node.mesh = shape
-	node.material_override = paint(color, roughness)
-	return node
+static func box(size: Vector3, color: Color, parent: Node = null, at := Vector3.ZERO, roughness := 0.8) -> MeshInstance3D:
+	return shape(cube(size), paint(color, roughness), parent, at)
 
 
 static func paint(color: Color, roughness := 0.8, emission := 0.0) -> StandardMaterial3D:
@@ -201,7 +295,7 @@ static func paint(color: Color, roughness := 0.8, emission := 0.0) -> StandardMa
 	return material
 
 
-static func label(text: String, size: float, color := Color.WHITE, outline := Color(0, 0, 0, 0)) -> Label3D:
+static func label(text: String, size: float, color := Color.WHITE, outline := Color(0, 0, 0, 0), parent: Node = null, at := Vector3.ZERO) -> Label3D:
 	var node := Label3D.new()
 	node.text = text
 	node.font = load("res://assets/fonts/Jua-Regular.ttf")
@@ -211,4 +305,5 @@ static func label(text: String, size: float, color := Color.WHITE, outline := Co
 	node.outline_modulate = outline
 	node.outline_size = 18 if outline.a > 0.0 else 0
 	node.double_sided = false
+	_put(node, parent, at)
 	return node

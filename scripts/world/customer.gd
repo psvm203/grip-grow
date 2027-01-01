@@ -108,9 +108,7 @@ func receive(doll: int) -> void:
 	position = STAGE
 	_due = maxi(0, _due - 1)
 	_wait = LAST_WAIT if _due > 0 else CHEER_TIME[int(Game.order.is_empty())]
-	var toy := Toys.doll(doll, 0.36)
-	toy.position = HOLD[_toys.size() % HOLD.size()]
-	_body.add_child(toy)
+	var toy := Toys.doll(doll, 0.36, _body, HOLD[_toys.size() % HOLD.size()])
 	_toys.append(toy)
 	if _toys.size() > HOLD.size():
 		_toys.pop_front().queue_free()
@@ -132,8 +130,7 @@ func _set_out(next: Mood, from: Vector3, to: Vector3) -> void:
 func _dress() -> void:
 	if is_instance_valid(_body):
 		_body.queue_free()
-	_body = Node3D.new()
-	add_child(_body)
+	_body = Toys.group(self)
 	var look := DrawerCabinet.dressed_doll({"doll": int(Game.order.who), "wear": int(Game.order.wear), "wear_color": int(Game.order.color)}, SIZE, Vector3.ZERO)
 	_body.add_child(look)
 	_jelly = Jelly.new(look)

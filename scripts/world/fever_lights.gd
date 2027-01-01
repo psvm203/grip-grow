@@ -17,9 +17,7 @@ var _stars: Array[MeshInstance3D] = []
 
 static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = ShaderMaterial.new()
-		_material.shader = load("res://shaders/gauge.gdshader")
-		_material.set_shader_parameter("height", HEIGHT)
+		_material = Toys.shader("gauge", {"height": HEIGHT})
 	return _material
 
 
@@ -38,23 +36,10 @@ static func update(delta: float) -> void:
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var tube := CylinderMesh.new()
-	tube.top_radius = 0.03
-	tube.bottom_radius = 0.03
-	tube.height = HEIGHT
-	tube.radial_segments = 12
-	tube.rings = 1
 	for side: float in [-1.0, 1.0]:
-		var light := MeshInstance3D.new()
-		light.mesh = tube
-		light.material_override = material()
-		light.position = Vector3(side * SIDE, 1.68, FRONT)
-		light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(light)
-		var star := Toys.make("machines/star", 0.17)
-		star.position = Vector3(side * SIDE, 2.4, FRONT + 0.05)
+		Toys.shape(Toys.rod(0.03, HEIGHT, 12), material(), self, Vector3(side * SIDE, 1.68, FRONT), false)
+		var star := Toys.make("machines/star", 0.17, self, Vector3(side * SIDE, 2.4, FRONT + 0.05))
 		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(star)
 		_stars.append(star)
 
 

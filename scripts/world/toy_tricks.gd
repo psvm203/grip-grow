@@ -20,7 +20,7 @@ static func play(shop: Shop, toy: Dictionary, top: Vector3) -> void:
 		"gumball":
 			_drop_out(shop, _ball(0.085), top * Vector3(1, 0, 1) + Vector3(0, 0.55, 0) + front * 0.35, front)
 		"vending":
-			_drop_out(shop, _can(), top * Vector3(1, 0, 1) + Vector3(0, 0.4, 0) + front * 0.5, front)
+			_drop_out(shop, Toys.shape(Toys.rod(0.07, 0.2), Toys.paint(CANDY.pick_random(), 0.3)), top * Vector3(1, 0, 1) + Vector3(0, 0.4, 0) + front * 0.5, front)
 		"arcade":
 			_play_arcade(shop, top + front * 0.3)
 		"dance_machine":
@@ -80,24 +80,7 @@ static func _move(toy: Dictionary, time: float, path: Callable) -> void:
 
 
 static func _ball(radius: float) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var shape := SphereMesh.new()
-	shape.radius = radius
-	shape.height = radius * 2.0
-	node.mesh = shape
-	node.material_override = Toys.paint(CANDY.pick_random(), 0.25)
-	return node
-
-
-static func _can() -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var shape := CylinderMesh.new()
-	shape.top_radius = 0.07
-	shape.bottom_radius = 0.07
-	shape.height = 0.2
-	node.mesh = shape
-	node.material_override = Toys.paint(CANDY.pick_random(), 0.3)
-	return node
+	return Toys.shape(Toys.ball(radius), Toys.paint(CANDY.pick_random(), 0.25))
 
 
 ## 앞으로 굴러 나와 통통 튀다가 톡 터진다.
@@ -184,9 +167,8 @@ static func _disco(shop: Shop, at: Vector3) -> void:
 static func _peek(shop: Shop, at: Vector3, front: Vector3) -> void:
 	if shop.has_node("Peek"):
 		return
-	var cat := Toys.doll(Game.doll_of("claw", 1), 0.62)
+	var cat := Toys.doll(Game.doll_of("claw", 1), 0.62, shop)
 	cat.name = "Peek"
-	shop.add_child(cat)
 	var low := at + front * -0.12 + Vector3(0, -0.45, 0)
 	cat.position = low
 	cat.rotation.y = atan2(front.x, front.z)
@@ -243,10 +225,8 @@ static func _launch(shop: Shop, toy: Dictionary) -> void:
 	tween.tween_callback(func() -> void:
 		Sfx.play("squeeze", 2.0, 0.4)
 		for i in 9:
-			var clod := Toys.make("props/moon_rock", randf_range(0.5, 0.8))
-			clod.position = home + Vector3(sin(i * TAU / 9.0), 0, cos(i * TAU / 9.0)) * 1.25 + Vector3(0, -0.8, 0)
+			var clod := Toys.make("props/moon_rock", randf_range(0.5, 0.8), shop, home + Vector3(sin(i * TAU / 9.0), 0, cos(i * TAU / 9.0)) * 1.25 + Vector3(0, -0.8, 0))
 			clod.rotation.y = i * 2.1
-			shop.add_child(clod)
 			clods.append(clod))
 	# 땅이 들썩이며 흙이 부풀어 오른다.
 	tween.tween_method(func(t: float) -> void:
@@ -278,9 +258,8 @@ static func _launch(shop: Shop, toy: Dictionary) -> void:
 static func _let_go(shop: Shop, at: Vector3) -> void:
 	var balloon := _ball(0.21)
 	balloon.scale.y = 1.15
-	var string := Toys.box(Vector3(0.012, 0.6, 0.012), Color.WHITE)
+	var string := Toys.box(Vector3(0.012, 0.6, 0.012), Color.WHITE, balloon)
 	string.position.y = -0.5
-	balloon.add_child(string)
 	shop.add_child(balloon)
 	var drift := Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.0, 1.0))
 	var tween := balloon.create_tween()

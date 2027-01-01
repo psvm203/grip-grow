@@ -49,9 +49,7 @@ func _next() -> void:
 func _unwrap(item: Dictionary) -> void:
 	var box := Toys.doll(Data.GIFT, SIZE)
 	box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var stand := Node3D.new()
-	stand.position = PLACE + Vector3(0, -SIZE * 0.5, 0)
-	add_child(stand)
+	var stand := Toys.group(self, PLACE + Vector3(0, -SIZE * 0.5, 0))
 	stand.add_child(box)
 	Sfx.play("rattle")
 	var tween := stand.create_tween()
@@ -79,11 +77,9 @@ func _unwrap(item: Dictionary) -> void:
 
 ## 상자에서 나온 인형이 앞을 보고 톡 튀어 올랐다가 사라진다. 이미 뽑아 본 인형이라 빙글 돌지 않는다.
 func _peek(item: Dictionary) -> void:
-	var toy := Toys.doll(item.doll, SIZE * 0.8)
+	var toy := Toys.doll(item.doll, SIZE * 0.8, self, PLACE + Vector3(0, -SIZE * 0.5, 0))
 	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	toy.position = PLACE + Vector3(0, -SIZE * 0.5, 0)
 	toy.rotation.y = facing()
-	add_child(toy)
 	var size := toy.scale
 	var tween := toy.create_tween()
 	tween.tween_property(toy, "scale", size, 0.22).from(size * 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -95,42 +91,28 @@ func _peek(item: Dictionary) -> void:
 		_next())
 
 
-static func _make_rays(color: Color, shiny: bool, size: float) -> MeshInstance3D:
-	var rays := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	rays.mesh = quad
-	var glow := ShaderMaterial.new()
-	glow.shader = load("res://shaders/rays.gdshader")
-	glow.set_shader_parameter("color", color)
-	glow.set_shader_parameter("rainbow", 1.0 if shiny else 0.0)
-	glow.set_shader_parameter("power", 0.6 if shiny else 0.85)
+static func _make_rays(color: Color, shiny: bool, size: float, parent: Node3D) -> void:
+	var glow := Toys.shader("rays", {"color": color, "rainbow": 1.0 if shiny else 0.0, "power": 0.6 if shiny else 0.85})
 	glow.render_priority = 9
-	rays.material_override = glow
-	rays.position.z = -0.12
-	rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return rays
+	Toys.shape(Toys.quad(Vector2.ONE * size), glow, parent, Vector3(0, 0, -0.12), false)
 
 
 ## 연출에 쓰는 재질을 제목 화면에서 눈에 안 보일 만큼 작게 한 번씩 그려 둔다. 처음 쓰는 순간에 셰이더를 만드느라 멈칫하지 않는다.
 static func warm_up(camera: Camera3D) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var stand := Node3D.new()
+	var stand := Toys.group(camera)
 	stand.scale = Vector3.ONE * 0.002
 	stand.position.z = -1.5
-	camera.add_child(stand)
-	stand.add_child(_make_rays(Color.WHITE, true, 1.0))
+	_make_rays(Color.WHITE, true, 1.0, stand)
 	for value: int in Data.COIN_VALUE:
 		stand.add_child(Credit.create(value))
-	var toy := Toys.doll(Data.shiny(0), SIZE)
+	var toy := Toys.doll(Data.shiny(0), SIZE, stand)
 	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	stand.add_child(toy)
 	var label := Effects.big_text(stand, stand.global_position, 0.1, Color.WHITE, "+0123456789")
 	Effects.set_icon(label, "ui_star")
-	var word := Toys.label("0", 0.05, Color.WHITE, Color.BLACK)
+	var word := Toys.label("0", 0.05, Color.WHITE, Color.BLACK, stand)
 	word.no_depth_test = true
-	stand.add_child(word)
 	for sprite: String in Effects.SPRITES:
 		Effects.burst(stand, stand.global_position, Color(1, 1, 1, 0), 2, sprite, 0.0, 0.01)
 	Effects.confetti(stand, stand.global_position, 2, 0.02)
@@ -139,31 +121,23 @@ static func warm_up(camera: Camera3D) -> void:
 
 func _present(item: Dictionary) -> void:
 	var color: Color = Color("ffd45c") if item.shiny else Data.GRADE_COLORS[item.grade]
-	var stand := Node3D.new()
-	stand.position = PLACE
-	add_child(stand)
-	stand.add_child(_make_rays(color, item.shiny, 0.8 if item.shiny or item.grade >= RARE else 0.6))
-	var spin := Node3D.new()
-	stand.add_child(spin)
+	var stand := Toys.group(self, PLACE)
+	_make_rays(color, item.shiny, 0.8 if item.shiny or item.grade >= RARE else 0.6, stand)
+	var spin := Toys.group(stand)
 	var words := "%s %s" % [Data.GRADES[item.grade], Data.DOLLS[item.doll].name]
-	var toy := Toys.doll(item.doll, SIZE)
+	var toy := Toys.doll(item.doll, SIZE, spin)
 	toy.position.y = -SIZE * 0.5
 	toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	spin.add_child(toy)
-	var label := Toys.label(words, 0.05, color.lerp(Color.WHITE, 0.25), color.darkened(0.55))
-	label.position = Vector3(0, -SIZE * 0.5 - 0.05, 0.05)
+	var label := Toys.label(words, 0.05, color.lerp(Color.WHITE, 0.25), color.darkened(0.55), stand, Vector3(0, -SIZE * 0.5 - 0.05, 0.05))
 	label.no_depth_test = true
 	label.render_priority = 11
 	label.outline_render_priority = 10
-	stand.add_child(label)
 	if item.fresh:
-		var badge := Toys.label("NEW!", 0.062, Color("fff4b8"), Color("d9527c"))
-		badge.position = Vector3(-0.15, SIZE * 0.5 + 0.02, 0.06)
+		var badge := Toys.label("NEW!", 0.062, Color("fff4b8"), Color("d9527c"), stand, Vector3(-0.15, SIZE * 0.5 + 0.02, 0.06))
 		badge.rotation.z = 0.2
 		badge.no_depth_test = true
 		badge.render_priority = 11
 		badge.outline_render_priority = 10
-		stand.add_child(badge)
 	Sfx.play("fanfare_shiny" if item.shiny else "fanfare_rare" if item.grade >= RARE else "fanfare_new")
 	if item.shiny or item.grade >= RARE:
 		Effects.confetti(self, to_global(PLACE + Vector3(0, 0.1, -0.2)), 64 if item.shiny else 40, 0.6)

@@ -63,7 +63,7 @@ func _ready() -> void:
 	_room.handle_input_locally = false
 	_room.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	view.add_child(_room)
-	_banner = Ui.outlined(Ui.label("", 62, Color("ff8fb3"), HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 22)
+	_banner = Ui.outlined(Ui.label("", 62, Color("ff8fb3"), null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 22)
 	_banner.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_banner.offset_bottom = -70
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -121,9 +121,8 @@ func _process(delta: float) -> void:
 func _set_stage() -> void:
 	if is_instance_valid(_stage):
 		_stage.free()
-	_stage = Node3D.new()
+	_stage = Toys.group(_room)
 	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_room.add_child(_stage)
 	_light()
 	_camera = Camera3D.new()
 	_camera.fov = 32.0
@@ -132,54 +131,38 @@ func _set_stage() -> void:
 	_names.clear()
 	_clouds.clear()
 	for i in SPOTS.size():
-		var island := Toys.make("map/map_%d" % i)
-		island.position = SPOTS[i]
-		_stage.add_child(island)
+		var island := Toys.make("map/map_%d" % i, 1.0, _stage, SPOTS[i])
 		_islands.append(island)
 		var known := i < _to
-		var label := Toys.label(Data.SHOPS[i] if known else "?", 0.62, Color.WHITE, Color("6b5a78"))
+		var label := Toys.label(Data.SHOPS[i] if known else "?", 0.62, Color.WHITE, Color("6b5a78"), _stage, SPOTS[i] + Vector3(0, 2.75, 0))
 		label.outline_size = 26
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
-		label.position = SPOTS[i] + Vector3(0, 2.75, 0)
-		_stage.add_child(label)
 		_names.append(label)
-		var cloud := Node3D.new()
-		cloud.position = SPOTS[i] + Vector3(0, 0.55, 0)
+		var cloud := Toys.group(_stage, SPOTS[i] + Vector3(0, 0.55, 0))
 		cloud.visible = not known
-		_stage.add_child(cloud)
 		_clouds.append(cloud)
 		if not known:
 			_cover(cloud, i)
 	for puff: Vector4 in [Vector4(-9, -3.2, -7, 2.6), Vector4(-2, -4.2, -9, 3.2), Vector4(6, -3.4, -8, 2.8), Vector4(13, -2.4, -9, 2.6), Vector4(-13, -3.6, 1, 2.0), Vector4(2.5, -4.4, 2, 1.8), Vector4(9, -4.0, 3, 2.0), Vector4(-5.5, -4.2, 3.5, 1.7)]:
-		var drift := Node3D.new()
-		drift.position = Vector3(puff.x, puff.y, puff.z)
-		_stage.add_child(drift)
+		var drift := Toys.group(_stage, Vector3(puff.x, puff.y, puff.z))
 		for ball: Vector4 in [Vector4(0, 0.1, 0, 0.62), Vector4(-0.62, -0.05, 0.05, 0.44), Vector4(0.64, -0.03, -0.05, 0.48), Vector4(0.25, 0.32, 0.1, 0.44)]:
 			_puff(drift, Vector3(ball.x, ball.y, ball.z) * puff.w, ball.w * puff.w)
 	_lay_stones()
-	_truck = Node3D.new()
-	_stage.add_child(_truck)
+	_truck = Toys.group(_stage)
 	_truck.add_child(Toys.make("map/map_truck", TRUCK))
 	_rider = Avatar.create(Net.profile.style)
 	_rider.geared = false
-	var seat := Node3D.new()
-	seat.position = Vector3(0, 0.5, -0.16)
+	var seat := Toys.group(_truck, Vector3(0, 0.5, -0.16))
 	seat.scale = Vector3.ONE * 0.44
 	seat.add_child(_rider)
-	_truck.add_child(seat)
 
 
 func _light() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
-	var paint := ShaderMaterial.new()
-	paint.shader = load("res://shaders/sky.gdshader")
-	paint.set_shader_parameter("top", Color("8fcdf5"))
-	paint.set_shader_parameter("horizon", Color("ffe3ee"))
-	paint.set_shader_parameter("bottom", Color("a9dcf7"))
-	sky.sky_material = paint
+	sky.sky_material = Toys.shader("sky", {"top": Color("8fcdf5"), "horizon": Color("ffe3ee"), "bottom": Color("a9dcf7")})
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -210,13 +193,7 @@ func _cover(cloud: Node3D, seed_number: int) -> void:
 
 
 func _puff(parent: Node3D, at: Vector3, radius: float) -> void:
-	var ball := MeshInstance3D.new()
-	ball.mesh = SphereMesh.new()
-	ball.material_override = _cotton()
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ball.position = at
-	ball.scale = Vector3(1.0, 0.86, 1.0) * radius * 2.0
-	parent.add_child(ball)
+	Toys.shape(Toys.ball(), _cotton(), parent, at, false).scale = Vector3(1.0, 0.86, 1.0) * radius * 2.0
 
 
 static var _white: StandardMaterial3D

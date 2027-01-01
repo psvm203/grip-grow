@@ -59,10 +59,8 @@ func _ready() -> void:
 	for letter in TITLE:
 		_letters.append(_text(letter, LETTER_SIZE, TITLE_COLOR, 38))
 	_thanks = _text("플레이해 주셔서 고마워요!", 34, Ui.INK, 12)
-	_button = Ui.button("계속하기", Ui.PINK, 30)
+	_button = Ui.button("계속하기", Ui.PINK, 30, self, close)
 	_button.custom_minimum_size = Vector2(260, 76)
-	_button.pressed.connect(close)
-	add_child(_button)
 	for i in PARADE:
 		var toy := Ui.icon("doll_rabbit", 110)
 		toy.size = Vector2(110, 110)
@@ -72,7 +70,7 @@ func _ready() -> void:
 
 
 func _text(text: String, font_size: int, color: Color, outline: int) -> Label:
-	var label := Ui.outlined(Ui.label(text, font_size, color, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, outline)
+	var label := Ui.outlined(Ui.label(text, font_size, color, null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, outline)
 	add_child(label)
 	return label
 
@@ -83,14 +81,11 @@ func _stat(title: String, picture: String) -> Label:
 	card.custom_minimum_size = Vector2(680, 112)
 	add_child(card)
 	_stats.append(card)
-	var row := Ui.row(18)
-	card.add_child(row)
+	var row := Ui.row(18, card)
 	row.add_child(Ui.icon(picture, 72))
-	var name_label := Ui.label(title, 34, Ui.SOFT)
+	var name_label := Ui.label(title, 34, Ui.SOFT, row)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-	var value := Ui.label("", 50, Ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(value)
+	var value := Ui.label("", 50, Ui.INK, row, HORIZONTAL_ALIGNMENT_RIGHT)
 	return value
 
 

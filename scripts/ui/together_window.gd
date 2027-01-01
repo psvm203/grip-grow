@@ -12,9 +12,8 @@ var _address: LineEdit
 
 func _ready() -> void:
 	setup("함께하기", "ui_friends", Vector2(860, 660))
-	_content = Ui.column(14)
+	_content = Ui.column(14, body)
 	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(_content)
 	Net.room_changed.connect(_refresh_if_open)
 	Net.lobby.internet_changed.connect(_refresh_if_open)
 	Net.lobby.rooms_changed.connect(_show_rooms)
@@ -57,50 +56,35 @@ func _say(text: String) -> void:
 		_status.text = text
 
 
-func _space() -> void:
-	var space := Control.new()
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(space)
-
-
 func _note(text: String, color := Ui.SOFT) -> Label:
-	var label := Ui.label(Ui.keep_words(text), 20, color)
+	var label := Ui.label(Ui.keep_words(text), 20, color, _content)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 780
-	_content.add_child(label)
 	return label
 
 
 # ------------------------------------------------------------------ 혼자일 때
 func _show_lobby() -> void:
-	var me := Ui.row(14)
-	_content.add_child(me)
+	var me := Ui.row(14, _content)
 	me.add_child(Ui.label("내 이름", 26))
 	var my_name := Ui.field("이름", Net.NAME_LENGTH)
 	my_name.text = Net.profile.name
 	my_name.text_changed.connect(func(text: String) -> void: Net.set_my_name(text))
 	me.add_child(my_name)
-	var open := Ui.button("시험장에 친구 부르기" if Game.practicing else "내 가게에 친구 부르기", Ui.PINK, 28)
+	var open := Ui.button("시험장에 친구 부르기" if Game.practicing else "내 가게에 친구 부르기", Ui.PINK, 28, _content, _open_room)
 	open.custom_minimum_size.y = 72
-	open.pressed.connect(_open_room)
-	_content.add_child(open)
 	_note("최대 %d명이 함께해요. 스타와 업그레이드는 함께 쓰고, 크레딧은 각자 가져요." % Net.MAX_PEOPLE)
 	_content.add_child(Ui.label("가까운 방", 26))
-	_rooms = Ui.column(8)
-	_content.add_child(_rooms)
+	_rooms = Ui.column(8, _content)
 	_show_rooms()
-	_space()
-	var line := Ui.row(12)
-	_content.add_child(line)
+	Ui.space(_content)
+	var line := Ui.row(12, _content)
 	line.add_child(Ui.label("주소", 26))
 	_address = Ui.field("예: 192.168.0.5", 60)
 	_address.text = Net.profile.address
 	_address.text_submitted.connect(func(text: String) -> void: Net.join(text))
 	line.add_child(_address)
-	var enter := Ui.button("참가하기", Ui.MINT, 24)
-	enter.pressed.connect(func() -> void: Net.join(_address.text))
-	line.add_child(enter)
+	Ui.button("참가하기", Ui.MINT, 24, line, func() -> void: Net.join(_address.text))
 	_status = _note("", Color("e0637f"))
 
 
@@ -120,11 +104,9 @@ func _show_rooms() -> void:
 	for room: Dictionary in Net.lobby.rooms.values().slice(0, 3):
 		var card := Ui.panel(Color.WHITE, 20, 10, 4)
 		_rooms.add_child(card)
-		var line := Ui.row(12)
-		card.add_child(line)
-		var text := Ui.label("%s 님의 %s · 인형 %s개 · %d/%d명" % [room.name, "기계 시험장" if room.shop == Game.TRIAL_ROOM else Data.SHOPS[room.shop], Data.comma(room.dolls), room.people, Net.MAX_PEOPLE], 22)
+		var line := Ui.row(12, card)
+		var text := Ui.label("%s 님의 %s · 인형 %s개 · %d/%d명" % [room.name, "기계 시험장" if room.shop == Game.TRIAL_ROOM else Data.SHOPS[room.shop], Data.comma(room.dolls), room.people, Net.MAX_PEOPLE], 22, Ui.INK, line)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(text)
 		var enter := Ui.button("참가하기", Ui.MINT, 22)
 		if room.version != Net.version():
 			enter.text = "버전이 달라요"
@@ -139,13 +121,11 @@ func _show_rooms() -> void:
 
 
 func _show_joining() -> void:
-	_space()
-	_content.add_child(Ui.label("친구의 가게를 찾아가는 중이에요…", 32, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
-	_space()
-	var stop := Ui.button("그만두기", Ui.LILAC, 24)
+	Ui.space(_content)
+	_content.add_child(Ui.label("친구의 가게를 찾아가는 중이에요…", 32, Ui.INK, null, HORIZONTAL_ALIGNMENT_CENTER))
+	Ui.space(_content)
+	var stop := Ui.button("그만두기", Ui.LILAC, 24, _content, Net.cancel_join)
 	stop.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stop.pressed.connect(Net.cancel_join)
-	_content.add_child(stop)
 
 
 # ------------------------------------------------------------------ 함께할 때
@@ -153,35 +133,29 @@ func _show_room() -> void:
 	var hosting := not Net.is_guest()
 	var title := "방이 열려 있어요" if hosting and Game.practicing else "내 가게가 열려 있어요" if hosting else "%s 님의 가게" % Net.name_of(Net.HOST_ID)
 	_content.add_child(Ui.label("%s (%d/%d명)" % [title, Net.people.size(), Net.MAX_PEOPLE], 28))
-	var people := Ui.row(10)
-	_content.add_child(people)
+	var people := Ui.row(10, _content)
 	for id: int in Net.people:
 		var chip := Ui.panel(Color.WHITE, 20, 10, 4)
 		people.add_child(chip)
-		var line := Ui.row(8)
-		chip.add_child(line)
+		var line := Ui.row(8, chip)
 		line.add_child(Ui.dot(Net.color_of(id), 26))
 		line.add_child(Ui.label(Net.name_of(id) + ("(나)" if id == Net.my_id() else ""), 22))
 	if hosting:
 		_show_addresses()
 	else:
 		_note("나가도 크레딧과 가방 속 인형은 이 가게에 그대로 남아 있어요. 내 가게는 따로 저장되어 있어요.")
-	_space()
-	var leave := Ui.button("방 닫기" if hosting else "방에서 나가기", Color("f0a3ad"), 24)
+	Ui.space(_content)
+	var leave := Ui.button("방 닫기" if hosting else "방에서 나가기", Color("f0a3ad"), 24, _content, func() -> void: Net.close())
 	leave.size_flags_horizontal = Control.SIZE_SHRINK_END
-	leave.pressed.connect(func() -> void: Net.close())
-	_content.add_child(leave)
 
 
 func _show_addresses() -> void:
 	_note("같은 공유기를 쓰는 친구의 화면에는 이 방이 저절로 나와요. 나오지 않으면 주소를 알려 주세요. Windows 방화벽 창이 뜨면 '허용'을 눌러야 해요.")
 	for address: String in Lobby.home_addresses().slice(0, 2):
 		_address_line(Lobby.with_port(address))
-	var line := Ui.row(14)
-	_content.add_child(line)
-	var text := Ui.label("인터넷에서도 참가 받기", 26)
+	var line := Ui.row(14, _content)
+	var text := Ui.label("인터넷에서도 참가 받기", 26, Ui.INK, line)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(text)
 	var state := Net.lobby.internet
 	var toggle := Ui.button("켜짐" if state == Lobby.Internet.ON else "여는 중…" if state == Lobby.Internet.OPENING else "꺼짐",
 		Ui.MINT if state == Lobby.Internet.ON else Color("cfc4d6"), 22)
@@ -204,14 +178,12 @@ func _show_addresses() -> void:
 
 
 func _address_line(address: String) -> void:
-	var line := Ui.row(12)
-	_content.add_child(line)
+	var line := Ui.row(12, _content)
 	var card := Ui.panel(Color.WHITE, 16, 8, 0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_child(Ui.label("  " + address, 26, Color("7a68a8")))
 	line.add_child(card)
-	var copy := Ui.button("복사", Ui.SKY, 22)
+	var copy := Ui.button("복사", Ui.SKY, 22, line)
 	copy.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(address)
 		copy.text = "복사했어요")
-	line.add_child(copy)

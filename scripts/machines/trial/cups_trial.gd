@@ -29,9 +29,8 @@ func _set_up() -> void:
 		cup.set_instance_shader_parameter("tint", Color("ff9fb5"))
 		_cups.append(cup)
 	_doll = Game.roll_doll("claw")
-	_prize = Toys.doll(_doll, 0.27)
+	_prize = Toys.doll(_doll, 0.27, self)
 	Toys.no_halo(_prize)
-	add_child(_prize)
 
 
 func _begin() -> void:

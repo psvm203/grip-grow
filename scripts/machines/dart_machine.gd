@@ -78,36 +78,26 @@ func _build() -> void:
 	_high_bar = _bar(Vector3(AREA.size.x + 0.08, 0.016, 0.012), Color("4fa8f0"))
 	_cross = _bar(Vector3(0.05, 0.05, 0.016), Color("fff3a8"))
 	_cross.rotation.z = PI / 4.0
-	_dart = Toys.make("machines/dart")
-	add_child(_dart)
+	_dart = Toys.make("machines/dart", 1.0, self)
 	_apply_levels()
 
 
 func _bar(size: Vector3, color: Color) -> MeshInstance3D:
-	var bar := Toys.box(size, color, 0.4)
-	bar.material_override = Toys.paint(color, 0.4, 0.8)
-	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(bar)
-	return bar
+	return Toys.shape(Toys.cube(size), Toys.paint(color, 0.4, 0.8), self, Vector3.ZERO, false)
 
 
 func _make_prize(at: Vector3) -> Prize:
 	var prize := Prize.new()
 	prize.home = at
-	prize.node = Node3D.new()
-	prize.node.position = at
-	add_child(prize.node)
-	prize.toy = Toys.doll(0, DOLL)
+	prize.node = Toys.group(self, at)
+	prize.toy = Toys.doll(0, DOLL, prize.node)
 	prize.toy.visible = false
-	prize.node.add_child(prize.toy)
 	for i in BALLOONS[-1]:
-		var balloon := Toys.make("machines/balloon", BALLOON)
+		var balloon := Toys.make("machines/balloon", BALLOON, prize.node)
 		balloon.set_instance_shader_parameter("tint", COLORS[(i * 2 + prizes.size()) % COLORS.size()])
-		prize.node.add_child(balloon)
 		prize.balloons.append(balloon)
-		var string := Toys.box(Vector3(0.005, 1.0, 0.005), Color.WHITE)
+		var string := Toys.box(Vector3(0.005, 1.0, 0.005), Color.WHITE, prize.node)
 		string.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		prize.node.add_child(string)
 		prize.strings.append(string)
 	return prize
 

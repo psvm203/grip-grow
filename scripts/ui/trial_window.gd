@@ -18,12 +18,8 @@ func _ready() -> void:
 	_add(_section("인형"), "모든 인형 수집", Ui.LILAC, func() -> void: dolls_asked.emit())
 	_add(_section("친구"), "함께하기", Ui.MINT, func() -> void: together_asked.emit())
 	var spots := _section("장소")
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	var grid := Ui.grid(4, Vector2i(10, 10), spots)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spots.add_child(grid)
 	for place in range(Game.TRIAL_ROOM, Data.SHOPS.size()):
 		_places.append(_add(grid, "시험장" if place == Game.TRIAL_ROOM else Data.SHOPS[place], Ui.SKY, func() -> void: place_asked.emit(place)))
 
@@ -31,20 +27,17 @@ func _ready() -> void:
 func _section(text: String) -> HBoxContainer:
 	var line := Ui.row(12)
 	line.custom_minimum_size.y = 76
-	var name_label := Ui.label(text, 26)
+	var name_label := Ui.label(text, 26, Ui.INK, line)
 	name_label.custom_minimum_size.x = 140
-	line.add_child(name_label)
 	body.add_child(line)
 	return line
 
 
 func _add(parent: Control, text: String, color: Color, action: Callable) -> Button:
-	var button := Ui.button(text, color, 22)
+	var button := Ui.button(text, color, 22, parent, action)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.custom_minimum_size.y = 58
-	button.pressed.connect(action)
-	parent.add_child(button)
 	return button
 
 

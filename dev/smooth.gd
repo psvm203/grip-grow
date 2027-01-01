@@ -23,13 +23,10 @@ func _ready() -> void:
 	var camera: Camera3D = main.camera
 	var player_marks: Array[float] = []
 	var world_marks: Array[float] = []
-	for i in 200:
+	for _i in 200:
 		await RenderingServer.frame_pre_draw
-		var delta := get_process_delta_time()
 		player_marks.append(camera.unproject_position(main.player.get_global_transform_interpolated().origin + Vector3(0, 1, 0)).x)
-		world_marks.append(camera.global_position.x / 1.0)
-		if i == 0:
-			continue
+		world_marks.append(camera.global_position.x)
 	Input.action_release("right")
 	print("SMOOTH fps=%d" % Engine.get_frames_per_second())
 	print("SMOOTH 카메라 한 프레임 이동(mm): ", _spread(world_marks, 1000.0))

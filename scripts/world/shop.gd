@@ -180,24 +180,13 @@ func poke(index: int) -> Variant:
 
 
 static func pattern(info: Array, wall: bool) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = load("res://shaders/floor.gdshader")
-	material.set_shader_parameter("pattern", info[0])
-	material.set_shader_parameter("color_a", Color(info[1]))
-	material.set_shader_parameter("color_b", Color(info[2]))
-	material.set_shader_parameter("color_line", Color(info[3]))
-	material.set_shader_parameter("size", info[4])
-	material.set_shader_parameter("wall", wall)
-	return material
+	return Toys.shader("floor", {"pattern": info[0], "color_a": Color(info[1]), "color_b": Color(info[2]), "color_line": Color(info[3]), "size": info[4], "wall": wall})
 
 
 func _build_ground(theme: Dictionary) -> void:
-	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(260, 260)
-	ground.mesh = plane
-	ground.material_override = pattern(theme.floor, false)
-	add_child(ground)
+	Toys.shape(plane, pattern(theme.floor, false), self)
 	var height: float = theme.wall_height
 	var room := BOUNDS
 	var center := room.get_center()
@@ -213,45 +202,23 @@ func _build_ground(theme: Dictionary) -> void:
 ## 천장과 등. 햇빛을 가리지 않게 그림자는 끈다.
 func _ceiling(height: float, color: Color) -> void:
 	var center := BOUNDS.get_center()
-	var board := Toys.box(Vector3(BOUNDS.size.x + 1.2, 0.2, BOUNDS.size.y + 1.2), color, 0.9)
-	board.material_override = Toys.paint(color, 0.9, 0.12)
-	board.position = Vector3(center.x, height + 0.1, center.y)
-	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(board)
+	Toys.shape(Toys.cube(Vector3(BOUNDS.size.x + 1.2, 0.2, BOUNDS.size.y + 1.2)), Toys.paint(color, 0.9, 0.12), self, Vector3(center.x, height + 0.1, center.y), false)
+	if level == AQUARIUM:
+		return
 	for x in 5:
 		for z in 2:
-			if level == AQUARIUM:
-				break
-			var lamp := Toys.box(Vector3(2.6, 0.08, 0.7), Color.WHITE)
-			lamp.material_override = Toys.paint(Color("fffaf0"), 0.6, 0.75)
-			lamp.position = Vector3((x - 2) * 6.6, height - 0.04, center.y - 3.0 + z * 6.0)
-			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(lamp)
+			Toys.shape(Toys.cube(Vector3(2.6, 0.08, 0.7)), Toys.paint(Color("fffaf0"), 0.6, 0.75), self, Vector3((x - 2) * 6.6, height - 0.04, center.y - 3.0 + z * 6.0), false)
 
 
 func _wall(size: Vector3, at: Vector3, material: Material, shadow := true) -> void:
-	var wall := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	wall.mesh = box
-	wall.material_override = material
-	wall.position = at
-	add_child(wall)
-	var trim := Toys.box(Vector3(size.x + 0.12, 0.14, size.z + 0.12), Color("fffaf6"), 0.6)
-	trim.position = at + Vector3(0, size.y / 2, 0)
-	add_child(trim)
-	var base := Toys.box(Vector3(size.x + 0.08, 0.22, size.z + 0.08), Color("fffaf6"), 0.6)
-	base.position = Vector3(at.x, 0.11, at.z)
-	add_child(base)
-	if not shadow:
-		for node: MeshInstance3D in [wall, trim, base]:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var trim := Toys.paint(Color("fffaf6"), 0.6)
+	Toys.shape(Toys.cube(size), material, self, at, shadow)
+	Toys.shape(Toys.cube(Vector3(size.x + 0.12, 0.14, size.z + 0.12)), trim, self, at + Vector3(0, size.y / 2, 0), shadow)
+	Toys.shape(Toys.cube(Vector3(size.x + 0.08, 0.22, size.z + 0.08)), trim, self, Vector3(at.x, 0.11, at.z), shadow)
 
 
 func _build_bounds() -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
+	var body := Toys.wall(self, [])
 	var room := BOUNDS
 	for item: Array in [[Vector3.RIGHT, room.position.x], [Vector3.LEFT, -room.end.x], [Vector3.BACK, room.position.y], [Vector3.FORWARD, -room.end.y]]:
 		var shape := CollisionShape3D.new()
@@ -259,14 +226,11 @@ func _build_bounds() -> void:
 		plane.plane = Plane(item[0], item[1])
 		shape.shape = plane
 		body.add_child(shape)
-	add_child(body)
 
 
 func _prop(model: String, at: Vector3, turn := 0.0, size := 1.0) -> MeshInstance3D:
-	var node := Toys.make("props/" + model, size)
-	node.position = at
+	var node := Toys.make("props/" + model, size, self, at)
 	node.rotation.y = deg_to_rad(turn)
-	add_child(node)
 	if BOUNDS.has_point(Vector2(at.x, at.z)):
 		var box := node.transform * node.mesh.get_aabb()
 		_props.append({"node": node, "area": Rect2(box.position.x, box.position.z, box.size.x, box.size.z), "nodes": [node, _block(node)]})
@@ -283,22 +247,14 @@ func _tease(node: MeshInstance3D, model: String) -> void:
 ## 가게 안의 소품은 걸어서 통과하지 못하게 한다.
 func _block(node: MeshInstance3D) -> StaticBody3D:
 	var box := node.mesh.get_aabb()
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	body.add_child(shape)
+	var body := Toys.wall(self, [[box.size * node.scale, box.get_center() * node.scale]])
 	if water and node.position == water.at and node.scale == Vector3.ONE:
 		# 호수는 둥근 물가를 따라 막는다.
+		var shape: CollisionShape3D = body.get_child(0)
 		shape.shape = node.mesh.create_convex_shape(true, true)
-		body.position = node.position
-	else:
-		var form := BoxShape3D.new()
-		form.size = box.size * node.scale
-		shape.shape = form
-		body.position = node.position + node.basis.orthonormalized() * (box.get_center() * node.scale)
+		shape.position = Vector3.ZERO
+	body.position = node.position
 	body.rotation = node.rotation
-	add_child(body)
 	return body
 
 
@@ -317,12 +273,8 @@ func _spin(node: Node3D, axis: Vector3, speed: float) -> void:
 
 
 func _banner(text: String, at: Vector3, color: Color, size := 0.9) -> void:
-	var board := Toys.box(Vector3(text.length() * size * 0.95 + 0.8, size * 1.5, 0.16), color, 0.6)
-	board.position = at
-	add_child(board)
-	var label := Toys.label(text, size)
-	label.position = at + Vector3(0, 0, 0.1)
-	add_child(label)
+	Toys.box(Vector3(text.length() * size * 0.95 + 0.8, size * 1.5, 0.16), color, self, at, 0.6)
+	Toys.label(text, size, Color.WHITE, Color(0, 0, 0, 0), self, at + Vector3(0, 0, 0.1))
 
 
 func _lamp(at: Vector3, color: Color, energy := 1.4, reach := 7.0) -> OmniLight3D:
@@ -370,48 +322,28 @@ func _lamp_post(at: Vector3) -> void:
 
 func _cloud(at: Vector3, size: float, color := Color("fffafc")) -> void:
 	# 1인칭에서 올려다봐도 폭신해 보이도록 공 여러 개를 뭉쳐 만든다.
-	var cloud := Node3D.new()
-	cloud.position = at
-	add_child(cloud)
+	var cloud := Toys.group(self, at)
 	for puff: Vector4 in [Vector4(0, 0.1, 0, 0.62), Vector4(-0.62, -0.05, 0.05, 0.44), Vector4(0.64, -0.03, -0.05, 0.48), Vector4(0.25, 0.32, 0.1, 0.44), Vector4(-1.05, -0.12, 0, 0.28), Vector4(1.1, -0.1, 0, 0.3)]:
-		var ball := MeshInstance3D.new()
-		ball.mesh = SphereMesh.new()
-		ball.material_override = Toys.paint(color, 1.0, 0.3)
-		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ball.position = Vector3(puff.x, puff.y, puff.z) * size
-		ball.scale = Vector3(1.0, 0.8, 0.9) * puff.w * size * 2.0
-		cloud.add_child(ball)
+		Toys.shape(Toys.ball(), Toys.paint(color, 1.0, 0.3), cloud, Vector3(puff.x, puff.y, puff.z) * size, false).scale = Vector3(1.0, 0.8, 0.9) * puff.w * size * 2.0
 
 
 ## 벽에 붙인 창문. 앞쪽 벽(z가 양수)에서는 안쪽을 보게 돌린다.
 func _window(at: Vector3) -> void:
 	var inward := -signf(at.z)
-	var frame := Toys.box(Vector3(2.7, 1.2, 0.08), Color("fffaf6"))
-	frame.position = at
-	add_child(frame)
+	Toys.box(Vector3(2.7, 1.2, 0.08), Color("fffaf6"), self, at)
 	for i in 2:
-		var pane := Toys.box(Vector3(1.2, 1.0, 0.04), Color("bfe6fb"), 0.2)
+		var pane := Toys.box(Vector3(1.2, 1.0, 0.04), Color("bfe6fb"), self, at + Vector3((i - 0.5) * 1.3, 0, 0.05 * inward), 0.2)
 		pane.material_override = Toys.paint(Color("bfe6fb"), 0.2, 0.25)
-		pane.position = at + Vector3((i - 0.5) * 1.3, 0, 0.05 * inward)
-		add_child(pane)
 
 
 ## 앞쪽 벽에 붙인 가게 출입문.
 func _door(at: Vector3, color: Color) -> void:
-	var frame := Toys.box(Vector3(2.9, 2.75, 0.12), color)
-	frame.position = at + Vector3(0, 1.37, 0)
-	add_child(frame)
+	Toys.box(Vector3(2.9, 2.75, 0.12), color, self, at + Vector3(0, 1.37, 0))
 	for side: float in [-1.0, 1.0]:
-		var pane := Toys.box(Vector3(1.22, 2.45, 0.06), Color("cdeeff"), 0.2)
+		var pane := Toys.box(Vector3(1.22, 2.45, 0.06), Color("cdeeff"), self, at + Vector3(side * 0.67, 1.3, -0.06), 0.2)
 		pane.material_override = Toys.paint(Color("cdeeff"), 0.2, 0.3)
-		pane.position = at + Vector3(side * 0.67, 1.3, -0.06)
-		add_child(pane)
-		var handle := Toys.box(Vector3(0.07, 0.6, 0.07), Color("fffaf6"), 0.4)
-		handle.position = at + Vector3(side * 0.16, 1.2, -0.13)
-		add_child(handle)
-	var mat := Toys.box(Vector3(2.6, 0.03, 1.2), color.lightened(0.3), 0.95)
-	mat.position = at + Vector3(0, 0.015, -0.85)
-	add_child(mat)
+		Toys.box(Vector3(0.07, 0.6, 0.07), Color("fffaf6"), self, at + Vector3(side * 0.16, 1.2, -0.13), 0.4)
+	Toys.box(Vector3(2.6, 0.03, 1.2), color.lightened(0.3), self, at + Vector3(0, 0.015, -0.85), 0.95)
 
 
 func _arcade() -> void:
@@ -431,10 +363,7 @@ func _arcade() -> void:
 		if i == 3:
 			continue
 		for z: float in [-7.3, 7.68]:
-			var tube := Toys.box(Vector3(3.6, 0.09, 0.09), colors[i % 4])
-			tube.material_override = Toys.paint(colors[i % 4], 0.5, 1.6)
-			tube.position = Vector3((i - 3) * 5.2, 3.2, z)
-			add_child(tube)
+			Toys.shape(Toys.cube(Vector3(3.6, 0.09, 0.09)), Toys.paint(colors[i % 4], 0.5, 1.6), self, Vector3((i - 3) * 5.2, 3.2, z))
 
 
 func _mall() -> void:
@@ -457,34 +386,23 @@ func _mall() -> void:
 
 ## 벽에 붙인 큰 수조. 안에서 물고기가 헤엄친다. turn은 수조가 바라보는 쪽(도)이다.
 func _wall_tank(at: Vector3, wide: float, high: float, turn: float, count: int) -> void:
-	var tank := Node3D.new()
-	tank.position = at
+	var tank := Toys.group(self, at)
 	tank.rotation.y = deg_to_rad(turn)
-	add_child(tank)
-	var frame := Toys.box(Vector3(wide + 0.36, high + 0.36, 0.1), Color("fffaf6"), 0.5)
-	tank.add_child(frame)
-	var water := Toys.box(Vector3(wide, high, 0.06), Color("4fb3e6"), 0.15)
-	water.material_override = Toys.paint(Color("4fb3e6"), 0.15, 0.55)
-	water.position.z = 0.04
-	tank.add_child(water)
-	var sand := Toys.box(Vector3(wide - 0.02, high * 0.14, 0.08), Color("ffe3b0"), 0.9)
-	sand.position = Vector3(0, high * -0.43, 0.06)
-	tank.add_child(sand)
+	Toys.box(Vector3(wide + 0.36, high + 0.36, 0.1), Color("fffaf6"), tank, Vector3.ZERO, 0.5)
+	Toys.shape(Toys.cube(Vector3(wide, high, 0.06)), Toys.paint(Color("4fb3e6"), 0.15, 0.55), tank, Vector3(0, 0, 0.04))
+	Toys.box(Vector3(wide - 0.02, high * 0.14, 0.08), Color("ffe3b0"), tank, Vector3(0, high * -0.43, 0.06), 0.9)
 	for i in count:
-		var fish := Toys.make("props/fish", randf_range(0.9, 1.7))
+		var fish := Toys.make("props/fish", randf_range(0.9, 1.7), tank)
 		fish.set_instance_shader_parameter("tint", FISH[i % FISH.size()])
 		fish.set_instance_shader_parameter("glow", 0.12)
 		fish.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tank.add_child(fish)
 		var sway := randf_range(0.18, 0.4) * wide
 		_floaters.append({"node": fish, "home": Vector3(randf_range(-1.0, 1.0) * (wide * 0.46 - sway), randf_range(-0.2, 0.36) * high, 0.17), "sway": sway,
 			"rise": 0.05, "speed": randf_range(0.7, 1.3) / sway, "phase": randf() * TAU, "swims": true})
 	for i in ceili(wide / 1.4):
-		var weed := Toys.make("props/coral", randf_range(0.34, 0.5))
-		weed.position = Vector3((i + 0.5) * 1.4 - wide / 2.0, high * -0.4, 0.1)
+		var weed := Toys.make("props/coral", randf_range(0.34, 0.5), tank, Vector3((i + 0.5) * 1.4 - wide / 2.0, high * -0.4, 0.1))
 		weed.scale.z *= 0.2
 		weed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tank.add_child(weed)
 
 
 func _aquarium() -> void:
@@ -503,12 +421,11 @@ func _aquarium() -> void:
 	_door(Vector3(-12.6, 0, 7.66), Color("5fb6e6"))
 	for i in 8:
 		var place := Vector3((i % 4 - 1.5) * 7.2 + (1.8 if i > 3 else -1.8), 3.9, -1.9 if i > 3 else 2.4)
-		var lamp := Toys.make("props/jelly_lamp", 0.85)
+		var lamp := Toys.make("props/jelly_lamp", 0.85, self)
 		lamp.set_instance_shader_parameter("glow", 0.45)
 		lamp.set_instance_shader_parameter("hue", [0.0, -0.35, 0.12, -0.2][i % 4])
 		lamp.rotation.y = i * 1.3
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lamp)
 		_floaters.append({"node": lamp, "home": place, "sway": 0.12, "rise": 0.14, "speed": 0.7, "phase": i * 1.7, "swims": false})
 		if i % 2 == 0:
 			_lamp(place + Vector3(0, -0.5, 0), Color("ffd9ef") if i % 4 else Color("d3ecff"), 0.9, 8.0)

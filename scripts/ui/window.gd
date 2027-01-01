@@ -31,19 +31,12 @@ func setup(title: String, icon_name: String, size_px: Vector2) -> void:
 	else:
 		_card.position = place
 	add_child(_card)
-	body = Ui.column(14)
-	_card.add_child(body)
-	title_row = Ui.row(12)
-	body.add_child(title_row)
+	body = Ui.column(14, _card)
+	title_row = Ui.row(12, body)
 	title_row.add_child(Ui.icon(icon_name, 56))
 	title_row.add_child(Ui.label(title, 38))
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_row.add_child(space)
-	var exit := Ui.button("닫기", Ui.LILAC, 22)
-	exit.pressed.connect(close)
-	title_row.add_child(exit)
+	Ui.space(title_row)
+	Ui.button("닫기", Ui.LILAC, 22, title_row, close)
 
 
 ## 제목 줄의 닫기 버튼 왼쪽에 넣는다.

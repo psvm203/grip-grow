@@ -1095,7 +1095,7 @@ func keep_busy(seconds: float) -> void:
 
 ## 사람이 누르는 만큼 짧게 누른다.
 func tap(action: String) -> void:
-	await hold(action, 0.05)
+	hold(action, 0.05)
 	await wait(0.1)
 
 

@@ -47,18 +47,8 @@ static func create(model: Node3D) -> ExchangeShow:
 
 func _ready() -> void:
 	# 접시. 동전이 튀어 나가지 않게 보이지 않는 벽을 높이 세운다.
-	var tray := StaticBody3D.new()
-	tray.collision_layer = LAYER
-	tray.collision_mask = 0
-	for wall: Array in [[Vector3(0.8, 0.1, 0.6), Vector3(0, 0.947, 0.66)], [Vector3(0.1, 0.8, 0.6), Vector3(-0.385, 1.3, 0.66)],
-			[Vector3(0.1, 0.8, 0.6), Vector3(0.385, 1.3, 0.66)], [Vector3(0.8, 0.8, 0.1), Vector3(0, 1.3, 0.915)], [Vector3(0.8, 0.8, 0.1), Vector3(0, 1.3, 0.38)]]:
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = wall[0]
-		shape.shape = box
-		shape.position = wall[1]
-		tray.add_child(shape)
-	add_child(tray)
+	Toys.wall(self, [[Vector3(0.8, 0.1, 0.6), Vector3(0, 0.947, 0.66)], [Vector3(0.1, 0.8, 0.6), Vector3(-0.385, 1.3, 0.66)],
+			[Vector3(0.1, 0.8, 0.6), Vector3(0.385, 1.3, 0.66)], [Vector3(0.8, 0.8, 0.1), Vector3(0, 1.3, 0.915)], [Vector3(0.8, 0.8, 0.1), Vector3(0, 1.3, 0.38)]], LAYER)
 
 
 ## 손에 있던 지폐를 한꺼번에 넣는다. coins는 교환하는 동안 차례로 떨어질 동전들이다.

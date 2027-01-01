@@ -40,49 +40,29 @@ var _lag := 0.0
 
 func _build() -> void:
 	angle = randf() * TAU - PI
-	_ring = Node3D.new()
-	_ring.position = Vector3(0, RING_Y, CENTER_Z)
-	add_child(_ring)
-	var hoop := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = RING - 0.018
-	torus.outer_radius = RING + 0.018
-	torus.rings = 48
-	torus.ring_segments = 8
-	hoop.mesh = torus
-	hoop.material_override = Toys.paint(Color("dfe9fb"), 0.35)
-	_ring.add_child(hoop)
+	_ring = Toys.group(self, Vector3(0, RING_Y, CENTER_Z))
+	Toys.shape(Toys.ring(RING - 0.018, RING + 0.018, 48, 8), Toys.paint(Color("dfe9fb"), 0.35), _ring)
 	for spoke in 3:
-		var bar := Toys.box(Vector3(RING * 2.0, 0.018, 0.03), Color("dfe9fb"), 0.4)
+		var bar := Toys.box(Vector3(RING * 2.0, 0.018, 0.03), Color("dfe9fb"), _ring, Vector3.ZERO, 0.4)
 		bar.rotation.y = PI * spoke / 3.0
-		_ring.add_child(bar)
 	for i in target_count():
 		pins.append(_make_pin(TAU * i / target_count()))
-	_arrow = Toys.make("machines/pin_arrow")
-	add_child(_arrow)
-	_zone = Toys.box(Vector3(1, 0.018, 0.02), Color("ff7f8f"), 0.5)
-	add_child(_zone)
+	_arrow = Toys.make("machines/pin_arrow", 1.0, self)
+	_zone = Toys.box(Vector3(1, 0.018, 0.02), Color("ff7f8f"), self, Vector3.ZERO, 0.5)
 	_apply_levels()
 
 
 func _make_pin(at: float) -> Pin:
 	var pin := Pin.new()
-	pin.node = Node3D.new()
-	pin.node.position = Vector3(sin(at) * RING, 0, cos(at) * RING)
+	pin.node = Toys.group(_ring, Vector3(sin(at) * RING, 0, cos(at) * RING))
 	pin.node.rotation.y = at
-	_ring.add_child(pin.node)
 	for side in [1.0, -1.0]:
-		var half := Toys.make("machines/pin_half")
+		var half := Toys.make("machines/pin_half", 1.0, pin.node, Vector3(0, -0.02, 0.02))
 		half.scale.x *= side
-		half.position = Vector3(0, -0.02, 0.02)
-		pin.node.add_child(half)
 		pin.halves.append(half)
-	var spring := Toys.make("machines/pin_spring")
-	spring.position = Vector3(0, -0.02, 0.02)
-	pin.node.add_child(spring)
-	pin.toy = Toys.doll(0, DOLL)
+	Toys.make("machines/pin_spring", 1.0, pin.node, Vector3(0, -0.02, 0.02))
+	pin.toy = Toys.doll(0, DOLL, pin.node)
 	pin.toy.visible = false
-	pin.node.add_child(pin.toy)
 	return pin
 
 

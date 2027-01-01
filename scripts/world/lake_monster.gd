@@ -43,9 +43,8 @@ static func create(water: Dictionary) -> LakeMonster:
 
 
 func _ready() -> void:
-	_body = Toys.make("props/lake_monster", _water.size)
+	_body = Toys.make("props/lake_monster", _water.size, self)
 	_body.visible = false
-	add_child(_body)
 	_jelly = Jelly.new(_body)
 	_bubble = SpeechBubble.new()
 	_bubble.position = Vector3(0, 1.75 * _water.size, 0)

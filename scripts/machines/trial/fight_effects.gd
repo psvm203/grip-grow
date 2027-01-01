@@ -28,21 +28,17 @@ var shake := 0.0
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var quad := QuadMesh.new()
-	var paint := ShaderMaterial.new()
-	paint.shader = load("res://shaders/fight_spark.gdshader")
+	var quad := Toys.quad(Vector2.ONE)
+	var paint := Toys.shader("fight_spark")
 	paint.render_priority = 2
-	quad.material = paint
 	for i in SPARKS:
-		_sparks.append(_plate(quad))
+		_sparks.append(Toys.shape(quad, paint, self, Vector3.ZERO, false))
+		_sparks[i].visible = false
 	for i in 2:
-		var flame := _plate(quad)
+		var flame := Toys.shape(quad, paint, self, Vector3.ZERO, false)
 		flame.set_instance_shader_parameter("kind", float(RAGE))
 		flame.set_instance_shader_parameter("seed", i * 3.1)
-		flame.visible = true
 		_rage.append(flame)
-	var lines := _plate(_lines)
-	lines.visible = true
 	var ink := StandardMaterial3D.new()
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -51,33 +47,15 @@ func _ready() -> void:
 	ink.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ink.no_depth_test = true
 	ink.render_priority = 1
-	lines.material_override = ink
+	Toys.shape(_lines, ink, self, Vector3.ZERO, false)
 	_set_stage()
-
-
-func _plate(shape: Mesh) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = shape
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visible = false
-	add_child(node)
-	return node
 
 
 ## 뒷벽의 풍경과 금 간 바닥.
 func _set_stage() -> void:
 	for part: Array in [[Vector2(1.98, 1.44), Vector3(0, Machine.FLOOR + 0.72, -0.86), 0.0], [Vector2(1.94, 0.88), Vector3(0, FightTrial.GROUND + 0.001, -0.05), 1.0]]:
-		var quad := QuadMesh.new()
-		quad.size = part[0]
-		var paint := ShaderMaterial.new()
-		paint.shader = load("res://shaders/fight_stage.gdshader")
-		paint.set_shader_parameter("ground", part[2])
-		quad.material = paint
-		_stage.append(paint)
-		var node := _plate(quad)
-		node.visible = true
-		node.position = part[1]
-		node.rotation.x = -PI / 2.0 * part[2]
+		_stage.append(Toys.shader("fight_stage", {"ground": part[2]}))
+		Toys.shape(Toys.quad(part[0]), _stage[-1], self, part[1], false).rotation.x = -PI / 2.0 * part[2]
 
 
 ## at에서 불꽃이 터진다.

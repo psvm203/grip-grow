@@ -26,14 +26,7 @@ static func create(model: Node3D) -> AtmShow:
 func _ready() -> void:
 	_lamp = Toys.paint(Color("ffe08a"), 0.4, 0.2)
 	for side in [-1.0, 1.0]:
-		var bulb := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.028
-		ball.height = 0.056
-		bulb.mesh = ball
-		bulb.material_override = _lamp
-		bulb.position = SLOT + Vector3(side * 0.335, 0, -0.005)
-		add_child(bulb)
+		Toys.shape(Toys.ball(0.028), _lamp, self, SLOT + Vector3(side * 0.335, 0, -0.005))
 
 
 ## 인출하는 동안 매 프레임 부른다. progress가 음수면 쉰다.

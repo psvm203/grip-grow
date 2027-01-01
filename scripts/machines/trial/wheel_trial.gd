@@ -18,9 +18,7 @@ var _bend := 0.0
 
 func _set_up() -> void:
 	block(Vector3(0.22, 0.9, 0.12), Vector3(0, FLOOR + 0.42, -0.5), Color("fffaf6"))
-	_wheel = Node3D.new()
-	_wheel.position = AT
-	add_child(_wheel)
+	_wheel = Toys.group(self, AT)
 	model("tests/roulette", Vector3.ZERO, 0.9, _wheel)
 	for i in PRIZES.size():
 		var label := Toys.label("꽝" if PRIZES[i] == 0 else "×%d" % PRIZES[i], 0.17, Color.WHITE, Color("6b5a78"))

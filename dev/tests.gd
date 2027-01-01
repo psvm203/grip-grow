@@ -521,15 +521,17 @@ func _check_exported_files() -> void:
 	var preset := ConfigFile.new()
 	preset.load("res://export_presets.cfg")
 	var excluded: PackedStringArray = str(preset.get_value("preset.0", "exclude_filter")).split(",")
-	var model := RegEx.create_from_string("Toys\\.(?:make|mesh)\\(\"([^\"%]+)\"[,)]")
+	var model := RegEx.create_from_string("(?:Toys\\.make|Toys\\.mesh|\\bmodel)\\(\"([^\"%]+/[^\"%]+)\"[,)]")
+	var shader := RegEx.create_from_string("\\bshader\\(\"(\\w+)\"[,)]")
 	var file := RegEx.create_from_string("\"res://([^\"%]+\\.\\w+)\"")
 	var found := 0
-	for folder in ["", "core", "machines", "ui", "world"]:
+	for folder in ["", "core", "machines", "machines/trial", "ui", "world"]:
 		for script in DirAccess.get_files_at("res://scripts/" + folder):
 			if not script.ends_with(".gd"):
 				continue
 			var code := FileAccess.get_file_as_string("res://scripts".path_join(folder).path_join(script))
 			var used: Array = model.search_all(code).map(func(hit: RegExMatch) -> String: return "assets/models/%s.glb" % hit.get_string(1))
+			used.append_array(shader.search_all(code).map(func(hit: RegExMatch) -> String: return "shaders/%s.gdshader" % hit.get_string(1)))
 			used.append_array(file.search_all(code).map(func(hit: RegExMatch) -> String: return hit.get_string(1)))
 			for path: String in used:
 				found += 1

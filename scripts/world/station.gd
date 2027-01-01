@@ -24,15 +24,12 @@ static func create(kind_name: String, model_path: String, title: String, size: V
 	station.kind = kind_name
 	station.pad = pad_offset
 	if model_path:
-		station.model = Toys.make(model_path)
-		station.add_child(station.model)
-	station.add_collider(size)
+		station.model = Toys.make(model_path, 1.0, station)
+	Toys.wall(station, [[size, Vector3(0, size.y / 2, 0)]])
 	station._build_pad()
 	if title:
-		var label := Toys.label(title, 0.3, Color.WHITE, Color("6b5a78"))
-		label.position = Vector3(0, title_height, 0.3)
+		var label := Toys.label(title, 0.3, Color.WHITE, Color("6b5a78"), station, Vector3(0, title_height, 0.3))
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		station.add_child(label)
 		station._title = label
 		station._lift_title()
 	return station
@@ -50,33 +47,10 @@ func _lift_title() -> void:
 		_title.position.y = maxf(_title.position.y, model.mesh.get_aabb().end.y + 0.18)
 
 
-func add_collider(size: Vector3) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	shape.position.y = size.y / 2
-	body.add_child(shape)
-	add_child(body)
-
-
 func _build_pad() -> void:
-	_pad_mesh = MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.62
-	ring.outer_radius = 0.72
-	ring.rings = 40
-	ring.ring_segments = 6
-	_pad_mesh.mesh = ring
-	_pad_mesh.scale = Vector3(1, 0.3, 1)
 	_pad_material = Toys.paint(Color("fff6fb"), 0.6)
-	_pad_mesh.material_override = _pad_material
-	_pad_mesh.position = pad + Vector3(0, 0.02, 0)
-	_pad_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_pad_mesh)
+	_pad_mesh = Toys.shape(Toys.ring(0.62, 0.72, 40, 6), _pad_material, self, pad + Vector3(0, 0.02, 0), false)
+	_pad_mesh.scale = Vector3(1, 0.3, 1)
 
 
 func pad_position() -> Vector3:

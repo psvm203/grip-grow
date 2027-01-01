@@ -23,12 +23,10 @@ var _hop := 0.0
 
 func _ready() -> void:
 	setup("꾸미기", "ui_looks", Vector2(1096, 700))
-	var dice := Ui.button("아무렇게나", Ui.MINT, 22)
-	dice.pressed.connect(func() -> void: _wear(Looks.random()))
+	var dice := Ui.button("아무렇게나", Ui.MINT, 22, null, func() -> void: _wear(Looks.random()))
 	add_to_title(dice)
-	var row := Ui.row(24)
+	var row := Ui.row(24, body)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(row)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", Ui.box(Color("ffe9f0"), 28, 0))
 	row.add_child(frame)
@@ -39,35 +37,18 @@ func _ready() -> void:
 	view.gui_input.connect(_on_view_input)
 	frame.add_child(view)
 	view.add_child(_make_room())
-	var side := Ui.column(16)
+	var side := Ui.column(16, row)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(side)
-	var tabs := Ui.row(8)
-	side.add_child(tabs)
+	var tabs := Ui.row(8, side)
 	for i in TABS.size():
-		var button := Ui.button(TABS[i][0], Ui.LILAC, 23)
+		var button := Ui.button(TABS[i][0], Ui.LILAC, 23, tabs, func() -> void: _show_tab(i))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(func() -> void: _show_tab(i))
-		tabs.add_child(button)
 		_tabs.append(button)
-	_options = Ui.column(16)
-	side.add_child(_options)
+	_options = Ui.column(16, side)
 
 
 func _make_room() -> SubViewport:
-	var room := SubViewport.new()
-	room.size = VIEW
-	room.transparent_bg = true
-	room.own_world_3d = true
-	room.msaa_3d = Viewport.MSAA_4X
-	room.handle_input_locally = false
-	room.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	Toys.light_room(room)
-	var camera := Camera3D.new()
-	camera.fov = 26.0
-	camera.position = Vector3(0, 0.95, 4.7)
-	camera.rotation.x = -0.035
-	room.add_child(camera)
+	var room := Toys.room(VIEW, 26.0, Vector3(0, 0.95, 4.7), -0.035)
 	_avatar = Avatar.create(Net.profile.style)
 	_avatar.geared = false
 	room.add_child(_avatar)
@@ -93,21 +74,13 @@ func _show_tab(which: int) -> void:
 	Ui.clear(_options)
 	var field: String = TABS[which][1]
 	var color_field: String = TABS[which][2]
-	var grid := GridContainer.new()
-	grid.columns = COLUMNS
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	_options.add_child(grid)
+	var grid := Ui.grid(COLUMNS, Vector2i(10, 10), _options)
 	for i in Looks.count(field):
 		grid.add_child(_card_of(field, i))
 	if color_field.is_empty():
 		return
 	_options.add_child(Ui.label("피부" if color_field == "skin" else "색", 24))
-	var colors := GridContainer.new()
-	colors.columns = 10
-	colors.add_theme_constant_override("h_separation", 8)
-	colors.add_theme_constant_override("v_separation", 10)
-	_options.add_child(colors)
+	var colors := Ui.grid(10, Vector2i(8, 10), _options)
 	for i in Looks.count(color_field):
 		colors.add_child(_swatch(color_field, i))
 

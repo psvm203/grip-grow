@@ -23,11 +23,7 @@ func setup(note: int) -> void:
 		_plane.size = SIZE
 		_plane.subdivide_depth = 12
 	if not _materials.has(note):
-		var material := ShaderMaterial.new()
-		material.shader = load("res://shaders/bill.gdshader")
-		material.set_shader_parameter("art", load("res://assets/bills/bill_%d.png" % note))
-		material.set_shader_parameter("size", SIZE)
-		_materials[note] = material
+		_materials[note] = Toys.shader("bill", {"art": load("res://assets/bills/bill_%d.png" % note), "size": SIZE})
 	mesh = _plane
 	material_override = _materials[note]
 	extra_cull_margin = 0.2

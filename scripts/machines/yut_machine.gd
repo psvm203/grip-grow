@@ -82,55 +82,35 @@ func _build() -> void:
 	counts.resize(PRIZES)
 	counts.fill(1)
 	for square in range(1, SQUARES + 1):
-		var tile := Toys.make("machines/yut_tile")
-		tile.position = _tile_place(square)
+		var tile := Toys.make("machines/yut_tile", 1.0, self, _tile_place(square))
 		tile.rotation.x = -SLOPE
-		add_child(tile)
 		_tiles.append(tile)
 		if square % GROUP == 0:
-			var bang := Toys.label("꽝", 0.058)
-			bang.position = Vector3(0, 0.002, 0.017)
-			tile.add_child(bang)
+			Toys.label("꽝", 0.058, Color.WHITE, Color(0, 0, 0, 0), tile, Vector3(0, 0.002, 0.017))
 	for number in range(1, PRIZES + 1):
-		var doll := Toys.doll(0, SIZES[number - 1])
+		var doll := Toys.doll(0, SIZES[number - 1], self)
 		doll.visible = false
-		add_child(doll)
 		_dolls.append(doll)
 		_pops.append(1.0)
-		var sign_label := Toys.label(str(number), 0.1 + 0.004 * number, Color("fff8ea"), Color("d98a3a"))
-		sign_label.position = prize_place(number) + Vector3(-SIZES[number - 1] * 0.55 - 0.055, 0.07, 0.03)
-		add_child(sign_label)
-		var many := Toys.label("", 0.1 + 0.003 * number, Color("ff6f94"), Color("fffaf4"))
-		many.position = prize_place(number) + Vector3(SIZES[number - 1] * 0.5 + 0.035, 0.05, 0.06)
-		add_child(many)
+		Toys.label(str(number), 0.1 + 0.004 * number, Color("fff8ea"), Color("d98a3a"), self, prize_place(number) + Vector3(-SIZES[number - 1] * 0.55 - 0.055, 0.07, 0.03))
+		var many := Toys.label("", 0.1 + 0.003 * number, Color("ff6f94"), Color("fffaf4"), self, prize_place(number) + Vector3(SIZES[number - 1] * 0.5 + 0.035, 0.05, 0.06))
 		_many.append(many)
 	for i in STICKS:
-		var stick := Toys.make("machines/yut_stick")
-		add_child(stick)
+		var stick := Toys.make("machines/yut_stick", 1.0, self)
 		_sticks.append(stick)
-	_horse = Toys.make("machines/yut_horse", HORSE)
-	add_child(_horse)
-	_bubble = MeshInstance3D.new()
-	_bubble.mesh = SphereMesh.new()
+	_horse = Toys.make("machines/yut_horse", HORSE, self)
 	var film := StandardMaterial3D.new()
 	film.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	film.albedo_color = Color(0.55, 0.85, 1.0, 0.3)
 	film.roughness = 0.1
 	film.rim_enabled = true
 	film.rim = 1.0
-	_bubble.material_override = film
-	_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_bubble)
-	var base := Toys.make("machines/stop_base")
-	base.position = BUTTON
+	_bubble = Toys.shape(Toys.ball(), film, self, Vector3.ZERO, false)
+	var base := Toys.make("machines/stop_base", 1.0, self, BUTTON)
 	base.rotation.x = 0.24
-	add_child(base)
-	_button = Toys.make("machines/stop_button")
-	base.add_child(_button)
-	_stop_label = Toys.label("STOP", 0.085)
-	_stop_label.position = Vector3(0, 0.068, 0)
+	_button = Toys.make("machines/stop_button", 1.0, base)
+	_stop_label = Toys.label("STOP", 0.085, Color.WHITE, Color(0, 0, 0, 0), _button, Vector3(0, 0.068, 0))
 	_stop_label.rotation.x = -PI / 2
-	_button.add_child(_stop_label)
 	_roll_cleared()
 	shield = level("yut_shield")
 

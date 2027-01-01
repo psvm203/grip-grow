@@ -23,45 +23,32 @@ func _ready() -> void:
 	offset_top = 24
 	offset_bottom = -24
 	visible = false
-	var rows := Ui.column(14)
-	add_child(rows)
-	var head := Ui.row(12)
-	rows.add_child(head)
+	var rows := Ui.column(14, self)
+	var head := Ui.row(12, rows)
 	head.add_child(Ui.icon("ui_drawer", 56))
-	_title = Ui.label("서랍장", 34)
+	_title = Ui.label("서랍장", 34, Ui.INK, head)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_title)
-	var exit := Ui.button("닫기", Ui.LILAC, 22)
-	exit.pressed.connect(func() -> void: closed.emit())
-	head.add_child(exit)
+	Ui.button("닫기", Ui.LILAC, 22, head, func() -> void: closed.emit())
 	rows.add_child(Ui.label("왼쪽 서랍장에서 칸을 클릭해 고르고 마음껏 꾸며 보세요.", 20, Ui.SOFT))
-	var tabs := Ui.row(8)
-	rows.add_child(tabs)
+	var tabs := Ui.row(8, rows)
 	for item: Array in TABS:
-		var button := Ui.button(item[1], Ui.LILAC, 21)
+		var button := Ui.button(item[1], Ui.LILAC, 21, tabs)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func() -> void:
 			tab = item[0]
 			refresh())
-		tabs.add_child(button)
 		_tabs[item[0]] = button
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rows.add_child(scroll)
-	_content = GridContainer.new()
-	_content.columns = 4
+	_content = Ui.grid(4, Vector2i(10, 10), scroll)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("h_separation", 10)
-	_content.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(_content)
-	var foot := Ui.row(10)
-	rows.add_child(foot)
-	var empty := Ui.button("이 칸 비우기", Color("f0a3ad"), 21)
+	var foot := Ui.row(10, rows)
+	var empty := Ui.button("이 칸 비우기", Color("f0a3ad"), 21, foot)
 	empty.pressed.connect(func() -> void:
 		Game.clear_cell(cell)
 		refresh())
-	foot.add_child(empty)
 	# 함께하는 친구가 바꾼 것도 바로 보여 준다.
 	Game.drawer_changed.connect(func(index: int) -> void:
 		if visible and index == cell:
@@ -129,9 +116,8 @@ func _option(text: String, picture: Texture2D, chosen: bool, action: Callable) -
 
 
 func _color_group(text: String, field: String, current: int) -> void:
-	var title := Ui.label(text, 22)
+	var title := Ui.label(text, 22, Ui.INK, _content)
 	title.custom_minimum_size.y = 44
-	_content.add_child(title)
 	for i in 3:
 		_content.add_child(Control.new())
 	for i in Data.PALETTE.size():

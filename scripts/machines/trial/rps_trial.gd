@@ -15,7 +15,7 @@ var _said := -1
 var _picks: Array[MeshInstance3D] = []
 var _their_hands: Array[MeshInstance3D] = []
 var _friend: MeshInstance3D
-var _lamps: Array[Label3D] = []
+var _signs: Array[Label3D] = []
 var _lit := 0.0
 var _goal := 0
 var _mood := 0.0
@@ -27,15 +27,11 @@ func _set_up() -> void:
 		block(Vector3(0.44, 0.05, 0.36), Vector3((i - 1) * 0.55, FLOOR + 0.03, 0.42), [Color("ffc4d2"), Color("ffe9a8"), Color("c4e4ff")][i])
 		var pick := model("tests/" + HANDS[i], Vector3((i - 1) * 0.55, FLOOR + 0.36, 0.42), 0.72)
 		_picks.append(pick)
-		var letter := Toys.label(["A", "S", "D"][i], 0.1, Color.WHITE, Color("6b5a78"))
-		letter.position = Vector3((i - 1) * 0.55 - 0.16, FLOOR + 0.12, 0.62)
-		add_child(letter)
+		Toys.label(["A", "S", "D"][i], 0.1, Color.WHITE, Color("6b5a78"), self, Vector3((i - 1) * 0.55 - 0.16, FLOOR + 0.12, 0.62))
 		_their_hands.append(model("tests/" + HANDS[i], Vector3(0.42, 1.62, -0.42), 1.25))
 	for i in PRIZES.size():
-		var label := Toys.label(str(PRIZES[i]), 0.15, Color.WHITE, Color("6b5a78"))
-		label.position = Vector3((i - 3.5) * 0.22, 2.08, -0.8)
-		add_child(label)
-		_lamps.append(label)
+		var label := Toys.label(str(PRIZES[i]), 0.15, Color.WHITE, Color("6b5a78"), self, Vector3((i - 3.5) * 0.22, 2.08, -0.8))
+		_signs.append(label)
 
 
 func _begin() -> void:
@@ -127,8 +123,8 @@ func _show(_delta: float) -> void:
 		_their_hands[i].position.y = 1.62 + (absf(sin(_age / BEAT * PI)) * 0.1 if calling else 0.0)
 	_friend.position.y = FLOOR + 0.02 + (absf(sin(time * 9.0)) * 0.08 if playing and _state == "show" and _mood > 0.0 else 0.0)
 	_friend.rotation = Vector3(0.25 if playing and _state in ["show", "spin"] and _mood < 0.0 else 0.0, 0.25, 0)
-	for i in _lamps.size():
+	for i in _signs.size():
 		var on := _state == "spin" and int(_lit) % 8 == i or not playing and _wait > 0.0 and _goal % 8 == i and _attempt_wins > 0
-		_lamps[i].modulate = Color("ffd45c") if on else Color("e6def2")
-		_lamps[i].scale = Vector3.ONE * (1.45 if on else 1.0)
+		_signs[i].modulate = Color("ffd45c") if on else Color("e6def2")
+		_signs[i].scale = Vector3.ONE * (1.45 if on else 1.0)
 	_board.text = "" if playing else "클릭해서 시작"

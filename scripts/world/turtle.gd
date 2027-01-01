@@ -63,43 +63,30 @@ static func create(all: Dictionary, room: Shop, rest: Vector3) -> Turtle:
 
 
 func _ready() -> void:
-	_body = Node3D.new()
-	add_child(_body)
-	_toy = Toys.make("props/turtle_clerk", SIZE)
-	_body.add_child(_toy)
+	_body = Toys.group(self)
+	_toy = Toys.make("props/turtle_clerk", SIZE, _body)
 	_jelly = Jelly.new(_toy)
-	var cap := Toys.make("machines/clerk_cap", CAP)
+	var cap := Toys.make("machines/clerk_cap", CAP, _toy, CAP_AT)
 	cap.set_instance_shader_parameter("tint", Color("ffcf7a"))
-	cap.position = CAP_AT
 	cap.rotation.x = 0.06
-	_toy.add_child(cap)
-	var badge := Toys.make("machines/star", 0.13)
-	badge.position = Vector3(0, 0.1, 0.205)
+	var badge := Toys.make("machines/star", 0.13, cap, Vector3(0, 0.1, 0.205))
 	badge.rotation.x = -0.38
-	cap.add_child(badge)
 	# 수레는 거북이를 조금 늦게 따라오므로 따로 움직인다.
-	_cart = Node3D.new()
+	_cart = Toys.group(self)
 	_cart.top_level = true
-	add_child(_cart)
-	var wagon := Toys.make("props/turtle_cart")
-	_cart.add_child(wagon)
+	var wagon := Toys.make("props/turtle_cart", 1.0, _cart)
 	_cart_jelly = Jelly.new(wagon)
 	for side: float in [-1.0, 1.0]:
-		var wheel := Toys.make("props/cart_wheel")
-		wheel.position = Vector3(side * 0.385, WHEEL, 0)
-		_cart.add_child(wheel)
+		var wheel := Toys.make("props/cart_wheel", 1.0, _cart, Vector3(side * 0.385, WHEEL, 0))
 		_wheels.append(wheel)
 	for i in SHOWN:
-		var doll := Toys.doll(0, 0.34)
-		doll.position = _spot(i)
+		var doll := Toys.doll(0, 0.34, wagon, _spot(i))
 		doll.rotation.y = sin(i * 4.7) * 0.5
 		doll.visible = false
-		wagon.add_child(doll)
 		_load.append(doll)
-	_label = Toys.label("", 0.17, Color.WHITE, Color("6b5a78"))
+	_label = Toys.label("", 0.17, Color.WHITE, Color("6b5a78"), _cart)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
-	_cart.add_child(_label)
 	_bubble = SpeechBubble.new()
 	_bubble.position = Vector3(0, 1.35, 0.3)
 	add_child(_bubble)

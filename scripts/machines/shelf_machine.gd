@@ -67,14 +67,10 @@ func _build_shelf() -> void:
 	_boards.clear()
 	var depth := SHELF_FRONT - shelf_back
 	for tier in TIERS:
-		var board := Toys.box(Vector3(2.04, 0.035, depth), Color("fff7ee"), 0.6)
-		board.position = Vector3(0, tier_floor(tier) - 0.018, (SHELF_FRONT + shelf_back) / 2)
-		add_child(board)
+		var board := Toys.box(Vector3(2.04, 0.035, depth), Color("fff7ee"), self, Vector3(0, tier_floor(tier) - 0.018, (SHELF_FRONT + shelf_back) / 2), 0.6)
 		_boards.append(board)
 		# 옆면이 선반과 겹쳐 깜박이지 않게 조금 길게 만든다.
-		var edge := Toys.box(Vector3(2.05, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), 0.5)
-		edge.position = Vector3(0, tier_floor(tier) - 0.018, SHELF_FRONT)
-		add_child(edge)
+		var edge := Toys.box(Vector3(2.05, 0.055, 0.03), Data.MACHINES[kind].color.lightened(0.25), self, Vector3(0, tier_floor(tier) - 0.018, SHELF_FRONT), 0.5)
 		_boards.append(edge)
 
 
@@ -292,8 +288,7 @@ func _add_toy(doll: int, tier: int, x: float, z: float, slot := -1) -> Toy:
 	toy.tier = tier
 	toy.x = x
 	toy.z = z
-	toy.node = Toys.doll(doll, size)
-	add_child(toy.node)
+	toy.node = Toys.doll(doll, size, self)
 	toys.append(toy)
 	return toy
 

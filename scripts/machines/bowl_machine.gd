@@ -60,16 +60,12 @@ func _build_shelf() -> void:
 
 
 func _build_tool() -> void:
-	_ball_node = Toys.make("machines/bowling_ball")
-	add_child(_ball_node)
-	_arrow = Node3D.new()
-	add_child(_arrow)
+	_ball_node = Toys.make("machines/bowling_ball", 1.0, self)
+	_arrow = Toys.group(self)
 	for i in 4:
-		var dot := Toys.make("machines/bowl_arrow", 0.13 - i * 0.012)
-		dot.position = Vector3(0, 0, -0.22 - i * 0.13)
+		var dot := Toys.make("machines/bowl_arrow", 0.13 - i * 0.012, _arrow, Vector3(0, 0, -0.22 - i * 0.13))
 		dot.set_instance_shader_parameter("glow", 0.5)
 		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_arrow.add_child(dot)
 	_apply_levels()
 
 

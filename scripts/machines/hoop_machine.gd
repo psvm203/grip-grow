@@ -86,46 +86,26 @@ var _arrows: Array[MeshInstance3D] = []
 func _build() -> void:
 	crowd.resize(SEATS.size())
 	crowd.fill(-1)
-	_hoop = Node3D.new()
-	add_child(_hoop)
+	_hoop = Toys.group(self)
 	_hoop.add_child(Toys.make("machines/hoop_board"))
-	_rim = Toys.make("machines/hoop_rim")
-	_hoop.add_child(_rim)
+	_rim = Toys.make("machines/hoop_rim", 1.0, _hoop)
 	for i in GOALS.max():
-		var pip := MeshInstance3D.new()
-		pip.mesh = SphereMesh.new()
-		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_hoop.add_child(pip)
-		_pips.append(pip)
-	_rider_node = Toys.doll(0, RIDER_SIZE)
-	add_child(_rider_node)
+		_pips.append(Toys.shape(Toys.ball(), null, _hoop, Vector3.ZERO, false))
+	_rider_node = Toys.doll(0, RIDER_SIZE, self)
 	for i in SEATS.size():
-		var doll := Toys.doll(0, SEAT_SIZE)
-		doll.position = seat_place(i)
-		add_child(doll)
+		var doll := Toys.doll(0, SEAT_SIZE, self, seat_place(i))
 		_seats.append(doll)
 		_pops.append(1.0)
-	_spring = Toys.make("machines/hoop_spring")
-	add_child(_spring)
-	_ready_ball = Toys.make("machines/basketball")
-	add_child(_ready_ball)
+	_spring = Toys.make("machines/hoop_spring", 1.0, self)
+	_ready_ball = Toys.make("machines/basketball", 1.0, self)
 	for i in ARROWS.size():
-		var arrow := Toys.make("machines/bowl_arrow", 0.13 - i * 0.012)
+		var arrow := Toys.make("machines/bowl_arrow", 0.13 - i * 0.012, self)
 		arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(arrow)
 		_arrows.append(arrow)
-	_gauge = Node3D.new()
-	add_child(_gauge)
+	_gauge = Toys.group(self)
 	for part: Array in [[Vector3(0.062, 0.36, 0.02), 0.5, Color("fffaf4")], [Vector3(0.04, 0.34, 0.03), 0.5, Color("c9bfe2")], [Vector3(0.04, 0.34 * 0.26, 0.036), sweet() + 0.02, Color("8fe0b0")]]:
-		var box := Toys.box(part[0], part[2])
-		box.material_override = Toys.paint(part[2], 0.6, 0.35)
-		box.position.y = part[1] * 0.34
-		box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_gauge.add_child(box)
-	_needle = Toys.box(Vector3(0.09, 0.022, 0.05), Color("ff6f8f"))
-	_needle.material_override = Toys.paint(Color("ff6f8f"), 0.4, 0.5)
-	_needle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_gauge.add_child(_needle)
+		Toys.shape(Toys.cube(part[0]), Toys.paint(part[2], 0.6, 0.35), _gauge, Vector3(0, part[1] * 0.34, 0), false)
+	_needle = Toys.shape(Toys.cube(Vector3(0.09, 0.022, 0.05)), Toys.paint(Color("ff6f8f"), 0.4, 0.5), _gauge, Vector3.ZERO, false)
 
 
 # ------------------------------------------------------------------ 규칙
@@ -246,9 +226,7 @@ func _launch(point: float, power: float, fire: int) -> void:
 	var start := Vector3(0, START_Y, START_Z)
 	var time := flight_time()
 	var pace := lerpf(POWER.x, POWER.y, power)
-	var node := Toys.make("machines/basketball")
-	node.position = start
-	add_child(node)
+	var node := Toys.make("machines/basketball", 1.0, self, start)
 	if fire > 0:
 		_ignite(node, fire)
 	_balls.append({
@@ -443,9 +421,7 @@ func _step_rider(delta: float) -> void:
 
 
 func _start_fall(doll: int) -> void:
-	var node := Toys.doll(doll, RIDER_SIZE)
-	node.position = _sitting()
-	add_child(node)
+	var node := Toys.doll(doll, RIDER_SIZE, self, _sitting())
 	_falls.append({"doll": doll, "node": node, "time": 0.0, "x": hoop_x()})
 
 

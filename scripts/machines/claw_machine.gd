@@ -75,45 +75,20 @@ var _bulbs: Array[StandardMaterial3D] = []
 
 func _build() -> void:
 	_build_walls()
-	_parts = Node3D.new()
-	add_child(_parts)
-	_rail = Toys.box(Vector3(0.05, 0.05, 1.56), Color("dfe4f2"), 0.3)
-	_rail.position = Vector3(0, 2.46, -0.05)
-	_parts.add_child(_rail)
-	_trolley = Toys.make("machines/claw_trolley")
-	_parts.add_child(_trolley)
-	_cable = MeshInstance3D.new()
-	var wire := CylinderMesh.new()
-	wire.top_radius = 0.012
-	wire.bottom_radius = 0.012
-	wire.height = 1.0
-	wire.radial_segments = 8
-	_cable.mesh = wire
-	_cable.material_override = Toys.paint(Color("9a92b0"))
-	_parts.add_child(_cable)
-	_hub = Node3D.new()
-	_parts.add_child(_hub)
-	_face = Toys.make("machines/claw_hub")
-	_hub.add_child(_face)
+	_parts = Toys.group(self)
+	_rail = Toys.box(Vector3(0.05, 0.05, 1.56), Color("dfe4f2"), _parts, Vector3(0, 2.46, -0.05), 0.3)
+	_trolley = Toys.make("machines/claw_trolley", 1.0, _parts)
+	_cable = Toys.shape(Toys.rod(0.012, 1.0, 8), Toys.paint(Color("9a92b0")), _parts)
+	_hub = Toys.group(_parts)
+	_face = Toys.make("machines/claw_hub", 1.0, _hub)
 	_hub.add_child(Toys.make("machines/claw_collar"))
-	_stick = Toys.make("machines/joystick")
-	_stick.position = Vector3(-0.2, 0.93, 1.07)
-	add_child(_stick)
-	_marker = MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.8
-	ring.outer_radius = 1.0
-	ring.rings = 32
-	ring.ring_segments = 6
-	_marker.mesh = ring
+	_stick = Toys.make("machines/joystick", 1.0, self, Vector3(-0.2, 0.93, 1.07))
 	# 앞에 있는 인형에 가려도 어디로 내려갈지 보이게 한다.
 	var glow := Toys.paint(Color(1.0, 0.3, 0.5, 0.7))
 	glow.no_depth_test = true
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_marker.material_override = glow
-	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_marker)
+	_marker = Toys.shape(Toys.ring(0.8, 1.0, 32, 6), glow, self, Vector3.ZERO, false)
 	_build_lights()
 	_apply_levels()
 
@@ -122,35 +97,22 @@ func _build() -> void:
 func _build_lights() -> void:
 	# 햇빛을 가려 안쪽 조명이 또렷하게 보이게 한다.
 	for shade: Array in [[Vector3(2.2, 1.6, 0.02), Vector3(0, 1.7, 0.89)], [Vector3(0.02, 1.6, 1.8), Vector3(-1.11, 1.7, -0.05)], [Vector3(0.02, 1.6, 1.8), Vector3(1.11, 1.7, -0.05)]]:
-		var blind := Toys.box(shade[0], Color.WHITE)
-		blind.position = shade[1]
+		var blind := Toys.box(shade[0], Color.WHITE, self, shade[1])
 		blind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		add_child(blind)
 	_tubes = Toys.paint(Color.WHITE, 0.4, 1.0)
 	for bar: Array in [[Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, 0.76)], [Vector3(1.96, 0.035, 0.035), Vector3(0, 2.43, -0.86)],
 			[Vector3(0.035, 0.035, 1.6), Vector3(-0.99, 2.43, -0.05)], [Vector3(0.035, 0.035, 1.6), Vector3(0.99, 2.43, -0.05)],
 			[Vector3(0.035, 1.5, 0.035), Vector3(-0.99, 1.68, -0.86)], [Vector3(0.035, 1.5, 0.035), Vector3(0.99, 1.68, -0.86)],
 			[Vector3(1.96, 0.03, 0.03), Vector3(0, FLOOR + 0.02, -0.87)], [Vector3(0.03, 0.03, 1.6), Vector3(0.99, FLOOR + 0.02, -0.05)],
 			[Vector3(0.03, 0.03, 1.1), Vector3(-0.99, FLOOR + 0.02, -0.3)]]:
-		var tube := Toys.box(bar[0], Color.WHITE)
-		tube.material_override = _tubes
-		tube.position = bar[1]
-		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(tube)
+		Toys.shape(Toys.cube(bar[0]), _tubes, self, bar[1], false)
 	# 두 무리가 번갈아 반짝이는 꼬마전구. 줄이 가운데로 갈수록 처진다.
 	for color: Color in [Color("ffe08a"), Color("ff9ecb")]:
 		_bulbs.append(Toys.paint(color, 0.4, 1.0))
-	var ball := SphereMesh.new()
-	ball.radius = 0.028
-	ball.height = 0.056
+	var ball := Toys.ball(0.028)
 	for i in 13:
-		var bulb := MeshInstance3D.new()
 		var along := i / 6.0 - 1.0
-		bulb.mesh = ball
-		bulb.material_override = _bulbs[i % 2]
-		bulb.position = Vector3(along * 0.93, 2.1 + 0.2 * along * along, -0.84)
-		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(bulb)
+		Toys.shape(ball, _bulbs[i % 2], self, Vector3(along * 0.93, 2.1 + 0.2 * along * along, -0.84), false)
 	for side in [-1.0, 1.0]:
 		var lamp := SpotLight3D.new()
 		lamp.position = Vector3(side * 0.5, 2.44, 0.1)
@@ -184,36 +146,17 @@ func _process(_delta: float) -> void:
 
 
 func _build_walls() -> void:
-	var walls := StaticBody3D.new()
-	walls.collision_layer = 2
-	walls.collision_mask = 0
-	add_child(walls)
-	var add := func(size: Vector3, at: Vector3) -> void:
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = size
-		shape.shape = box
-		shape.position = at
-		walls.add_child(shape)
-	add.call(Vector3(2.6, 0.4, 2.3), Vector3(0, FLOOR - 0.2, -0.05))
-	add.call(Vector3(0.4, 2.4, 2.4), Vector3(LEFT - 0.2, 2.0, 0))
-	add.call(Vector3(0.4, 2.4, 2.4), Vector3(RIGHT + 0.2, 2.0, 0))
-	add.call(Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, BACK - 0.2))
-	add.call(Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, FRONT + 0.2))
 	# 출구 칸막이. 충돌은 천장까지 막아 쌓인 인형이 저절로 넘어가지 않게 한다.
 	var width := EXIT_EDGE.x - LEFT
 	var depth := FRONT - EXIT_EDGE.y
-	add.call(Vector3(width, 2.4, depth), Vector3(LEFT + width / 2, 2.0, EXIT_EDGE.y + depth / 2))
-	for item: Array in [[Vector3(width, 0.36, 0.025), Vector3(LEFT + width / 2, FLOOR + 0.18, EXIT_EDGE.y)], [Vector3(0.025, 0.36, depth), Vector3(EXIT_EDGE.x, FLOOR + 0.18, EXIT_EDGE.y + depth / 2)]]:
-		var pane := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = item[0]
-		pane.mesh = mesh
-		var tint := Toys.glass().duplicate() as StandardMaterial3D
-		tint.albedo_color = Color(1.0, 0.62, 0.76, 0.35)
-		pane.material_override = tint
-		pane.position = item[1]
-		add_child(pane)
+	Toys.wall(self, [[Vector3(2.6, 0.4, 2.3), Vector3(0, FLOOR - 0.2, -0.05)],
+		[Vector3(0.4, 2.4, 2.4), Vector3(LEFT - 0.2, 2.0, 0)], [Vector3(0.4, 2.4, 2.4), Vector3(RIGHT + 0.2, 2.0, 0)],
+		[Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, BACK - 0.2)], [Vector3(2.6, 2.4, 0.4), Vector3(0, 2.0, FRONT + 0.2)],
+		[Vector3(width, 2.4, depth), Vector3(LEFT + width / 2, 2.0, EXIT_EDGE.y + depth / 2)]], 2)
+	var tint := Toys.glass().duplicate() as StandardMaterial3D
+	tint.albedo_color = Color(1.0, 0.62, 0.76, 0.35)
+	Toys.shape(Toys.cube(Vector3(width, 0.36, 0.025)), tint, self, Vector3(LEFT + width / 2, FLOOR + 0.18, EXIT_EDGE.y))
+	Toys.shape(Toys.cube(Vector3(0.025, 0.36, depth)), tint, self, Vector3(EXIT_EDGE.x, FLOOR + 0.18, EXIT_EDGE.y + depth / 2))
 
 
 func _apply_levels() -> void:
@@ -226,11 +169,9 @@ func _apply_levels() -> void:
 		var arm := Node3D.new()
 		# 앞쪽 가운데를 비워 다리가 얼굴을 가리지 않게 한다.
 		arm.rotation.y = TAU * (i + 0.5) / count
-		var finger := Toys.make("machines/claw_finger")
-		finger.position = Vector3(0, JOINT.y, JOINT.x)
+		var finger := Toys.make("machines/claw_finger", 1.0, arm, Vector3(0, JOINT.y, JOINT.x))
 		finger.rotation.x = FINGER_OPEN
 		finger.name = "Finger"
-		arm.add_child(finger)
 		_hub.add_child(arm)
 		_fingers.append(arm)
 	_hub.scale = Vector3.ONE * size
@@ -710,9 +651,8 @@ func _spawn(doll: int, at: Vector3, turn := Vector3.INF, slot := -1) -> RigidBod
 	ball.radius = BODY
 	shape.shape = ball
 	body.add_child(shape)
-	var look := Toys.doll(doll, DOLL)
+	var look := Toys.doll(doll, DOLL, body)
 	look.position.y = -DOLL * 0.49
-	body.add_child(look)
 	body.set_meta("doll", doll)
 	body.set_meta("slot", _free_slot() if slot < 0 or _slots().has(slot) else slot)
 	body.position = at

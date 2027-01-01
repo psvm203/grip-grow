@@ -210,10 +210,9 @@ func _welcome_back() -> void:
 ## 별이 at 둘레에 쏟아졌다가 하나씩 지갑으로 날아간다.
 func _rain_stars(count: int, at: Vector3) -> void:
 	for i in count:
-		var star := Toys.make("machines/star", 0.2)
+		var star := Toys.make("machines/star", 0.2, world)
 		star.set_instance_shader_parameter("glow", 0.25)
 		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(star)
 		star.global_position = at + Vector3(randf_range(-1.1, 1.1), randf_range(0.0, 0.5), randf_range(-1.1, 1.1))
 		var tween := star.create_tween()
 		tween.tween_interval(i * 0.06)
@@ -375,10 +374,9 @@ func build_world() -> void:
 	Net.forget_machines()
 	_gather_leftovers()
 	_last_machine = "claw"
-	world = Node3D.new()
+	world = Toys.group(self)
 	# 가게의 물건은 화면을 그릴 때마다 움직인다. 물리 주기로 움직이는 기계와 주인공만 따로 보간한다.
 	world.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(world)
 	var level := Game.level("shop")
 	shop = Shop.create(level)
 	world.add_child(shop)
@@ -472,13 +470,7 @@ func _wallet_place() -> Transform3D:
 func _apply_light(theme: Dictionary) -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
-	var material := ShaderMaterial.new()
-	material.shader = load("res://shaders/sky.gdshader")
-	material.set_shader_parameter("top", Color(theme.sky[0]))
-	material.set_shader_parameter("horizon", Color(theme.sky[1]))
-	material.set_shader_parameter("bottom", Color(theme.sky[2]))
-	material.set_shader_parameter("stars", theme.stars)
-	sky.sky_material = material
+	sky.sky_material = Toys.shader("sky", {"top": Color(theme.sky[0]), "horizon": Color(theme.sky[1]), "bottom": Color(theme.sky[2]), "stars": theme.stars})
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

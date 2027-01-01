@@ -12,16 +12,8 @@ static var _materials := {}
 ## value는 동전 1개의 크레딧(Data.COIN_VALUE).
 static func create(value: int) -> MeshInstance3D:
 	if _mesh == null:
-		_mesh = CylinderMesh.new()
-		_mesh.top_radius = RADIUS
-		_mesh.bottom_radius = RADIUS
-		_mesh.height = HEIGHT
-		_mesh.radial_segments = 32
-		_mesh.rings = 1
-	var coin := MeshInstance3D.new()
-	coin.mesh = _mesh
-	coin.material_override = face(value)
-	return coin
+		_mesh = Toys.rod(RADIUS, HEIGHT)
+	return Toys.shape(_mesh, face(value))
 
 
 ## 동전의 그림.

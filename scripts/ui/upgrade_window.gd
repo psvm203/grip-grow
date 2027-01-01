@@ -33,21 +33,17 @@ var _teaching := false
 func _ready() -> void:
 	place = PLACE
 	setup("업그레이드", "up_shop", Vector2(1180, 760))
-	var split := Ui.row(18)
+	var split := Ui.row(18, body)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(split)
-	var tabs := Ui.column(5)
+	var tabs := Ui.column(5, split)
 	tabs.custom_minimum_size.x = 210
-	split.add_child(tabs)
 	for item in Data.CATEGORIES:
-		var tab := Ui.button(item.name, Ui.GRAY, 22)
+		var tab := Ui.button(item.name, Ui.GRAY, 22, tabs, show_category.bind(item.id))
 		tab.icon = Ui.texture(TAB_ICONS[item.id])
 		tab.expand_icon = true
 		tab.add_theme_constant_override("icon_max_width", 34)
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.custom_minimum_size.y = 47
-		tab.pressed.connect(show_category.bind(item.id))
-		tabs.add_child(tab)
 		_tabs[item.id] = tab
 		var dot := Panel.new()
 		dot.add_theme_stylebox_override("panel", Ui.box(Color("ff6f8f"), 9, 0, 3))
@@ -90,13 +86,9 @@ func prepare() -> bool:
 
 
 func _make_page(id: String) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
+	var grid := Ui.grid(2, Vector2i(14, 14), _shelf)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
 	grid.visible = false
-	_shelf.add_child(grid)
 	var cards := {}
 	for item in Data.UPGRADES:
 		if item.cat == id:
@@ -165,23 +157,17 @@ func _make_card(item: Dictionary) -> Dictionary:
 	var card := Ui.panel(Color.WHITE, 22, 14, 4)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(430, 196)
-	var rows := Ui.column(6)
-	card.add_child(rows)
-	var head := Ui.row(12)
-	rows.add_child(head)
+	var rows := Ui.column(6, card)
+	var head := Ui.row(12, rows)
 	var picture := Ui.panel(Color("fbeff5"), 18, 6, 0)
-	var drawing := Ui.icon(Data.picture(item.id, Game.level(item.id)), 78)
-	picture.add_child(drawing)
+	var drawing := Ui.icon(Data.picture(item.id, Game.level(item.id)), 78, picture)
 	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(picture)
-	var texts := Ui.column(3)
+	var texts := Ui.column(3, head)
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(texts)
-	var title := Ui.label("", 27)
+	var title := Ui.label("", 27, Ui.INK, texts)
 	title.custom_minimum_size.y = 34
-	texts.add_child(title)
-	var pips := Ui.row(4)
-	texts.add_child(pips)
+	var pips := Ui.row(4, texts)
 	for i in int(item.max):
 		var pip := Panel.new()
 		pip.custom_minimum_size = Vector2(22 if item.max <= 5 else 16, 9)
@@ -191,18 +177,15 @@ func _make_card(item: Dictionary) -> Dictionary:
 	Ui.fit_text(desc, item.desc, TEXT_WIDTH, 3, 19)
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_child(desc)
-	var foot := Ui.row(10)
+	var foot := Ui.row(10, rows)
 	foot.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	rows.add_child(foot)
 	if item.id == "coin":
 		# 크레딧 가치는 숫자만 보여 주므로 앞에 크레딧 그림을 붙인다.
 		foot.add_child(Ui.icon("ui_credit", 34))
-	var lock := Ui.icon("ui_lock", 32)
-	foot.add_child(lock)
-	var change := Ui.label("", 19, Color("7a68a8"))
+	var lock := Ui.icon("ui_lock", 32, foot)
+	var change := Ui.label("", 19, Color("7a68a8"), foot)
 	change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(change)
-	var buy := Ui.button("", Ui.MINT, 24)
+	var buy := Ui.button("", Ui.MINT, 24, foot)
 	buy.custom_minimum_size = Vector2(176, 56)
 	buy.expand_icon = true
 	buy.add_theme_constant_override("icon_max_width", 30)
@@ -210,7 +193,6 @@ func _make_card(item: Dictionary) -> Dictionary:
 		if Game.buy(item.id):
 			Sfx.play("buy")
 			Ui.pop(picture, 1.2))
-	foot.add_child(buy)
 	# 지역을 옮기려면 뽑아야 하는 인형. 아직 뽑지 못한 인형은 그림자로 보여 준다.
 	var wants := Ui.row(6)
 	if item.id == "shop":

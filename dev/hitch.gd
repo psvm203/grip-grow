@@ -11,7 +11,6 @@ var rounds := 2
 var main: Node
 var _worst := 0.0
 var _last := 0
-var _doing := ""
 var _count := 0
 
 
@@ -52,7 +51,7 @@ func _ready() -> void:
 		await _do("크레딧 던지기" + tail, main._throw)
 		await _do("반짝이" + tail, func() -> void: Effects.burst(main.world, main.player.global_position + Vector3(0, 1.4, -2), Color("ffe28a"), 30))
 		await _do("꽃가루" + tail, func() -> void: Effects.confetti(main.world, main.player.global_position + Vector3(0, 1.8, -2), 34))
-		await _do("인형 팔기" + tail, func() -> void: main._sell(0, main.player.global_position + Vector3(0, 1, 0)))
+		await _do("인형 팔기" + tail, func() -> void: Net.sell(0, main.player.global_position + Vector3(0, 1, 0), 0.6))
 		await _do("처음 뽑은 인형" + tail, func() -> void: main.showcase.offer(5 + round_number, true, false), 3.0)
 		await _do("알림" + tail, func() -> void: main.hud.toast("안녕하세요", Color("5fb98e"), "ui_star"))
 		await _do("인형 100개 줍기" + tail, func() -> void: Net.win("claw", 3))
@@ -92,7 +91,6 @@ func _process(_delta: float) -> void:
 
 func _do(what: String, action: Callable, seconds := 0.6) -> void:
 	_worst = 0.0
-	_doing = what
 	action.call()
 	await get_tree().create_timer(seconds).timeout
 	if _worst > SLOW:

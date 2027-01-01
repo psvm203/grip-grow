@@ -111,7 +111,6 @@ func _pilot(kind: String, delta: float) -> void:
 	match kind:
 		"fight":
 			var trial := machine as FightTrial
-			var me := trial.fighters[0]
 			var foe := trial.fighters[1]
 			var slack := FightTrial._slack(foe)
 			if foe.act != "low" and trial.has_meta("ducks"):

@@ -63,9 +63,7 @@ var _phase := 0.0
 func _ready() -> void:
 	var look: Array = KEEPERS[Game.level("shop")]
 	var doll := Data.DOLLS.find_custom(func(info: Dictionary) -> bool: return info.id == look[0])
-	_keeper = Node3D.new()
-	_keeper.position = KEEPER
-	add_child(_keeper)
+	_keeper = Toys.group(self, KEEPER)
 	# 키가 작은 인형도 얼굴이 판매대 위로 올라오게 눈높이를 맞추어 세운다.
 	var size := 1.5
 	var body := DrawerCabinet.dressed_doll({"doll": doll, "wear": look[1], "wear_color": look[2]}, size, Vector3(0, EYES - float(Toys.fit(doll).eyes[1]) * size, 0))
@@ -83,21 +81,13 @@ func _ready() -> void:
 	wall.add_child(shape)
 	add_child(wall)
 	# 점원이 딛고 선 발판
-	var step := Toys.box(Vector3(1.0, 0.3, 0.7), Color("f7ddb9"))
-	step.position = KEEPER + Vector3(0, 0.15, 0)
-	add_child(step)
-	_drawer = Toys.box(Vector3(0.4, 0.1, 0.3), Color("fffaf6"))
-	_drawer.position = REGISTER
-	add_child(_drawer)
+	Toys.box(Vector3(1.0, 0.3, 0.7), Color("f7ddb9"), self, KEEPER + Vector3(0, 0.15, 0))
+	_drawer = Toys.box(Vector3(0.4, 0.1, 0.3), Color("fffaf6"), self, REGISTER)
 	for i in 3:
-		var coin := Toys.make("machines/star", 0.1)
-		coin.position = Vector3((i - 1) * 0.11, 0.065, 0.07)
+		var coin := Toys.make("machines/star", 0.1, _drawer, Vector3((i - 1) * 0.11, 0.065, 0.07))
 		coin.rotation = Vector3(-1.1, 0.3 * i, 0)
-		_drawer.add_child(coin)
-	_display = Toys.label("", 0.09, Color("ffe48a"))
-	_display.position = Vector3(-0.82, 1.385, -0.183)
+	_display = Toys.label("", 0.09, Color("ffe48a"), Color(0, 0, 0, 0), self, Vector3(-0.82, 1.385, -0.183))
 	_display.rotation.x = deg_to_rad(-14)
-	add_child(_display)
 	_display_jelly = Jelly.new(_display)
 	_bubble = SpeechBubble.new()
 	_bubble.position = KEEPER + Vector3(-0.1, 2.12, 0.4)
@@ -119,8 +109,7 @@ func sell(doll: int, from: Vector3, price: float, reward: float, hurry: float, t
 	var spot := SPOTS[_next % SPOTS.size()]
 	_next += 1
 	var start := to_local(from)
-	var toy := Toys.doll(doll, 0.34)
-	add_child(toy)
+	var toy := Toys.doll(doll, 0.34, self)
 	toy.position = start
 	var size := toy.scale
 	var tween := toy.create_tween()
@@ -242,10 +231,9 @@ func _ring(doll: int, price: float, reward: float, hurry: float, to_player: bool
 		count = ceili(count / 3.0)
 	for i in mini(count, MAX_STARS - _stars):
 		_stars += 1
-		var star := Toys.make("machines/star", 0.15)
+		var star := Toys.make("machines/star", 0.15, self)
 		star.set_instance_shader_parameter("glow", 0.25)
 		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(star)
 		star.position = REGISTER + Vector3(0, 0.03, 0.2)
 		star.scale = Vector3.ONE * 0.02
 		# 위로 튀어 올랐다가 지갑으로 빨려 간다.

@@ -37,32 +37,25 @@ var _amount := 0.0
 
 func _ready() -> void:
 	for i in 2:
-		var arm := Node3D.new()
-		add_child(arm)
+		var arm := Toys.group(self)
 		_arms.append(arm)
-	_bag = MeshInstance3D.new()
-	_bag.material_override = Toys.soft()
-	add_child(_bag)
+	_bag = Toys.shape(null, Toys.soft(), self)
 	for i in 3:
-		var toy := Toys.doll(0, 0.3)
-		add_child(toy)
+		var toy := Toys.doll(0, 0.3, self)
 		_load.append(toy)
-	_money = Node3D.new()
-	add_child(_money)
-	_money_arm = Node3D.new()
+	_money = Toys.group(self)
+	_money_arm = Toys.group(_money)
 	# 오른쪽 아래에서 올라온 손이 크레딧을 받치고, 지폐는 아래쪽을 쥔다.
 	_reach(_money_arm, Vector3(0.29, -0.405, -0.72), Vector3(-0.13, 0.2, -0.24))
-	_money.add_child(_money_arm)
 	for i in 2:
 		var bill := Bill.create(Data.ATM_NOTES[0][0])
 		bill.transform = _bill_spot(i)
 		bill.pose(Bill.SIZE.y / 2.0, 1.5, 0.05)
 		_money.add_child(bill)
 		_bills.append(bill)
-	_pile = Node3D.new()
+	_pile = Toys.group(_money)
 	_pile.rotation = Vector3(0.75, 0, -0.08)
 	_pile.scale = Vector3.ONE * 0.5
-	_money.add_child(_pile)
 	for i in COINS:
 		# 손으로 쌓은 것처럼 조금씩 어긋나게 둔다.
 		var coin := Credit.create(1)
@@ -100,11 +93,10 @@ static func _reach(arm: Node3D, spot: Vector3, way: Vector3) -> void:
 
 
 func _make_label(parent: Node3D) -> Label3D:
-	var label := Toys.label("", 0.062, Color.WHITE, Color("6b5a78"))
+	var label := Toys.label("", 0.062, Color.WHITE, Color("6b5a78"), parent)
 	label.no_depth_test = true
 	label.render_priority = 6
 	label.outline_render_priority = 5
-	parent.add_child(label)
 	return label
 
 

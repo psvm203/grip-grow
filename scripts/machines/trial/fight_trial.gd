@@ -141,21 +141,15 @@ func _put_guide() -> void:
 		var info: Dictionary = MOVES[id]
 		var y: float = 2.022 - 0.107 * info.level
 		block(Vector3(0.115, 0.09, 0.04), Vector3(-0.35, y, -0.82), COLORS[info.level])
-		var letter := Toys.label("ASWD"[info.key], 0.095, Color.WHITE, Color("6b5a78"))
-		letter.position = Vector3(-0.35, y, -0.79)
-		add_child(letter)
-		var words := Toys.label("%s %s" % [LEVELS[info.level], info.name], 0.1, Color("6b5a78"))
+		Toys.label("ASWD"[info.key], 0.095, Color.WHITE, Color("6b5a78"), self, Vector3(-0.35, y, -0.79))
+		var words := Toys.label("%s %s" % [LEVELS[info.level], info.name], 0.1, Color("6b5a78"), Color(0, 0, 0, 0), self, Vector3(-0.25, y, -0.81))
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		words.position = Vector3(-0.25, y, -0.81)
-		add_child(words)
 
 
 func _words(size: float, at: Vector3) -> Label3D:
-	var label := Toys.label("", size, Color.WHITE, Color("6b5a78"))
-	label.position = at
+	var label := Toys.label("", size, Color.WHITE, Color("6b5a78"), self, at)
 	label.no_depth_test = true
 	label.set_meta("left", 0.0)
-	add_child(label)
 	return label
 
 
@@ -630,7 +624,7 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 		other.left = info.end - info.hit + info.gain
 	if lift > 1.0:
 		sound.emit("launch")
-	_burst(one, other, at, info, counter)
+	_burst(other, at, info, counter)
 	_freeze = 0.13 if info.level == HIGH or counter else 0.1 if heavy else 0.06
 	sound.emit("heavy" if heavy else "punch")
 	impact.emit(at, 0.35 + force * 0.02, COLORS[info.level])
@@ -642,7 +636,7 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 
 ## 맞는 순간의 이펙트. 풍신권은 번개가 터져 맞은 몸에 흐르고, 기원권은 금빛 고리가 소용돌이치며 불씨가 사방으로 튄다.
 ## 카운터는 붉게 터지고, 띄우거나 무너뜨리면 잠깐 느려진다.
-func _burst(one: Dictionary, other: Dictionary, at: Vector3, info: Dictionary, counter: bool) -> void:
+func _burst(other: Dictionary, at: Vector3, info: Dictionary, counter: bool) -> void:
 	var size: float = [0.95, 0.85, 0.7][info.level]
 	if info.level == HIGH:
 		_effects.spark(FightEffects.ELECTRIC, at, size * 1.1, Color("4d94ff"), 0.36)

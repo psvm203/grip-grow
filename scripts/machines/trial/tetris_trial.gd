@@ -63,15 +63,9 @@ func _set_up() -> void:
 		block(Vector3(0.05, tall + 0.09, 0.14), middle + Vector3(side * (wide / 2.0 + 0.027), 0, 0), Color("fffaf6"))
 	block(Vector3(wide + 0.1, 0.05, 0.14), Vector3(0, ORIGIN.y - CELL / 2.0 - 0.027, ORIGIN.z), Color("fffaf6"))
 	block(Vector3(0.36, 0.3, 0.05), Vector3(0.69, 1.98, ORIGIN.z), Color("6f6490"))
-	var title := Toys.label("다음", 0.075, Color.WHITE, Color("6b5a78"))
-	title.position = Vector3(0.69, 2.17, ORIGIN.z + 0.06)
-	add_child(title)
-	_count = Toys.label("", 0.1, Color("ffe28a"), Color("6b5a78"))
-	_count.position = Vector3(-0.69, 1.96, ORIGIN.z + 0.06)
-	add_child(_count)
-	_clock = Toys.label("", 0.13, Color.WHITE, Color("6b5a78"))
-	_clock.position = Vector3(-0.69, 2.2, ORIGIN.z + 0.06)
-	add_child(_clock)
+	Toys.label("다음", 0.075, Color.WHITE, Color("6b5a78"), self, Vector3(0.69, 2.17, ORIGIN.z + 0.06))
+	_count = Toys.label("", 0.1, Color("ffe28a"), Color("6b5a78"), self, Vector3(-0.69, 1.96, ORIGIN.z + 0.06))
+	_clock = Toys.label("", 0.13, Color.WHITE, Color("6b5a78"), self, Vector3(-0.69, 2.2, ORIGIN.z + 0.06))
 	# 시작하라는 글은 판 한가운데에 띄운다.
 	_board.position = middle + Vector3(0, 0, 0.12)
 	_board.pixel_size *= 0.8

@@ -177,23 +177,18 @@ func _build_wallet() -> void:
 	card.custom_minimum_size = Vector2(290, 0)
 	column.add_child(card)
 	_money_card = card
-	var row := Ui.row(12)
-	card.add_child(row)
+	var row := Ui.row(12, card)
 	row.add_child(Ui.icon("ui_star", 58))
-	_money = Ui.label("", 42)
-	row.add_child(_money)
+	_money = Ui.label("", 42, Ui.INK, row)
 	_lucky = Ui.panel(Color(1, 0.98, 0.93, 0.95), 22, 8, 4)
 	_lucky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lucky.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_lucky)
-	var luck := Ui.row(6)
-	_lucky.add_child(luck)
+	var luck := Ui.row(6, _lucky)
 	luck.add_child(Ui.icon("ui_star", 38))
-	_lucky_label = Ui.label("", 22, Color("c98a1e"))
-	luck.add_child(_lucky_label)
+	_lucky_label = Ui.label("", 22, Color("c98a1e"), luck)
 	luck.add_child(Ui.label(" ", 4))
-	_people = Ui.column(6)
-	column.add_child(_people)
+	_people = Ui.column(6, column)
 
 
 ## 함께하는 사람을 색과 이름으로 보여 준다. 혼자일 때는 숨긴다.
@@ -213,8 +208,7 @@ func _list_people() -> void:
 			var chip := Ui.panel(Color(1, 0.98, 0.965, 0.92), 18, 6, 4)
 			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			var line := Ui.row(8)
-			chip.add_child(line)
+			var line := Ui.row(8, chip)
 			line.add_child(Ui.dot(Net.color_of(id)))
 			line.add_child(Ui.label(Net.name_of(id) + ("(나)" if id == Net.my_id() else "") + " ", 20))
 			if Net.people[id].won > 0:
@@ -259,23 +253,16 @@ func _build_goal() -> void:
 	var card := Ui.panel(Ui.PAPER, 26, 14, 12)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(card)
-	var row := Ui.row(12)
-	card.add_child(row)
+	var row := Ui.row(12, card)
 	row.add_child(Ui.icon("ui_goal", 54))
-	var texts := Ui.column(6)
+	var texts := Ui.column(6, row)
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(texts)
-	var line := Ui.row(8)
-	texts.add_child(line)
-	_goal = Ui.label("", 22)
+	var line := Ui.row(8, texts)
+	_goal = Ui.label("", 22, Ui.INK, line)
 	_goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(_goal)
-	_percent = Ui.label("", 22, Color("c98a1e"))
-	line.add_child(_percent)
-	_goal_bar = Ui.bar(Ui.GOLD, 16)
-	texts.add_child(_goal_bar)
-	_missions = Ui.column(8)
-	column.add_child(_missions)
+	_percent = Ui.label("", 22, Color("c98a1e"), line)
+	_goal_bar = Ui.bar(Ui.GOLD, 16, texts)
+	_missions = Ui.column(8, column)
 	for i in Game.MISSION_SLOTS:
 		_mission_cards.append(_make_mission())
 
@@ -285,25 +272,18 @@ func _make_mission() -> Dictionary:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.custom_minimum_size = Vector2(360, 74)
 	_missions.add_child(card)
-	var rows := Ui.column(4)
-	card.add_child(rows)
-	var line := Ui.row(8)
-	rows.add_child(line)
+	var rows := Ui.column(4, card)
+	var line := Ui.row(8, rows)
 	# 스타를 모으는 미션은 숫자 앞에 별을 붙인다.
-	var star := Ui.icon("ui_star", 24)
-	line.add_child(star)
-	var text := Ui.label("", 19)
+	var star := Ui.icon("ui_star", 24, line)
+	var text := Ui.label("", 19, Ui.INK, line)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.clip_text = true
-	line.add_child(text)
-	var tail := Ui.row(8)
-	rows.add_child(tail)
-	var bar := Ui.bar(Ui.MINT, 12)
+	var tail := Ui.row(8, rows)
+	var bar := Ui.bar(Ui.MINT, 12, tail)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	tail.add_child(bar)
-	var reward := Ui.label("", 19, Color("c98a1e"))
-	tail.add_child(reward)
+	var reward := Ui.label("", 19, Color("c98a1e"), tail)
 	tail.add_child(Ui.icon("ui_star", 24))
 	return {"card": card, "star": star, "text": text, "reward": reward, "bar": bar, "type": ""}
 
@@ -368,28 +348,21 @@ func _build_hint() -> void:
 	_work_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_work_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rows.add_child(_work_card)
-	var work := Ui.column(8)
-	_work_card.add_child(work)
-	var top := Ui.row(8)
+	var work := Ui.column(8, _work_card)
+	var top := Ui.row(8, work)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.custom_minimum_size.x = 300
-	work.add_child(top)
-	_work_icon = Ui.icon("ui_credit", 34)
-	top.add_child(_work_icon)
-	_work = Ui.label("", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	top.add_child(_work)
-	_work_bar = Ui.bar(Ui.GOLD, 16)
-	work.add_child(_work_bar)
+	_work_icon = Ui.icon("ui_credit", 34, top)
+	_work = Ui.label("", 24, Ui.INK, top, HORIZONTAL_ALIGNMENT_CENTER)
+	_work_bar = Ui.bar(Ui.GOLD, 16, work)
 	_hint_card = Ui.panel(Color(1, 0.98, 0.965, 0.95), 26, 14, 10)
 	_hint_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rows.add_child(_hint_card)
-	var line := Ui.row(12)
-	_hint_card.add_child(line)
+	var line := Ui.row(12, _hint_card)
 	_compass = Compass.new()
 	line.add_child(_compass)
-	_hint = Ui.label("", 26, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	line.add_child(_hint)
+	_hint = Ui.label("", 26, Ui.INK, line, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 업그레이드 단추를 통통 튀게 해서 눌러 보라고 알려 준다.
@@ -460,27 +433,18 @@ func _build_machine() -> void:
 	_machine_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_machine_card.visible = false
 	_play.add_child(_machine_card)
-	var row := Ui.row(20)
-	_machine_card.add_child(row)
-	var texts := Ui.column(2)
-	row.add_child(texts)
-	var top := Ui.row(14)
-	texts.add_child(top)
-	_machine_title = Ui.label("", 28)
-	top.add_child(_machine_title)
+	var row := Ui.row(20, _machine_card)
+	var texts := Ui.column(2, row)
+	var top := Ui.row(14, texts)
+	_machine_title = Ui.label("", 28, Ui.INK, top)
 	# 사격과 다트, 볼링, 농구에서 남은 것은 글 대신 그림으로 보여 준다.
-	var corks := Ui.row(2)
-	top.add_child(corks)
+	var corks := Ui.row(2, top)
 	for i in Data.CORK_COUNT[-1]:
-		var cork := Ui.icon("ui_cork", 30)
-		corks.add_child(cork)
+		var cork := Ui.icon("ui_cork", 30, corks)
 		_corks.append(cork)
-	_machine_hint = Ui.label("", 20, Ui.SOFT)
-	texts.add_child(_machine_hint)
-	_leave = Ui.button("나가기 Esc", Ui.LILAC, 21)
-	_leave.pressed.connect(func() -> void: leave_pressed.emit())
-	row.add_child(_leave)
-	_pop = Ui.outlined(Ui.label("", 56, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), Color("5c4a68"), 16)
+	_machine_hint = Ui.label("", 20, Ui.SOFT, texts)
+	_leave = Ui.button("나가기 Esc", Ui.LILAC, 21, row, func() -> void: leave_pressed.emit())
+	_pop = Ui.outlined(Ui.label("", 56, Color.WHITE, null, HORIZONTAL_ALIGNMENT_CENTER), Color("5c4a68"), 16)
 	_pop.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_pop.offset_bottom = -136
 	_pop.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -494,8 +458,7 @@ func _build_fever() -> void:
 	_fever_edge = ColorRect.new()
 	_fever_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fever_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fever_edge.material = ShaderMaterial.new()
-	(_fever_edge.material as ShaderMaterial).shader = load("res://shaders/fever_edge.gdshader")
+	_fever_edge.material = Toys.shader("fever_edge")
 	_play.add_child(_fever_edge)
 	_play.move_child(_fever_edge, 0)
 	_fever = Ui.column(2)
@@ -503,12 +466,11 @@ func _build_fever() -> void:
 	_fever.offset_top = 14
 	_fever.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_play.add_child(_fever)
-	_fever_label = Ui.outlined(Ui.label("피버 타임!", 58, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 16)
+	_fever_label = Ui.outlined(Ui.label("피버 타임!", 58, Color.WHITE, null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 16)
 	_fever.add_child(_fever_label)
-	_fever_bar = Ui.bar(Ui.PINK, 18)
+	_fever_bar = Ui.bar(Ui.PINK, 18, _fever)
 	_fever_bar.custom_minimum_size.x = 380
-	_fever.add_child(_fever_bar)
-	_fever_perks = Ui.outlined(Ui.label("크레딧 무한, 속도 증가", 24, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
+	_fever_perks = Ui.outlined(Ui.label("크레딧 무한, 속도 증가", 24, Ui.INK, null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 10)
 	_fever.add_child(_fever_perks)
 	_fever.visible = false
 	_fever_edge.visible = false
@@ -573,15 +535,14 @@ func _build_title() -> void:
 	name_rows.offset_top = 26
 	name_rows.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_title.add_child(name_rows)
-	name_rows.add_child(Ui.outlined(Ui.label("Grip & Grow", 128, Color("ff8fb3"), HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 36))
-	var trial := Ui.button("기계 시험장", Color("b9a9d6"), 20)
+	name_rows.add_child(Ui.outlined(Ui.label("Grip & Grow", 128, Color("ff8fb3"), null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 36))
+	var trial := Ui.button("기계 시험장", Color("b9a9d6"), 20, null, func() -> void: trial_pressed.emit())
 	trial.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	trial.offset_left = 28
 	trial.offset_bottom = -28
 	trial.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	trial.pressed.connect(func() -> void: trial_pressed.emit())
 	_title.add_child(trial)
-	name_rows.add_child(Ui.outlined(Ui.label("인형을 뽑아 가게를 키워요", 34, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 14))
+	name_rows.add_child(Ui.outlined(Ui.label("인형을 뽑아 가게를 키워요", 34, Ui.INK, null, HORIZONTAL_ALIGNMENT_CENTER), Color.WHITE, 14))
 
 
 ## notice는 친구의 방에서 나온 까닭처럼 제목 화면에서 알려 줄 말이다.
@@ -597,34 +558,24 @@ func show_title(has_save: bool, notice := "") -> void:
 		note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		note.add_child(Ui.label(notice, 26))
 		rows.add_child(note)
-	var start := Ui.button("이어서 하기" if has_save else "시작하기", Ui.PINK, 36)
+	var start := Ui.button("이어서 하기" if has_save else "시작하기", Ui.PINK, 36, rows, func() -> void: start_pressed.emit())
 	start.custom_minimum_size = Vector2(340, 88)
 	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start.pressed.connect(func() -> void: start_pressed.emit())
-	rows.add_child(start)
 	if has_save:
-		var info := Ui.row(6)
+		var info := Ui.row(6, rows)
 		info.alignment = BoxContainer.ALIGNMENT_CENTER
-		rows.add_child(info)
 		info.add_child(Ui.outlined(Ui.label("%s · 인형 %s개 ·" % [Data.SHOPS[Game.level("shop")], Data.comma(Game.total_dolls)], 24), Color.WHITE, 10))
 		info.add_child(Ui.icon("ui_star", 30))
 		info.add_child(Ui.outlined(Ui.label(Data.short(Game.money), 24), Color.WHITE, 10))
 	# 나머지 단추는 두 개씩 나란히 놓는다. 저장된 가게가 없으면 새로하기가 없어 세 개를 한 줄에 놓는다.
-	var grid := GridContainer.new()
-	grid.columns = 2 if has_save else 3
+	var grid := Ui.grid(2 if has_save else 3, Vector2i(14, 14), rows)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
-	rows.add_child(grid)
 	for item: Array in [["함께하기", Ui.MINT, open_together], ["캐릭터 꾸미기", Ui.GOLD, open_looks], ["설정", Ui.SKY, open_settings]]:
-		var button := Ui.button(item[0], item[1], 26)
+		var button := Ui.button(item[0], item[1], 26, grid, item[2])
 		button.custom_minimum_size = Vector2(230, 62)
-		button.pressed.connect(item[2])
-		grid.add_child(button)
 	if has_save:
-		var fresh := Ui.button("새로하기", Ui.LILAC, 26)
+		var fresh := Ui.button("새로하기", Ui.LILAC, 26, grid)
 		fresh.custom_minimum_size = Vector2(230, 62)
-		grid.add_child(fresh)
 		# 기록이 사라지므로 한 번 더 확인한다.
 		var sure := [false]
 		fresh.pressed.connect(func() -> void:
@@ -667,7 +618,7 @@ func _build_fade() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.modulate.a = 0.0
 	_root.add_child(_fade)
-	_fade_label = Ui.label("", 64, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_fade_label = Ui.label("", 64, Ui.INK, null, HORIZONTAL_ALIGNMENT_CENTER)
 	_fade_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.add_child(_fade_label)
 
@@ -790,8 +741,7 @@ func toast(text: String, color: Color, picture := "", tail := "") -> void:
 	var card := Ui.panel(Color(1, 0.985, 0.97, 0.97), 24, 12, 12)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var row := Ui.row(10)
-	card.add_child(row)
+	var row := Ui.row(10, card)
 	if picture:
 		row.add_child(Ui.icon(picture, 52))
 	row.add_child(Ui.label(text, 25, color.darkened(0.22)))

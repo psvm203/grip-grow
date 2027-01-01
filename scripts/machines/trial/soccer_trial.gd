@@ -35,7 +35,6 @@ var _keeper_x := 0.0
 var _keeper_y := 0.0
 var _guess := 0.0
 var _velocity := Vector3.ZERO
-var _results: Array[int] = []
 var _ball: MeshInstance3D
 var _keeper: Node3D
 var _gloves: Array[MeshInstance3D] = []
@@ -43,7 +42,6 @@ var _kicker: MeshInstance3D
 var _mark: Node3D
 var _bar: MeshInstance3D
 var _bar_back: MeshInstance3D
-var _lamps: Array[MeshInstance3D] = []
 
 
 func _set_up() -> void:
@@ -53,8 +51,7 @@ func _set_up() -> void:
 	block(Vector3(1.7, 0.003, 0.022), Vector3(0, FLOOR + 0.0255, GOAL_Z + 0.02), Color("fffaf6"))
 	block(Vector3(0.07, 0.003, 0.07), Vector3(0, FLOOR + 0.0255, SPOT.z), Color("fffaf6"))
 	model("tests/goal", Vector3(0, GROUND, GOAL_Z), 1.0)
-	_keeper = Node3D.new()
-	add_child(_keeper)
+	_keeper = Toys.group(self)
 	figure("octopus", 0.4, Vector3.ZERO, _keeper)
 	for k in 2:
 		_gloves.append(model("tests/glove", Vector3.ZERO, 0.6, _keeper))
@@ -62,8 +59,7 @@ func _set_up() -> void:
 	_kicker = figure("duck", 0.3, Vector3(0.24, GROUND, 0.7))
 	_kicker.rotation.y = PI * 0.9
 	_ball = model("tests/football", SPOT)
-	_mark = Node3D.new()
-	add_child(_mark)
+	_mark = Toys.group(self)
 	for i in 4:
 		var dash := block(Vector3(0.05, 0.014, 0.014), Vector3.ZERO, Color("ff7f8f"), _mark)
 		dash.position = Vector3(cos(i * PI / 2.0), sin(i * PI / 2.0), 0) * 0.07
@@ -71,19 +67,7 @@ func _set_up() -> void:
 	_bar_back = block(Vector3(0.7, 0.06, 0.02), Vector3(0, FLOOR + 0.06, 0.8), Color("fffaf6"))
 	block(Vector3(0.66 * (1.0 - SAFE), 0.044, 0.022), Vector3(0.33 * SAFE, 0, 0.002), Color("ff9f9f"), _bar_back)
 	_bar = block(Vector3(0.66, 0.036, 0.022), Vector3.ZERO, Color("7fd59a"), _bar_back)
-	for i in BALLS:
-		var lamp := MeshInstance3D.new()
-		lamp.mesh = SphereMesh.new()
-		lamp.scale = Vector3.ONE * 0.07
-		lamp.position = Vector3((i - (BALLS - 1) / 2.0) * 0.12, 2.06, -0.8)
-		add_child(lamp)
-		_lamps.append(lamp)
-	_paint_lamps()
-
-
-func _paint_lamps() -> void:
-	for i in BALLS:
-		_lamps[i].material_override = Toys.paint([Color("cfc4e2"), Color("ffcf5c")][_results[i]] if i < _results.size() else Color("fffaf6"), 0.5, 0.3)
+	put_lamps(BALLS, [Color("cfc4e2"), Color("ffcf5c")])
 
 
 func aim_plane() -> Plane:
@@ -97,8 +81,7 @@ func _aim_at(spot: Vector3) -> Vector2:
 func _begin() -> void:
 	kicked = 0
 	goals = 0
-	_results.clear()
-	_paint_lamps()
+	show_results([])
 	_ready_ball()
 	sound.emit("whistle")
 
@@ -124,7 +107,7 @@ func _play(delta: float) -> void:
 			if _ball.position.y < SPOT.y:
 				_ball.position.y = SPOT.y
 				_velocity = _velocity * Vector3(0.7, -0.45, 0.7)
-			_ball.position.z = maxf(_ball.position.z, GOAL_Z - 0.17) if _results[-1] == 1 else _ball.position.z
+			_ball.position.z = maxf(_ball.position.z, GOAL_Z - 0.17) if results[-1] == 1 else _ball.position.z
 			if _age > 1.0:
 				if kicked >= BALLS:
 					finish(clampi(goals - 1, 0, 3))
@@ -200,8 +183,7 @@ func _fly(delta: float) -> void:
 
 
 func _score(result: int, text: String, away: Vector3) -> void:
-	_results.append(result)
-	_paint_lamps()
+	show_results(results + [result])
 	say(text, GOOD if result > 0 else BAD)
 	_velocity = away
 	_state = "rest"

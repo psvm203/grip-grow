@@ -287,7 +287,7 @@ class Hair(Clay):
         """머리에서 떨어져 늘어진 가닥"""
         return self.limb(points, radii, blend=blend, steps=7, flat=flat)
 
-    def bangs(self, tips, root=(6, 74), size=0.112, sweep=0.5, low=None):
+    def bangs(self, tips, root=(6, 74), size=0.112, sweep=0.5):
         """정수리에서 이마로 쏟아지는 앞머리. tips는 끝의 (yaw, pitch)들이다."""
         for i, tip in enumerate(tips):
             yaw, pitch = tip[0], tip[1] - 6

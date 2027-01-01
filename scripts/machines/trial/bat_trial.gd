@@ -22,7 +22,6 @@ var _ball: MeshInstance3D
 var _velocity := Vector3.ZERO
 var _bat: Node3D
 var _pitcher: MeshInstance3D
-var _lamps: Array[MeshInstance3D] = []
 var _swing_age := 9.0
 
 
@@ -37,33 +36,15 @@ func _set_up() -> void:
 	figure("cat", 0.3, Vector3(-0.72, FLOOR + 0.02, -0.5))
 	figure("frog", 0.3, Vector3(0.72, FLOOR + 0.02, -0.5))
 	_ball = model("tests/baseball", FROM)
-	_bat = Node3D.new()
-	_bat.position = Vector3(0.42, 1.18, 0.6)
-	add_child(_bat)
+	_bat = Toys.group(self, Vector3(0.42, 1.18, 0.6))
 	model("tests/bat", Vector3.ZERO, 0.62, _bat)
-	for i in BALLS:
-		var lamp := MeshInstance3D.new()
-		lamp.mesh = SphereMesh.new()
-		lamp.scale = Vector3.ONE * 0.07
-		lamp.position = Vector3((i - (BALLS - 1) / 2.0) * 0.12, 2.06, -0.8)
-		add_child(lamp)
-		_lamps.append(lamp)
-	_paint_lamps([])
-
-
-func _paint_lamps(results: Array) -> void:
-	for i in BALLS:
-		_lamps[i].material_override = Toys.paint([Color("cfc4e2"), Color("8fc4f7"), Color("ffcf5c")][results[i]] if i < results.size() else Color("fffaf6"), 0.5, 0.3)
-
-
-var _results: Array[int] = []
+	put_lamps(BALLS, [Color("cfc4e2"), Color("8fc4f7"), Color("ffcf5c")])
 
 
 func _begin() -> void:
 	thrown = 0
 	points = 0
-	_results.clear()
-	_paint_lamps(_results)
+	show_results([])
 	_next()
 
 
@@ -125,8 +106,7 @@ func _hit(power: int, miss: float) -> void:
 
 func _count(gain: int, text: String) -> void:
 	points += gain
-	_results.append(gain)
-	_paint_lamps(_results)
+	show_results(results + [gain])
 	say(text, GOOD if gain > 0 else BAD)
 	_state = "away"
 	_age = 0.0

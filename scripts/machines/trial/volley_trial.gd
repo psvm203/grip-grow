@@ -50,22 +50,9 @@ func _set_up() -> void:
 	figure("crab", 0.22, Vector3(-0.2, FLOOR + 0.02, -0.74))
 	figure("octopus", 0.24, Vector3(0.2, FLOOR + 0.02, -0.74))
 	_node = model("tests/volleyball", Vector3.ZERO, BALL / 0.105)
-	_shadow = _disc(Color("c9a878"))
-	_landing = _disc(Color("ff9fb5"))
+	_shadow = Toys.shape(Toys.rod(0.07, 0.004), Toys.paint(Color("c9a878"), 1.0), self, Vector3.ZERO, false)
+	_landing = Toys.shape(Toys.rod(0.07, 0.004), Toys.paint(Color("ff9fb5"), 1.0), self, Vector3.ZERO, false)
 	_place_ball(0)
-
-
-func _disc(color: Color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.07
-	mesh.bottom_radius = 0.07
-	mesh.height = 0.004
-	node.mesh = mesh
-	node.material_override = Toys.paint(color, 1.0)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return node
 
 
 func _begin() -> void:

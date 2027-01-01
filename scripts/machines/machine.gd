@@ -122,13 +122,10 @@ static func info(kind_name: String) -> Dictionary:
 
 func _ready() -> void:
 	_read_levels()
-	var cabinet := Toys.make("tests/cabinet" if self is TrialMachine else "machines/%s_cabinet" % ("pusher" if kind == "push" else kind))
+	var cabinet := Toys.make("tests/cabinet" if self is TrialMachine else "machines/%s_cabinet" % ("pusher" if kind == "push" else kind), 1.0, self)
 	cabinet.set_instance_shader_parameter("hue", hue)
-	add_child(cabinet)
 	_build_glass()
-	var sign_label := Toys.label(info(kind).name, 0.24)
-	sign_label.position = Vector3(0, 2.8, 1.04)
-	add_child(sign_label)
+	Toys.label(info(kind).name, 0.24, Color.WHITE, Color(0, 0, 0, 0), self, Vector3(0, 2.8, 1.04))
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, 2.3, 0.35)
 	lamp.light_color = Color("fff3ea")
@@ -137,9 +134,8 @@ func _ready() -> void:
 	lamp.omni_attenuation = 0.8
 	add_child(lamp)
 	add_child(FeverLights.new())
-	_tray_label = Toys.label("", 0.16, Color.WHITE, Color("6b5a78"))
+	_tray_label = Toys.label("", 0.16, Color.WHITE, Color("6b5a78"), self)
 	_tray_label.no_depth_test = true
-	add_child(_tray_label)
 	_build()
 	var state: Dictionary = Game.machine_states.get(key, {})
 	if not state.is_empty():
@@ -162,26 +158,9 @@ func _exit_tree() -> void:
 
 func _build_glass() -> void:
 	for side in [-1.0, 1.0]:
-		var pane := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		quad.size = Vector2(1.74, 1.54)
-		pane.mesh = quad
-		pane.material_override = Toys.glass()
-		pane.position = Vector3(side * 1.1, 1.69, -0.05)
-		pane.rotation.y = PI / 2
-		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(pane)
-	if kind in ["gun", "mole"]:
-		return
-	var front := MeshInstance3D.new()
-	front.name = "FrontGlass"
-	var front_quad := QuadMesh.new()
-	front_quad.size = Vector2(2.1, 1.54)
-	front.mesh = front_quad
-	front.material_override = Toys.glass()
-	front.position = Vector3(0, 1.69, 0.87)
-	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(front)
+		Toys.shape(Toys.quad(Vector2(1.74, 1.54)), Toys.glass(), self, Vector3(side * 1.1, 1.69, -0.05), false).rotation.y = PI / 2
+	if kind not in ["gun", "mole"]:
+		Toys.shape(Toys.quad(Vector2(2.1, 1.54)), Toys.glass(), self, Vector3(0, 1.69, 0.87), false).name = "FrontGlass"
 
 
 func set_played(value: bool) -> void:

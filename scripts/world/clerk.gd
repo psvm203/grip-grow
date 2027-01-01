@@ -46,16 +46,12 @@ static func create(owner_machine: Machine) -> Clerk:
 
 func _ready() -> void:
 	var look: Array = LOOKS[machine.kind]
-	var stool := Toys.make("machines/clerk_stool")
+	var stool := Toys.make("machines/clerk_stool", 1.0, self, SPOT)
 	stool.set_instance_shader_parameter("tint", (look[1] as Color).lightened(0.35))
-	stool.position = SPOT
-	add_child(stool)
-	_body = Node3D.new()
-	add_child(_body)
+	_body = Toys.group(self)
 	var doll := Data.PLAIN_DOLLS.find_custom(func(info: Dictionary) -> bool: return info.id == look[0])
-	var toy := Toys.doll(doll, SIZE)
+	var toy := Toys.doll(doll, SIZE, _body)
 	Toys.no_halo(toy)
-	_body.add_child(toy)
 	_jelly = Jelly.new(toy)
 	var cap := Toys.make("machines/clerk_cap", CAP)
 	cap.set_instance_shader_parameter("tint", look[1])
@@ -64,19 +60,10 @@ func _ready() -> void:
 	cap.rotation = Vector3(0.07, 0, 0.14)
 	toy.add_child(cap)
 	# 별은 모자의 색에 물들지 않게 따로 붙인다.
-	var badge := Toys.make("machines/star", 0.13)
-	badge.position = Vector3(0, 0.1, 0.205)
+	var badge := Toys.make("machines/star", 0.13, cap, Vector3(0, 0.1, 0.205))
 	badge.rotation.x = -0.38
-	cap.add_child(badge)
 	for i in 2:
-		var hand := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = HAND
-		ball.height = HAND * 2.0
-		hand.mesh = ball
-		hand.material_override = Toys.paint(Color("fffaf6"), 0.8)
-		add_child(hand)
-		_hands.append(hand)
+		_hands.append(Toys.shape(Toys.ball(HAND), Toys.paint(Color("fffaf6")), self))
 	_strokes = machine.strokes()
 	_place(0.0)
 

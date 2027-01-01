@@ -15,22 +15,17 @@ var _shade: ColorRect
 func _ready() -> void:
 	setup("도감", "ui_album", Vector2(1340, 800))
 	var chip := Ui.panel(Color("e6f7ec"), 18, 10, 0)
-	_bonus = Ui.label("", 25, Color("3f9a6b"))
-	chip.add_child(_bonus)
+	_bonus = Ui.label("", 25, Color("3f9a6b"), chip)
 	add_to_title(chip)
-	var top := Ui.row(18)
-	body.add_child(top)
-	var guide := Ui.label("같은 인형을 %d개, %d개, %d개 모으면 수입이 +%d%%, +%d%%, +%d%% 늘어나요." % (Data.ALBUM_STEPS + Data.ALBUM_BONUS), 21, Ui.SOFT)
+	var top := Ui.row(18, body)
+	var guide := Ui.label("같은 인형을 %d개, %d개, %d개 모으면 수입이 +%d%%, +%d%%, +%d%% 늘어나요." % (Data.ALBUM_STEPS + Data.ALBUM_BONUS), 21, Ui.SOFT, top)
 	guide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(guide)
 	# 모든 인형을 100개씩 모으면 100%가 된다.
-	_done_bar = Ui.bar(Ui.GOLD, 18)
+	_done_bar = Ui.bar(Ui.GOLD, 18, top)
 	_done_bar.custom_minimum_size.x = 260
 	_done_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(_done_bar)
-	_done = Ui.label("", 24, Color("c98a1e"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_done = Ui.label("", 24, Color("c98a1e"), top, HORIZONTAL_ALIGNMENT_RIGHT)
 	_done.custom_minimum_size.x = 84
-	top.add_child(_done)
 	_list = Ui.column(8)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
@@ -97,11 +92,10 @@ func prepare() -> bool:
 		heading.add_child(_headings[kind].name)
 		heading.add_child(_headings[kind].count)
 		_list.add_child(heading)
-		var row := Ui.row(10)
+		var row := Ui.row(10, _list)
 		for doll in Data.dolls_of(kind):
 			row.add_child(_make_card(doll))
 			_paint_card(doll)
-		_list.add_child(row)
 		return false
 	return true
 
@@ -118,25 +112,18 @@ func _make_card(doll: int) -> Control:
 	card.mouse_entered.connect(func() -> void:
 		if Game.collected[doll] > 0:
 			Ui.pop(card, 1.04))
-	var rows := Ui.column(1)
+	var rows := Ui.column(1, card)
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	card.add_child(rows)
-	var pictures := Ui.row(-14)
+	var pictures := Ui.row(-14, rows)
 	pictures.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_child(pictures)
-	var picture := Ui.icon("doll_" + info.id, 78)
-	pictures.add_child(picture)
-	var golden := Ui.icon("doll_" + Data.DOLLS[Data.shiny(doll)].id, 78)
-	pictures.add_child(golden)
-	var title := Ui.label("", 19, Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	rows.add_child(title)
-	var status := Ui.label("", 16, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	rows.add_child(status)
-	var steps := Ui.row(4)
+	var picture := Ui.icon("doll_" + info.id, 78, pictures)
+	var golden := Ui.icon("doll_" + Data.DOLLS[Data.shiny(doll)].id, 78, pictures)
+	var title := Ui.label("", 19, Ui.INK, rows, HORIZONTAL_ALIGNMENT_CENTER)
+	var status := Ui.label("", 16, Ui.SOFT, rows, HORIZONTAL_ALIGNMENT_CENTER)
+	var steps := Ui.row(4, rows)
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_child(steps)
 	for goal in Data.ALBUM_STEPS:
-		steps.add_child(_pip(Ui.label(str(goal), 13, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER)))
+		steps.add_child(_pip(Ui.label(str(goal), 13, Ui.SOFT, null, HORIZONTAL_ALIGNMENT_CENTER)))
 	# 카드의 어디를 눌러도 되게 한다.
 	for part: Control in card.find_children("*", "Control", true, false):
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE

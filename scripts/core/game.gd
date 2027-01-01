@@ -356,7 +356,10 @@ func add_money(amount: float) -> void:
 
 ## 소품에서 나온 스타를 받는다. 최근 수입과 미션에는 넣지 않는다.
 func take_tip() -> float:
-	var stars := tip_stars()
+	return _gift(tip_stars())
+
+
+func _gift(stars: float) -> float:
 	money += stars
 	total_earned += stars
 	money_changed.emit()
@@ -370,13 +373,7 @@ func take_away_income() -> float:
 		if level(kind + "_clerk") > 0:
 			dolls += away / (Data.clerk_rest(level(kind + "_wait")) + Data.AWAY_TRY) * Data.AWAY_LUCK
 	away = 0.0
-	if dolls < 1.0 or visiting:
-		return 0.0
-	var stars := Data.nice(dolls * mean_price())
-	money += stars
-	total_earned += stars
-	money_changed.emit()
-	return stars
+	return 0.0 if dolls < 1.0 or visiting else _gift(Data.nice(dolls * mean_price()))
 
 
 ## 기계를 할 수 있을 만큼 크레딧이 있으면 손이 차서 더 인출하지 않는다.
@@ -576,10 +573,6 @@ func take_from_bag() -> int:
 	var doll: int = bag.pop_back()
 	bag_changed.emit()
 	return doll
-
-
-func sell_from_bag() -> float:
-	return sell(take_from_bag())
 
 
 ## 가방 위로 보이는 인형. 맨 앞이 가장 나중에 넣은 인형이다.

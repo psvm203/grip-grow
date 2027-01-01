@@ -502,7 +502,7 @@ def export(objects, name, folder):
     print("saved", folder, name, sum(len(o.data.polygons) for o in objects))
 
 
-def contact_sheet(objects, path, columns=8, spacing=1.35, size=(1600, 900), angle=(72, 0, 18)):
+def contact_sheet(objects, path, columns=8, spacing=1.35, size=(1600, 900)):
     """결과를 한눈에 확인하기 위한 그림을 만든다."""
     scene = bpy.context.scene
     rows = math.ceil(len(objects) / columns)

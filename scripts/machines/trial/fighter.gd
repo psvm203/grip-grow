@@ -96,11 +96,9 @@ static func create(who: String, way: float, size: float) -> Fighter:
 	var fighter := Fighter.new()
 	fighter._way = way
 	fighter.scale = Vector3(way, 1, 1) * size
-	fighter._rig = Node3D.new()
-	fighter.add_child(fighter._rig)
+	fighter._rig = Toys.group(fighter)
 	for part: String in ["head", "chest", "hips", "arm_a", "arm_b", "forearm_a", "forearm_b", "fist_a", "fist_b", "thigh_a", "thigh_b", "shin_a", "shin_b", "foot_a", "foot_b"]:
-		var node := Toys.make("fighters/%s_%s" % [who, part.get_slice("_", 0)])
-		fighter._rig.add_child(node)
+		var node := Toys.make("fighters/%s_%s" % [who, part.get_slice("_", 0)], 1.0, fighter._rig)
 		fighter._parts[part] = node
 	fighter._place(0.0)
 	return fighter

@@ -11,23 +11,9 @@ var _leaving := false
 
 func _ready() -> void:
 	position.y = HEIGHT
-	var glow := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * 2.3
-	glow.mesh = quad
-	var rays := ShaderMaterial.new()
-	rays.shader = load("res://shaders/rays.gdshader")
-	rays.set_shader_parameter("color", Color("ffd45c"))
-	rays.set_shader_parameter("rainbow", 0.0)
-	rays.set_shader_parameter("power", 0.8)
-	glow.material_override = rays
-	glow.position = Vector3(0, 0, -0.2)
-	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(glow)
-	_star = Toys.make("machines/star", 0.84)
+	Toys.shape(Toys.quad(Vector2.ONE * 2.3), Toys.shader("rays", {"color": Color("ffd45c"), "rainbow": 0.0, "power": 0.8}), self, Vector3(0, 0, -0.2), false)
+	_star = Toys.make("machines/star", 0.84, self, Vector3(0, -0.36, 0))
 	_star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_star.position = Vector3(0, -0.36, 0)
-	add_child(_star)
 	scale = Vector3.ONE * 0.01
 	create_tween().tween_property(self, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 

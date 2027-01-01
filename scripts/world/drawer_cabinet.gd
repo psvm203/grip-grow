@@ -10,21 +10,15 @@ var _select: Node3D
 
 
 func _ready() -> void:
-	var chest := Toys.make("machines/drawer")
-	add_child(chest)
+	Toys.make("machines/drawer", 1.0, self)
 	for i in Game.DRAWER_CELLS:
-		var cell := Node3D.new()
-		cell.position = cell_position(i)
-		add_child(cell)
+		var cell := Toys.group(self, cell_position(i))
 		_cells.append(cell)
 		refresh(i)
 	_select = Node3D.new()
 	for side: float in [-1.0, 1.0]:
 		for upright: bool in [true, false]:
-			var bar := Toys.box(Vector3(0.05, 0.75, 0.05) if upright else Vector3(0.75, 0.05, 0.05), Color("ff7fa8"))
-			bar.material_override = Toys.paint(Color("ff7fa8"), 0.4, 0.5)
-			bar.position = Vector3(side * 0.35, 0, 0) if upright else Vector3(0, side * 0.35, 0)
-			_select.add_child(bar)
+			Toys.shape(Toys.cube(Vector3(0.05, 0.75, 0.05) if upright else Vector3(0.75, 0.05, 0.05)), Toys.paint(Color("ff7fa8"), 0.4, 0.5), _select, Vector3(side * 0.35, 0, 0) if upright else Vector3(0, side * 0.35, 0))
 	_select.visible = false
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, 1.5, 1.6)
@@ -51,23 +45,13 @@ func refresh(index: int) -> void:
 	for child in cell.get_children():
 		child.queue_free()
 	var data: Dictionary = Game.drawer[index]
-	var wall := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(CELL + 0.02, CELL + 0.04)
-	wall.mesh = quad
-	var material := ShaderMaterial.new()
-	material.shader = load("res://shaders/wallpaper.gdshader")
-	wall.material_override = material
+	var wall := Toys.shape(Toys.quad(Vector2(CELL + 0.02, CELL + 0.04)), Toys.shader("wallpaper"), cell, Vector3(0, 0.33, -0.23))
 	wall.set_instance_shader_parameter("pattern", data.paper)
 	wall.set_instance_shader_parameter("paper", Data.PALETTE[data.paper_color])
-	wall.position = Vector3(0, 0.33, -0.23)
-	cell.add_child(wall)
 	if data.doll >= 0:
 		cell.add_child(dressed_doll(data, 0.46, Vector3(-0.06 if data.prop > 0 else 0.0, 0.0, 0.0)))
 	if data.prop > 0:
-		var prop := Toys.make("decor/" + Data.PROPS[data.prop].id, 0.55)
-		prop.position = Vector3(0.21, 0.0, 0.12)
-		cell.add_child(prop)
+		Toys.make("decor/" + Data.PROPS[data.prop].id, 0.55, cell, Vector3(0.21, 0.0, 0.12))
 
 
 ## 옷을 인형의 눈, 목, 정수리 자리에 맞춘다.

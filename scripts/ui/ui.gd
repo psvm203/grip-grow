@@ -108,13 +108,17 @@ static func _make_button_box(color: Color, state: String) -> StyleBoxFlat:
 	return style
 
 
-static func button(text: String, color := PINK, size := 24) -> Button:
+## action은 눌렀을 때 하는 일이다.
+static func button(text: String, color := PINK, size := 24, parent: Node = null, action := Callable()) -> Button:
 	var node := Button.new()
 	node.text = text
 	node.focus_mode = Control.FOCUS_NONE
 	node.add_theme_font_size_override("font_size", size)
 	paint_button(node, color)
 	node.pressed.connect(func() -> void: Sfx.play("click"))
+	if action:
+		node.pressed.connect(action)
+	_put(node, parent)
 	return node
 
 
@@ -154,7 +158,8 @@ static func dot(color: Color, size := 22.0) -> Panel:
 	return node
 
 
-static func label(text: String, size := 24, color := INK, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+## 만든 것은 parent가 있으면 그 아래에 붙인다. 아래의 icon, row, column, bar도 같다.
+static func label(text: String, size := 24, color := INK, parent: Node = null, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var node := Label.new()
 	node.text = text
 	node.horizontal_alignment = align
@@ -162,6 +167,7 @@ static func label(text: String, size := 24, color := INK, align := HORIZONTAL_AL
 	node.add_theme_font_size_override("font_size", size)
 	node.add_theme_color_override("font_color", color)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(node, parent)
 	return node
 
 
@@ -206,13 +212,14 @@ static func outlined(node: Label, color := Color("5c4a68"), width := 10) -> Labe
 	return node
 
 
-static func icon(name: String, size: float) -> TextureRect:
+static func icon(name: String, size: float, parent: Node = null) -> TextureRect:
 	var node := TextureRect.new()
 	node.texture = texture(name)
 	node.custom_minimum_size = Vector2(size, size)
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(node, parent)
 	return node
 
 
@@ -247,21 +254,41 @@ static func panel(color := PAPER, radius := 24, margin := 16, shadow := 10) -> P
 	return node
 
 
-static func row(gap := 10) -> HBoxContainer:
+static func row(gap := 10, parent: Node = null) -> HBoxContainer:
 	var node := HBoxContainer.new()
 	node.add_theme_constant_override("separation", gap)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(node, parent)
 	return node
 
 
-static func column(gap := 8) -> VBoxContainer:
+static func column(gap := 8, parent: Node = null) -> VBoxContainer:
 	var node := VBoxContainer.new()
 	node.add_theme_constant_override("separation", gap)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(node, parent)
 	return node
 
 
-static func bar(color: Color, height := 14.0) -> ProgressBar:
+static func grid(columns: int, gap: Vector2i, parent: Node) -> GridContainer:
+	var node := GridContainer.new()
+	node.columns = columns
+	node.add_theme_constant_override("h_separation", gap.x)
+	node.add_theme_constant_override("v_separation", gap.y)
+	_put(node, parent)
+	return node
+
+
+## 남는 자리를 차지해 뒤의 것을 끝으로 민다.
+static func space(parent: Node) -> void:
+	var node := Control.new()
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(node, parent)
+
+
+static func bar(color: Color, height := 14.0, parent: Node = null) -> ProgressBar:
 	var node := ProgressBar.new()
 	node.show_percentage = false
 	node.max_value = 1.0
@@ -274,7 +301,13 @@ static func bar(color: Color, height := 14.0) -> ProgressBar:
 	fill.content_margin_left = height / 2
 	fill.content_margin_right = height / 2
 	node.add_theme_stylebox_override("fill", fill)
+	_put(node, parent)
 	return node
+
+
+static func _put(node: Control, parent: Node) -> void:
+	if parent:
+		parent.add_child(node)
 
 
 static func clear(node: Node) -> void:

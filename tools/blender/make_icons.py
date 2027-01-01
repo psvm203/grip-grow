@@ -101,21 +101,6 @@ def up_turtle():
         obj.data.transform(matrix)
 
 
-def up_turtle_load():
-    """인형을 산처럼 쌓은 수레."""
-    first = len(lib._parts)
-    part(P.turtle_cart, (0, 0, 0), scale=1.0)
-    for x in (-0.365, 0.365):
-        part(P.cart_wheel, (x, 0, 0.19), scale=1.0)
-    matrix = lib._matrix((0, 0, 0), (0, 0, 30))
-    for obj in lib._parts[first:]:
-        obj.data.transform(matrix)
-    mini_bear((-0.24, 0.08, 0.68), "#ffc2d4", 0.9)
-    mini_bear((0.24, 0.12, 0.68), "#b9dcf5", 0.9)
-    mini_bear((0, -0.16, 0.72), "#d8a878", 0.95)
-    mini_bear((0.02, 0.04, 1.08), "#ffe08f", 0.95)
-
-
 def up_atm():
     part(M.atm)
 

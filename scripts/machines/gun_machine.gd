@@ -24,24 +24,16 @@ var _point := Vector2(0.0, 1.6)
 
 
 func _build_tool() -> void:
-	_gun = Node3D.new()
+	_gun = Toys.group(self)
 	_gun.add_child(Toys.make("machines/gun", 1.0))
-	add_child(_gun)
-	_cross = Node3D.new()
-	add_child(_cross)
+	_cross = Toys.group(self)
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = load("res://assets/kenney/sprites/crosshair.png")
 	material.albedo_color = Color("ff5f7f")
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.no_depth_test = true
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.24, 0.24)
-	var sight := MeshInstance3D.new()
-	sight.mesh = quad
-	sight.material_override = material
-	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_cross.add_child(sight)
+	Toys.shape(Toys.quad(Vector2(0.24, 0.24)), material, _cross, Vector3.ZERO, false)
 
 
 func ammo_total() -> int:
@@ -123,9 +115,7 @@ func _fire(point: Vector2) -> void:
 	_recoil = 1.0
 	var start := Vector3(point.x * 0.35, muzzle().x, muzzle().y)
 	var time := flight_time()
-	var node := Toys.make("machines/cork", cork_radius() / 0.03)
-	node.position = start
-	add_child(node)
+	var node := Toys.make("machines/cork", cork_radius() / 0.03, self, start)
 	corks.append({
 		"node": node, "at": start, "power": 1.0, "bounced": false,
 		"vel": Vector3((point.x - start.x) / time, (point.y - start.y) / time, -cork_speed()), "dead": 0.0,

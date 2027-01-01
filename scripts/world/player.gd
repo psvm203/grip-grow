@@ -107,12 +107,11 @@ func _count() -> void:
 
 
 func _make_label() -> Label3D:
-	var label := Toys.label("", 0.13, Color.WHITE, Color("6b5a78"))
+	var label := Toys.label("", 0.13, Color.WHITE, Color("6b5a78"), avatar)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.render_priority = 6
 	label.outline_render_priority = 5
-	avatar.add_child(label)
 	return label
 
 

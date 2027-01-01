@@ -122,12 +122,11 @@ static func _paper(size: float) -> QuadMesh:
 
 ## 다른 물건에 가려지지 않고 늘 화면을 바라보는 글자.
 static func big_text(parent: Node3D, at: Vector3, size: float, color: Color, text := "") -> Label3D:
-	var label := Toys.label(text, size, color, Color("5c4a68"))
+	var label := Toys.label(text, size, color, Color("5c4a68"), parent)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.render_priority = 5
 	label.outline_render_priority = 4
-	parent.add_child(label)
 	label.global_position = at
 	return label
 
@@ -176,8 +175,7 @@ static func fly(node: Node3D, goal: Callable, time: float, arc: float, done: Cal
 
 ## 인형이 포물선을 그리며 날아간다.
 static func fly_doll(parent: Node3D, doll: int, from: Vector3, to: Vector3, time := 0.4, size := 0.3) -> void:
-	var toy := Toys.doll(doll, size)
-	parent.add_child(toy)
+	var toy := Toys.doll(doll, size, parent)
 	toy.global_position = from
 	var tween := toy.create_tween()
 	tween.tween_method(func(t: float) -> void:

@@ -37,18 +37,12 @@ var _fresh := true
 
 
 func _ready() -> void:
-	_holder = Node3D.new()
-	add_child(_holder)
-	_material = ShaderMaterial.new()
-	_material.shader = load("res://shaders/bubble.gdshader")
+	_holder = Toys.group(self)
+	_material = Toys.shader("bubble")
 	_material.render_priority = 6
 	_quad = QuadMesh.new()
-	_board = MeshInstance3D.new()
-	_board.mesh = _quad
-	_board.material_override = _material
-	_board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_board = Toys.shape(_quad, _material, _holder, Vector3.ZERO, false)
 	_board.extra_cull_margin = 1.0
-	_holder.add_child(_board)
 	_label = _make_label("")
 	_holder.add_child(_label)
 	visible = false

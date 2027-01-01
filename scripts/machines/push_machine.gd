@@ -25,35 +25,24 @@ var _refused := false
 var _restocking := false
 var _rod_node: Node3D
 var _carriage: Node3D
-var _bar: Node3D
+var _bar: MeshInstance3D
 var _marker: MeshInstance3D
 var _stick: Node3D
 
 
 func _build_tool() -> void:
-	_rod_node = Toys.make("machines/rod")
-	add_child(_rod_node)
-	_carriage = Toys.make("machines/rod_carriage", 0.62)
-	add_child(_carriage)
-	_bar = Toys.box(Vector3(0.025, 1.5, 0.025), Color("dfe4f2"), 0.3)
-	var rail := (_bar as MeshInstance3D).material_override as StandardMaterial3D
+	_rod_node = Toys.make("machines/rod", 1.0, self)
+	_carriage = Toys.make("machines/rod_carriage", 0.62, self)
+	_bar = Toys.box(Vector3(0.025, 1.5, 0.025), Color("dfe4f2"), self, Vector3.ZERO, 0.3)
+	var rail := _bar.material_override as StandardMaterial3D
 	rail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rail.albedo_color.a = 0.4
-	(_bar as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_bar)
-	_marker = MeshInstance3D.new()
-	var dot := SphereMesh.new()
-	dot.radius = 0.026
-	dot.height = 0.052
-	_marker.mesh = dot
+	_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var glow := Toys.paint(Color("ff5f7f"))
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.no_depth_test = true
-	_marker.material_override = glow
-	add_child(_marker)
-	_stick = Toys.make("machines/joystick")
-	_stick.position = Vector3(-0.2, 0.93, 1.07)
-	add_child(_stick)
+	_marker = Toys.shape(Toys.ball(0.026), glow, self)
+	_stick = Toys.make("machines/joystick", 1.0, self, Vector3(-0.2, 0.93, 1.07))
 	rod = home()
 	_apply_levels()
 
