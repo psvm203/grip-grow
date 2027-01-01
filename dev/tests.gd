@@ -2973,7 +2973,7 @@ func _test_fight() -> void:
 		trial.input_move = Vector2.DOWN if answer == "low" else Vector2.ZERO
 		await until(func() -> bool: return foe.act == answer and foe.done or foe.act == "open", 1.5)
 		same(me.hp < trial.HEALTH, answer == "high", "내 풍신권을 막은 상대의 %s" % trial.MOVES[answer].name)
-	# 기원권을 카운터로 맞히면 상대가 무너지고, 풍신권만 이어서 들어간다. 그냥 맞히면 무너지지 않는다.
+	# 기원권을 카운터로 맞히면 상대가 무너지고, 풍신권과 기원권이 이어서 들어간다. 그냥 맞히면 무너지지 않는다.
 	for answer: String in ways:
 		trial.clock = 1.0
 		trial._begin()
@@ -2987,7 +2987,7 @@ func _test_fight() -> void:
 		trial.input_move = Vector2.ZERO
 		check(await until(func() -> bool: return me.act == answer and me.age < 0.1 and not me.done, 2.0), "기원권 카운터: 미리 누른 %s이 나간다" % answer)
 		await until(func() -> bool: return me.done, 1.0)
-		same(foe.hp < left, answer == "high", "기원권 카운터 뒤의 %s" % trial.MOVES[answer].name)
+		same([foe.hp < left, foe.act], [false, "down"] if answer == "low" else [true, "air"], "기원권 카운터 뒤의 %s" % trial.MOVES[answer].name)
 	trial.clock = 1.0
 	trial._begin()
 	trial._think = 99.0

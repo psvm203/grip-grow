@@ -38,8 +38,8 @@ const LEVELS: Array[String] = ["상단", "중단", "하단"]
 const COLORS: Array[Color] = [Color("7db8ff"), Color("ffa94d"), Color("ff86ac")]
 ## 주먹과 발이 지나간 자리에 남는 궤적의 색.
 const TRAILS: Array[Color] = [Color("4d94ff"), Color(1.0, 0.95, 0.85, 0.35), Color("ff4f7a")]
-## 기원권을 카운터로 맞으면 배를 움켜쥐고 무너진다. 때린 쪽이 이만큼(초) 먼저 움직여, 풍신권(11프레임)만 이어서 들어간다.
-const CRUMPLE := 13.0 * FRAME
+## 기원권을 카운터로 맞으면 배를 움켜쥐고 무너진다. 때린 쪽이 이만큼(초) 먼저 움직여, 풍신권(11프레임)과 기원권(14프레임)이 이어서 들어간다.
+const CRUMPLE := 16.0 * FRAME
 ## 막은 쪽이 굳는 시간(초).
 const BLOCK := 24.0 * FRAME
 ## 상대가 기술을 쓰기 전에 몸을 움츠려 알려 주는 시간(초). 하단은 보고 앉을 수 있게 길다.
@@ -437,12 +437,12 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	other.push = way * info.push
 	var heavy: bool = info.level != LOW
 	var lift: float = info.lift[int(counter)]
-	if other.act in ["air", "wall"] or lift > 0.0 or other.hp <= 0.0:
-		# 띄운 상대는 떨어지기 전에 이어서 때릴 수 있다. 몇 번 맞으면 멀리 날아간다.
+	if other.act in ["crumple", "air", "wall"] or lift > 0.0 or other.hp <= 0.0:
+		# 띄우거나 무너뜨린 상대는 떨어지기 전에 이어서 때릴 수 있다. 몇 번 맞으면 멀리 날아간다.
 		var last: bool = other.juggled >= JUGGLES or other.hp <= 0.0
 		if other.juggled == 0:
 			_more = mine == 1 and randf() < 0.5
-		other.rise = 1.0 if last else lift if other.juggled == 0 else 1.95 - 0.07 * other.juggled
+		other.rise = 1.0 if last else lift if other.juggled == 0 and lift > 0.0 else 1.95 - 0.07 * other.juggled
 		other.push = way * (2.4 if last else 0.35)
 		other.juggled = 9 if last else other.juggled + 1
 		other.act = "air"
