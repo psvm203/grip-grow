@@ -159,28 +159,41 @@ def rabbit():
 
 def bear():
     """배가 아주 말랑말랑한 곰돌이. 두 발을 뻗고 털썩 앉았다."""
-    fur, cream, dark = "#b9794c", "#ffe2bd", "#4a2f27"
+    fur, cream = "#b9794c", "#ffe2bd"
     body = dough(fur)
     body.egg((0, 0.04, 0.27), (0.36, 0.31, 0.27), taper=-0.12, power=2.3)
     for side in (-1, 1):
         body.limb([(side * 0.31, 0.0, 0.42), (side * 0.39, -0.05, 0.28), (side * 0.36, -0.12, 0.19)], [0.065, 0.085, 0.08], blend=0.02)
         body.egg((side * 0.215, -0.27, 0.115), (0.125, 0.16, 0.12), blend=0.02, power=2.3)
-        body.egg((side * 0.31, 0.02, 0.985), (0.13, 0.075, 0.125), blend=0.02)
-    body.egg((0, 0, 0.74), (0.41, 0.34, 0.29), taper=-0.05, power=2.4, blend=0.012)
-    body.egg((0, -0.29, 0.66), (0.135, 0.09, 0.09), cream, blend=0.004, power=2.2)
+    bear_head(body)
     body.build()
     front = body.face((0, 0, 0))
     plate(front, 0, 0.352, 0.17, 0.115, cream)
     for side in (-1, 1):
-        plate(front, side * 0.328, 1.022, 0.06, 0.058, cream, lift=0.01, seg=30, rings=4)
         plate(front, side * 0.215, 0.115, 0.075, 0.072, cream, lift=0.01, seg=30, rings=4)
+    bear_face(body)
+    neck_at(0.43, 0.28, 0.25, 0.02)
+
+
+def bear_head(body):
+    """곰돌이의 머리. 격투 선수(make_fighters.py)도 이 머리를 쓴다."""
+    for side in (-1, 1):
+        body.egg((side * 0.31, 0.02, 0.985), (0.13, 0.075, 0.125), blend=0.02)
+    body.egg((0, 0, 0.74), (0.41, 0.34, 0.29), taper=-0.05, power=2.4, blend=0.012)
+    body.egg((0, -0.29, 0.66), (0.135, 0.09, 0.09), "#ffe2bd", blend=0.004, power=2.2)
+
+
+def bear_face(body):
+    cream, dark = "#ffe2bd", "#4a2f27"
+    front = body.face((0, 0, 0))
+    for side in (-1, 1):
+        plate(front, side * 0.328, 1.022, 0.06, 0.058, cream, lift=0.01, seg=30, rings=4)
     head = body.face((0, 0, 0.74))
     dots(head, 0.185, 0.0)
     ball((0, -0.375, 0.705), (0.05, 0.03, 0.034), dark, gloss=True, seg=20)
     stroke(head, [(0, -0.055), (0, -0.09)], 0.008, dark)
     mouth(head, -0.09, 0.04, ink=dark)
     blush(head, 0.275, -0.085, 0.055, "#ff8a6b")
-    neck_at(0.43, 0.28, 0.25, 0.02)
 
 
 def cat():
@@ -1110,15 +1123,26 @@ def tiger():
     paws(body, 0.125, -0.09, 0.098, line="#c96f22", blend=0.03)
     body.limb([(0.1, 0.17, 0.12), (0.34, 0.2, 0.12), (0.45, 0.15, 0.26)], [0.06, 0.062, 0.062], blend=0.03)
     body.egg((0.465, 0.14, 0.31), (0.068, 0.066, 0.068), dark, blend=0.004)
+    tiger_head(body)
+    body.build()
+    toes(body)
+    plate(body.face((0, 0, 0)), 0, 0.225, 0.12, 0.1, white)
+    tiger_face(body)
+    neck_at(0.31, 0.21, 0.19, 0.02)
+
+
+def tiger_head(body):
+    """호랑이의 머리. 격투 선수(make_fighters.py)도 이 머리를 쓴다."""
     for side in (-1, 1):
         body.egg((side * 0.335, 0.02, 0.83), (0.125, 0.07, 0.125), blend=0.02)
     body.egg((0, 0, 0.62), (0.43, 0.34, 0.285), taper=-0.04, power=2.5, blend=0.012)
     for side in (-1, 1):
-        body.egg((side * 0.052, -0.33, 0.52), (0.07, 0.055, 0.058), white, blend=0.004)
-    body.build()
-    toes(body)
+        body.egg((side * 0.052, -0.33, 0.52), (0.07, 0.055, 0.058), "#fdf5ea", blend=0.004)
+
+
+def tiger_face(body):
+    white, dark = "#fdf5ea", "#3b3338"
     front = body.face((0, 0, 0))
-    plate(front, 0, 0.225, 0.12, 0.1, white)
     for side in (-1, 1):
         plate(front, side * 0.368, 0.878, 0.058, 0.058, white, lift=0.01, seg=30, rings=4)
         for z in (0.635, 0.545):
@@ -1134,7 +1158,6 @@ def tiger():
     Skin((0, 0.02, 0.9), (0.33, 0.31, 0.03), puffy(2.4), (3, -5, 0)).build(hat, 48, True)
     Skin((0.005, 0.025, 1.0), (0.165, 0.16, 0.125), cone(1.0, 0.86, 8), (3, -5, 0)).build(hat, 34, True)
     belt(Skin((0.005, 0.025, 1.0), (0.165, 0.16, 0.125), cone(1.0, 0.86, 8), (3, -5, 0)), -0.055, 0.022, "#c94f4a", lift=0.012, seg=34)
-    neck_at(0.31, 0.21, 0.19, 0.02)
 
 
 def phoenix():

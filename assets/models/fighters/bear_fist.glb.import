@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bcgb13k3a202w"
-path="res://.godot/imported/boot.glb-e89d64dc7460ec1b36c601cb15c984d1.scn"
+uid="uid://b7ii8dp0re4ku"
+path="res://.godot/imported/bear_fist.glb-30fe2d2f40fd1e09648007b56c721c6f.scn"
 
 [deps]
 
-source_file="res://assets/models/tests/boot.glb"
-dest_files=["res://.godot/imported/boot.glb-e89d64dc7460ec1b36c601cb15c984d1.scn"]
+source_file="res://assets/models/fighters/bear_fist.glb"
+dest_files=["res://.godot/imported/bear_fist.glb-30fe2d2f40fd1e09648007b56c721c6f.scn"]
 
 [params]
 

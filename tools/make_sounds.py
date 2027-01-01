@@ -291,6 +291,14 @@ def launch():
     return mix(0.5, (0, sweep(170, 760, 0.3, 0.7) * np.exp(-times(0.3) * 7), 0.7), (0.0, whoosh, 0.8), (0, sweep(260, 60, 0.12) * np.exp(-times(0.12) * 22), 0.9))
 
 
+def zap():
+    """주먹에서 번개가 터지는 소리: 파지직 하고 짧게 갈라진다."""
+    t = times(0.42)
+    crackle = noise(0.42, 9, 2) * (rng.random(len(t)) < 0.5) * (np.sin(2 * np.pi * 61 * t + 3 * np.sin(2 * np.pi * 17 * t)) > -0.2)
+    buzz = np.sign(np.sin(2 * np.pi * np.cumsum(190 + 900 * np.exp(-t * 16)) / RATE)) * np.exp(-t * 12)
+    return mix(0.45, (0, crackle, 0.9), (0, buzz, 0.28), (0, sweep(2600, 320, 0.12) * np.exp(-times(0.12) * 24), 0.5))
+
+
 def guard():
     """장갑으로 막는 소리: 툭 하고 짧게 울린다."""
     return mix(0.22, (0, sweep(420, 210, 0.1) * np.exp(-times(0.1) * 34), 0.8), (0, noise(0.05, 80, 5), 0.8), (0.005, bell(74, 0.2, 0.4), 0.12))
@@ -351,7 +359,7 @@ def roar():
 
 SOUNDS = [fanfare_new, fanfare_rare, fanfare_shiny, fever_start, fever_end, order_come, order_done, balloon_pop, squeeze, hello, clap, rattle, coin_hit,
           step_slipper, step_sneaker, step_skate, ride_roll, ride_jet, roll, pins, punch, crack, truck,
-          heavy, launch, guard, whistle, kick_ball, spike, lines, bubbles, splash, roar]
+          heavy, launch, zap, guard, whistle, kick_ball, spike, lines, bubbles, splash, roar]
 
 if __name__ == "__main__":
     for maker in SOUNDS:

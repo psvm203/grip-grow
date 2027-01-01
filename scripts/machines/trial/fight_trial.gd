@@ -3,15 +3,16 @@ extends TrialMachine
 ## 철권: 호랑이가 되어 곰돌이와 겨룬다. 가만히 서 있으면 상단과 중단을 막고, 앉으면 하단을 막고 상단을 피한다.
 ## 기술은 철권8의 카즈야를 본뜬 풍신권(상단), 기원권(중단), 나락쓸기(하단) 세 가지다.
 ## 막히거나 헛친 쪽은 한동안 굳는다. 그 틈에 들어가는 기술은 막을 수 없고, 이것이 딜레이 캐치다.
+## 여기서는 판정만 하고, 움직이는 모습은 Fighter가, 불꽃과 번개는 FightEffects가 맡는다.
 
 const TIME := 45.0
 const HEALTH := 150.0
 const EDGE := 0.84
-const SIZE := 0.62
+const SIZE := 0.7
 const GROUND := FLOOR + 0.07
 const WALK := 0.8
 ## 떨어져 서는 자리(가운데에서 잰 거리)와, 기술을 쓰며 파고드는 빠르기, 파고들어 붙는 거리, 기술이 닿는 거리.
-const HOME := 0.34
+const HOME := 0.36
 const LUNGE := 2.6
 const CLOSE := 0.44
 const REACH := 0.72
@@ -35,6 +36,8 @@ const MOVES := {
 ## 상단, 중단, 하단의 이름과 색. 안내판과 기술을 쓸 때 튀는 불꽃이 같은 색이다.
 const LEVELS: Array[String] = ["상단", "중단", "하단"]
 const COLORS: Array[Color] = [Color("7db8ff"), Color("ffa94d"), Color("ff86ac")]
+## 주먹과 발이 지나간 자리에 남는 궤적의 색.
+const TRAILS: Array[Color] = [Color("4d94ff"), Color("ff9a2e"), Color("ff4f7a")]
 ## 막은 쪽이 굳는 시간(초).
 const BLOCK := 24.0 * FRAME
 ## 상대가 기술을 쓰기 전에 몸을 움츠려 알려 주는 시간(초). 하단은 보고 앉을 수 있게 길다.
@@ -46,6 +49,9 @@ const ANSWER: Array[float] = [0.5, 0.9]
 const BUFFER := 0.2
 const PUNISH_HURT := 1.3
 const COUNTER_HURT := 1.2
+## 카운터로 띄우면 잠깐(초) 이만큼 느리게 흐른다.
+const SLOW_TIME := 0.5
+const SLOW := 0.35
 ## 이어서 맞을수록 덜 아프다.
 const SCALE: Array[float] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35]
 const JUGGLES := 3
@@ -68,6 +74,9 @@ var _more := false
 var _ducks := false
 var _last := ""
 var _same := false
+## 카메라가 두 선수에게 다가간 정도(0~1).
+var _zoom := 0.0
+var _effects: FightEffects
 var _bars: Array[MeshInstance3D] = []
 var _ghosts: Array[MeshInstance3D] = []
 var _notes: Array[Label3D] = []
@@ -76,37 +85,32 @@ var _marks: Array[Label3D] = []
 
 
 func _set_up() -> void:
-	block(Vector3(1.96, 0.06, 0.9), Vector3(0, FLOOR + 0.035, -0.05), Color("ffe3b8"))
-	block(Vector3(0.5, 0.004, 0.5), Vector3(0, GROUND - 0.003, -0.05), Color("ffc9a0")).rotation.y = PI / 4.0
-	for y in [0.2, 0.34]:
-		block(Vector3(1.94, 0.02, 0.02), Vector3(0, FLOOR + y, -0.48), Color("ff9fb5") if y > 0.3 else Color("fffaf6"))
+	_effects = FightEffects.new()
+	add_child(_effects)
+	block(Vector3(1.96, 0.06, 0.9), Vector3(0, FLOOR + 0.035, -0.05), Color("7a6c9c"))
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		var root := Node3D.new()
-		add_child(root)
-		var doll := figure("tiger" if i == 0 else "bear", SIZE, Vector3.ZERO, root)
-		var gloves: Array[MeshInstance3D] = []
-		for k in 2:
-			gloves.append(model("tests/glove", Vector3.ZERO, 0.95, root))
-		var boot := model("tests/boot", Vector3.ZERO, 0.95, root)
-		fighters.append({"index": i, "root": root, "doll": doll, "size": doll.scale, "gloves": gloves, "boot": boot})
-		block(Vector3(0.84, 0.09, 0.03), Vector3(side * 0.47, 2.08, -0.8), Color("fffaf6"))
-		_ghosts.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.08, -0.79), Color("ffe28a")))
-		_bars.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.08, -0.78), Color("8fe0b0") if i == 0 else Color("ff9fb5")))
+		var body := Fighter.create("tiger" if i == 0 else "bear", -side, SIZE)
+		add_child(body)
+		fighters.append({"index": i, "body": body})
+		block(Vector3(0.84, 0.09, 0.03), Vector3(side * 0.47, 2.145, -0.8), Color("fffaf6"))
+		_ghosts.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.145, -0.79), Color("ffe28a")))
+		_bars.append(block(Vector3(0.8, 0.055, 0.03), Vector3(side * 0.47, 2.145, -0.78), Color("8fe0b0") if i == 0 else Color("ff9fb5")))
 		_notes.append(_words(0.13, Vector3(side * 0.8, 1.84, -0.3)))
 		_combos.append(_words(0.12, Vector3(side * 0.8, 1.69, -0.3)))
 		_marks.append(_words(0.2, Vector3.ZERO))
+	_board.position.y = 2.3
 	_put_guide()
 	_stand_ready()
 
 
 ## 뒷벽의 안내판: 상단, 중단, 하단을 누르는 키와 기술 이름.
 func _put_guide() -> void:
-	block(Vector3(0.9, 0.4, 0.03), Vector3(0, 1.815, -0.84), Color("fffaf6"))
+	block(Vector3(0.86, 0.35, 0.03), Vector3(0, 1.915, -0.84), Color("fffaf6"))
 	for id: String in MOVES:
 		var info: Dictionary = MOVES[id]
-		var y: float = 1.935 - 0.12 * info.level
-		block(Vector3(0.12, 0.1, 0.04), Vector3(-0.35, y, -0.82), COLORS[info.level])
+		var y: float = 2.022 - 0.107 * info.level
+		block(Vector3(0.115, 0.09, 0.04), Vector3(-0.35, y, -0.82), COLORS[info.level])
 		var letter := Toys.label("ASWD"[info.key], 0.095, Color.WHITE, Color("6b5a78"))
 		letter.position = Vector3(-0.35, y, -0.79)
 		add_child(letter)
@@ -128,13 +132,14 @@ func _words(size: float, at: Vector3) -> Label3D:
 func _stand_ready() -> void:
 	for i in 2:
 		fighters[i].merge({"x": -0.45 if i == 0 else 0.45, "y": 0.0, "push": 0.0, "rise": 0.0, "hp": HEALTH, "ghost": HEALTH, "act": "", "age": 0.0, "left": 0.0, "done": false, "flash": 0.0,
-			"crouch": false, "want": "", "want_left": 0.0, "stuck": 0.0, "hits": 0, "sum": 0.0, "juggled": 0, "walled": false}, true)
+			"crouch": false, "want": "", "want_left": 0.0, "stuck": 0.0, "lag": 0.0, "move": "high", "blow": HIGH, "moving": false, "hits": 0, "sum": 0.0, "juggled": 0, "walled": false}, true)
 
 
 func _begin() -> void:
 	_stand_ready()
 	_freeze = 0.0
 	_slow = 0.0
+	_zoom = 0.0
 	_over = -1.0
 	_think = 0.6
 	_plan = ""
@@ -158,6 +163,9 @@ func _play(delta: float) -> void:
 	if _freeze > 0.0:
 		_freeze -= delta
 		return
+	if _slow > 0.0:
+		_slow -= delta
+		delta *= SLOW
 	var ending := _over >= 0.0
 	if ending:
 		_over -= delta
@@ -173,6 +181,7 @@ func _play(delta: float) -> void:
 	_keep_apart(me, foe)
 	if fighting and (foe.hp <= 0.0 or me.hp <= 0.0 or clock >= TIME + 0.9):
 		_over = 0.9
+		_slow = 0.0
 		say("K.O.!" if minf(foe.hp, me.hp) <= 0.0 else "시간 끝!")
 		sound.emit("heavy")
 	elif ending and _over < 0.0:
@@ -226,8 +235,13 @@ func _obey(one: Dictionary, delta: float) -> void:
 func _start(one: Dictionary, act: String, lag := 0.0) -> void:
 	one.act = act
 	one.age = -lag
+	one.lag = lag
+	one.move = act
 	one.done = false
 	var level: int = MOVES[act].level
+	if act != "mid":
+		# 풍신 스텝으로 바닥을 박차며 먼지를 일으킨다.
+		_effects.spark(FightEffects.DUST, Vector3(one.x - _way(one) * 0.12, GROUND + 0.1, 0.1), 0.34, Color("cdbfe0"), 0.4)
 	impact.emit(Vector3(one.x + _way(one) * 0.2, GROUND + SIZE * [0.5, 0.4, 0.1][level], 0.25), 0.05, COLORS[level])
 	if one.index == 0:
 		# 상대가 굳어 있을 때 늦은 기술을 쓰거나 같은 기술을 되풀이하면 제대로 막는다. 풍신권은 앉아서 피한다.
@@ -295,7 +309,8 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 	one.push = move_toward(one.push, 0.0, delta * (1.6 if one.act == "air" else 6.0))
 	one.flash = move_toward(one.flash, 0.0, delta * 4.0)
 	one.ghost = maxf(one.hp, one.ghost - delta * 60.0) if one.hits == 0 else one.ghost
-	if _free(one):
+	one.moving = _free(one) and not is_equal_approx(one.x, -_way(one) * HOME)
+	if one.moving:
 		one.x = move_toward(one.x, -_way(one) * HOME, WALK * delta)
 	if MOVES.has(one.act):
 		var info: Dictionary = MOVES[one.act]
@@ -314,6 +329,8 @@ func _advance(one: Dictionary, other: Dictionary, delta: float) -> void:
 			one.y = 0.0
 			one.act = "down"
 			one.left = 0.55
+			_effects.spark(FightEffects.DUST, Vector3(one.x, GROUND + 0.12, 0.15), 0.6, Color("cdbfe0"), 0.5)
+			_effects.shake = maxf(_effects.shake, 0.4)
 			sound.emit("bonk")
 	elif not one.act.is_empty() and one.left < HALF:
 		if one.act == "down" and one.hp > 0.0:
@@ -346,6 +363,8 @@ func _keep_apart(me: Dictionary, foe: Dictionary) -> void:
 			_freeze = 0.07
 			_note(1 - int(one.index), "벽꽝!", Color("ffb36b"))
 			sound.emit("bang")
+			_effects.shake = 1.0
+			_effects.spark(FightEffects.GUARD, Vector3(signf(one.x) * 0.95, GROUND + one.y + SIZE * 0.5, 0.0), 0.9, Color("ffb36b"), 0.35)
 			impact.emit(Vector3(signf(one.x) * 0.95, GROUND + one.y + SIZE * 0.5, 0.0), 0.8, Color("ffcf9a"))
 		one.x = clampf(one.x, -EDGE, EDGE)
 	var gap: float = foe.x - me.x
@@ -368,13 +387,16 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	var mine := int(one.index)
 	var guards: bool = (_free(other) or other.act == "block") and ducking == (info.level == LOW)
 	var way := _way(one)
-	var at := Vector3((one.x + other.x) / 2.0, GROUND + other.y + SIZE * [0.8, 0.5, 0.1][info.level], 0.2)
+	var high: float = other.body.middle().y if other.act in ["air", "wall"] else GROUND + SIZE * [0.72, 0.5, 0.1][info.level]
+	var at := Vector3(lerpf(one.x, other.x, 0.62), high, 0.2)
 	if guards:
 		other.act = "block"
 		other.left = BLOCK
 		other.push = way * 0.4
 		_open(one, info.open)
 		sound.emit("guard")
+		_effects.spark(FightEffects.GUARD, at, 0.42, Color("7fb4ff"), 0.22)
+		_effects.shake = maxf(_effects.shake, 0.15)
 		impact.emit(at, 0.12, Color("cfe6ff"))
 		return
 	var slack := _slack(other)
@@ -394,6 +416,7 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 	other.sum += force
 	other.flash = 1.0
 	other.age = 0.0
+	other.blow = info.level
 	other.push = way * info.push
 	var heavy: bool = info.level != LOW
 	var lift: float = info.lift[int(counter)]
@@ -411,13 +434,30 @@ func _touch(one: Dictionary, other: Dictionary, info: Dictionary) -> void:
 		other.left = info.end - info.hit + info.gain
 	if lift > 0.0:
 		sound.emit("launch")
-	_freeze = 0.1 if heavy else 0.045
+	_burst(one, other, at, info, counter)
+	_freeze = 0.13 if info.level == HIGH or counter else 0.1 if heavy else 0.06
 	sound.emit("heavy" if heavy else "punch")
 	impact.emit(at, 0.35 + force * 0.02, COLORS[info.level])
 	if other.hits > 1:
 		_combos[mine].text = "%d히트 %d" % [other.hits, roundi(other.sum)]
 		_combos[mine].set_meta("left", 1.3)
 		_combos[mine].scale = Vector3.ONE * 1.3
+
+
+## 맞는 순간의 이펙트. 풍신권은 번개가 터져 맞은 몸에 흐르고, 카운터는 붉게 터지며 잠깐 느려진다.
+func _burst(one: Dictionary, other: Dictionary, at: Vector3, info: Dictionary, counter: bool) -> void:
+	var size: float = [0.95, 0.85, 0.7][info.level]
+	if info.level == HIGH:
+		_effects.spark(FightEffects.ELECTRIC, at, size * 1.1, Color("4d94ff"), 0.36)
+		_effects.zap(other.index, 0.45)
+		_effects.flash(1.0)
+		sound.emit("zap")
+	_effects.spark(FightEffects.HIT, at, size, Color("ff3d5c") if counter else COLORS[info.level].lerp(Color("ff9a2e"), 0.0 if info.level == HIGH else 0.6), 0.3)
+	if info.level == LOW:
+		_effects.spark(FightEffects.DUST, Vector3(at.x, GROUND + 0.1, 0.15), 0.6, Color("cdbfe0"), 0.45)
+	_effects.shake = maxf(_effects.shake, [0.8, 0.7, 0.45][info.level])
+	if counter and other.act == "air":
+		_slow = SLOW_TIME
 
 
 ## 막히거나 헛쳐서 굳는다. late는 막은 쪽이 풀린 뒤에도 더 굳어 있는 시간이다.
@@ -437,8 +477,12 @@ func _note(whose: int, text: String, color: Color) -> void:
 
 # ------------------------------------------------------------------ 보여 주기
 func _show(delta: float) -> void:
+	var bodies: Array[Vector3] = []
+	var fists: Array[Vector3] = []
 	for i in 2:
 		_pose(i, delta)
+		bodies.append(fighters[i].body.middle())
+		fists.append(_charged(fighters[i]))
 		var part := maxf(0.001, fighters[i].hp / HEALTH)
 		var trail := maxf(0.001, fighters[i].ghost / HEALTH)
 		for pair: Array in [[_bars[i], part], [_ghosts[i], trail]]:
@@ -449,82 +493,42 @@ func _show(delta: float) -> void:
 			label.set_meta("left", left)
 			label.visible = left > 0.0
 			label.scale = label.scale.lerp(Vector3.ONE, minf(1.0, delta * 12.0))
+	_effects.step(delta, bodies, fists)
+	# 승부가 나거나 카운터로 띄우면 카메라가 다가간다.
+	_zoom = lerpf(_zoom, 1.0 if _over >= 0.0 or _slow > 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
 	_board.text = str(ceili(clampf(TIME + 0.9 - clock, 0.0, TIME))) if playing else "클릭해서 시작"
 
 
 func _pose(index: int, delta: float) -> void:
 	var one := fighters[index]
-	var way := _way(one)
+	var body: Fighter = one.body
 	if not playing:
 		one.age += delta
 	var act: String = one.act
-	var info: Dictionary = MOVES.get(act, {})
-	# 기술마다 0에서 1로 뻗었다가 거둔다. 뻗기 전에는 뒤로 당긴다.
-	var reach := 0.0
-	if not info.is_empty():
-		reach = -0.5 * smoothstep(-0.2, 0.0, one.age) if one.age < 0.0 else ease(one.age / info.hit, 2.2) if one.age < info.hit else 1.0 - smoothstep(info.hit + 0.08, minf(info.end, info.hit + 0.34), one.age)
-	elif act == "open":
-		reach = 0.55
-	var out := maxf(0.0, reach)
-	# 풍신권과 나락쓸기는 낮게 파고들었다가 치고, 풍신권은 치면서 솟구친다.
-	var lean: float = {"high": 0.3 - 0.45 * out, "mid": 0.34 * reach, "low": -0.22 * out}.get(act, 0.0)
-	var lift := 0.1 * out if act == "high" else 0.0
-	var squash := 1.0
-	if act == "low" or act == "high" and one.age < info.hit * 0.6 or one.crouch and act in ["", "block"]:
-		squash = 0.66 if act == "low" else 0.72
-	elif act == "high":
-		squash = 1.08
-	match act:
-		"open": lean = 0.24 + 0.05 * sin(time * 22.0)
-		"hurt": lean = -0.34
-		"block": lean = -0.1
-		"wall": lean = -0.2
-		"air": lean = -1.25 * smoothstep(0.0, 0.16, one.age)
-		"down": lean = -1.5
-		"wake": lean = -1.5 * clampf(one.left / 0.3, 0.0, 1.0)
-	var won: bool = not playing and act != "down" and one.hp > 0.0 and clock > 1.0
-	if won:
-		lift = absf(sin(time * 7.0)) * 0.09
-	var root: Node3D = one.root
-	root.position = Vector3(one.x + way * out * (0.08 if act != "low" else 0.02), GROUND + one.y + lift + absf(sin(time * 5.0 + index)) * 0.01, 0.0)
-	if one.act in ["air", "down"]:
-		root.position.y += 0.12 * minf(1.0, -lean)
-	root.rotation = Vector3(0, 0, -lean * way)
-	var doll: MeshInstance3D = one.doll
-	var size: Vector3 = one.size
-	doll.scale = doll.scale.lerp(Vector3(size.x * (2.0 - squash) ** 0.5, size.y * squash, size.z * (2.0 - squash) ** 0.5), minf(1.0, delta * 22.0))
-	# 나락쓸기는 등을 보이며 한 바퀴 돌아 발로 바닥을 쓴다. 맞는 순간 발이 상대 쪽을 지난다.
-	var spin := clampf(one.age / (info.hit * 1.6), -0.15, 1.0) * TAU if act == "low" else 0.0
-	doll.rotation.y = way * (1.05 - 0.5 * float(act == "mid") * out) + spin * way
+	var struck := _freeze > 0.0 and act in ["hurt", "air", "wall"]
+	body.act_out(one, delta, time, GROUND, not playing and act != "down" and one.hp > 0.0 and clock > 1.0, 0.012 if struck else 0.0)
+	# 체력이 얼마 남지 않으면 분노의 불길이 타오른다.
 	var rage: bool = one.hp < HEALTH * RAGE and one.hp > 0.0 and playing
-	doll.set_instance_shader_parameter("glow", maxf(one.flash * 0.6, (0.16 + 0.12 * sin(time * 9.0)) * float(rage)))
-	var gloves: Array = one.gloves
-	for k in 2:
-		var side := -1.0 if k == 0 else 1.0
-		var at := Vector3(way * 0.2, SIZE * 0.46 * squash + sin(time * 5.0 + k * 1.4) * 0.012, 0.16 * -side)
-		if act == "block" or act.is_empty() and playing:
-			at = Vector3(way * 0.23, SIZE * 0.6 * squash, 0.09 * -side)
-		elif act == "high" and k == 0:
-			at = Vector3(way * lerpf(0.1, 0.32, out), SIZE * lerpf(0.16, 1.02, out), 0.16)
-		elif act == "mid" and k == 0:
-			at = Vector3(way * (0.1 + 0.34 * reach), SIZE * lerpf(0.26, 0.66, out), 0.17)
-		elif act == "open" and k == 0:
-			at += Vector3(way * 0.16, -0.12, 0)
-		elif won:
-			at = Vector3(way * 0.06, SIZE * 0.95, 0.24 * -side)
-		gloves[k].position = at.rotated(Vector3.UP, spin * way)
-		gloves[k].rotation = Vector3({"high": -1.3, "mid": -0.7}.get(act, 0.0) * out if k == 0 else 0.0, way * PI / 2.0 + spin * way, 0)
-	var boot: MeshInstance3D = one.boot
-	boot.visible = act == "low" and one.age > 0.0 and one.age < info.hit * 1.6
-	var toe := Vector3(-cos(spin * 0.8) * way, 0, sin(spin * 0.8))
-	boot.position = Vector3(way * 0.06, 0.03, 0.15) + toe * Vector3(0.36, 0, 0.2)
-	boot.rotation = Vector3(0, atan2(toe.x, toe.z), 0)
+	_effects.rage(index, body.middle(), rage)
+	body.glow(snappedf(maxf(one.flash * 0.6, (0.12 + 0.08 * sin(time * 9.0)) * float(rage)), 0.02))
+	# 뻗는 동안만 주먹과 발의 궤적을 남긴다.
+	var swings: bool = MOVES.has(act) and one.age > MOVES[act].hit * 0.3 and one.age < MOVES[act].hit + 9 * FRAME
+	_effects.trace(index, body.spot("foot_a" if act == "low" else "fist_a"), TRAILS[MOVES[act].level] if swings else Color.TRANSPARENT)
 	# 되받아칠 수 있는 동안에는 머리 위에 느낌표를 띄운다. 대경직이면 두 개다.
 	_marks[index].text = "!!" if one.stuck == HEAVY else "!"
 	_marks[index].visible = playing and act == "open" and one.left > MOVES.high.hit
 	_marks[index].modulate = Color("ffe28a")
-	_marks[index].position = root.position + Vector3(way * -0.36, SIZE * 1.02 + 0.03 * sin(time * 20.0), 0.1)
+	_marks[index].position = Vector3(one.x - _way(one) * 0.3, GROUND + one.y + SIZE * 0.98 + 0.03 * sin(time * 20.0), 0.1)
+
+
+## 풍신권을 쓰는 동안에는 주먹에 번개를 두른다. 상대가 번개를 두르고 움츠리면 상단이 온다는 뜻이다.
+func _charged(one: Dictionary) -> Vector3:
+	return one.body.spot("fist_a") if one.act == "high" and one.age < MOVES.high.hit + 7 * FRAME else Vector3.INF
 
 
 func view() -> Transform3D:
-	return Transform3D(Basis.IDENTITY, Vector3(0, 1.72, 2.75)).looking_at(Vector3(0, 1.52, 0))
+	var middle: float = (fighters[0].x + fighters[1].x) / 2.0
+	var at := Vector3(middle * 0.25, 1.62, 2.15).lerp(Vector3(middle, 1.48, 1.6), _zoom)
+	var goal := Vector3(middle * 0.25, 1.5, 0).lerp(Vector3(middle, 1.36, 0), _zoom)
+	var jolt := Vector3(sin(time * 83.0), sin(time * 97.0 + 1.0), 0) * 0.022 * _effects.shake
+	return Transform3D(Basis.IDENTITY, at + jolt).looking_at(goal + jolt * 0.4)

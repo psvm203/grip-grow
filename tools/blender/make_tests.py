@@ -32,14 +32,6 @@ def glove():
     cyl((0, 0.1, 0), 0.066, 0.09, WHITE, rot=(90, 0, 0), top=0.074, bevel=0.02)
 
 
-def boot():
-    """발차기를 할 때 뻗는 운동화. 앞(-Y)으로 뻗는다."""
-    ball((0, -0.05, 0.03), (0.075, 0.13, 0.06), "#8fc4f7", seg=20)
-    ball((0, 0.055, 0.07), (0.068, 0.075, 0.075), "#8fc4f7", seg=18)
-    box((0, -0.02, -0.024), (0.15, 0.26, 0.05), WHITE, 0.024)
-    cyl((0, 0.07, 0.13), 0.058, 0.06, WHITE, bevel=0.02)
-
-
 def bat():
     """야구 방망이. 손잡이 끝이 원점이고 위(+Z)로 뻗는다."""
     ball((0, 0, 0.0), (0.045, 0.045, 0.025), "#c98a5a", seg=14)
@@ -260,7 +252,7 @@ def volley_net():
         tube([(0, -0.41, z), (0, 0.41, z)], 0.004, "#eef2fb", sides=4)
 
 
-MAKERS = [cabinet, glove, boot, bat, baseball, hand_rock, hand_scissors, hand_paper, hand_point, cup, hammer, burrow, mole, helmet, kart, cone, roulette, pad, balloon, pump, pump_handle, tetris_cell, goal, football, volleyball, volley_net]
+MAKERS = [cabinet, glove, bat, baseball, hand_rock, hand_scissors, hand_paper, hand_point, cup, hammer, burrow, mole, helmet, kart, cone, roulette, pad, balloon, pump, pump_handle, tetris_cell, goal, football, volleyball, volley_net]
 
 if __name__ == "__main__":
     reset()
